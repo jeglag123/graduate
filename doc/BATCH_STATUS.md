@@ -21,7 +21,7 @@
 | 2 | Crossref Adapter 与缓存 | DONE | `5492172`, `b9e8458` | `python -m pytest` → 43 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 3 | OpenAlex Adapter | DONE | `012ccb7`, `58d4e56` | `python -m pytest` → 82 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 4 | 字段归一化与作者对齐 | DONE | `fc338ff` | `python -m pytest` → 125 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 5 | 论文去重 | PENDING | - | - |
+| 5 | 论文去重 | DONE | `5e87ec9` | `python -m pytest` → 157 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 6 | Semantic Scholar Adapter | PENDING | - | - |
 | 7 | arXiv Adapter | PENDING | - | - |
 | 8 | 关键词与趋势分析 | PENDING | - | - |
@@ -190,4 +190,58 @@ exit 0
 - Semantic Scholar 与 arXiv Adapter 属于 Batch 6、7；本批次只完成其字段归一化支持和离线测试，未请求真实 API。
 - 四个来源的测试使用手写离线记录，不访问真实网络。真实 API 字段变化和连通性验证留给后续 Adapter/总体验证。
 - 作者疑似链接通过 `Author.suspected_author_ids` 双向保存；后续展示和分析可在 Batch 10 或前端阶段消费。
+
+
+### Batch 5：论文去重与质量报告
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `5e87ec9caeb1c6adf8194cd32e0aca02fb45e974`：新增保守论文去重、稳定重复组与疑似重复诊断；为 `Paper` 增加可追溯成员 ID 和来源记录；新增 32 个离线测试。
+
+**目标：** 实现保守、可解释、可追溯的论文去重，并输出重复率与重复组。
+
+**实现：**
+
+- DOI 标准化后完全一致时优先合并，即使年份、题名或作者字段不一致。
+- 无可靠 DOI 时，仅在同一已知年份下按规范化题名完全一致合并。
+- 模糊题名仅在高度相似、年份相同且至少一名规范化作者一致时合并。
+- 通用短题名要求作者确认；`+`、`#` 等有语义符号不会被删除，分卷、期号、数字差异不会进入模糊合并。
+- 题名/年份桶存在多个 DOI 时，无 DOI 记录不会桥接任一 DOI 组，而是进入 `suspected_duplicate_groups`。
+- 内部排序、代表选择和重复组输出均不受输入排列影响；代表优先选择有 DOI 的记录，再按稳定 ID 排序。
+- `Paper` 新增向后兼容的 `merged_paper_ids` 与 `source_records`，合并结果保留全部来源、成员 ID、规范化记录与原始响应。
+- `DeduplicateResult` 返回任务要求的六项字段，并额外返回带稳定 ID 和原因的 `suspected_duplicate_groups`。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_deduplicate.py -q
+32 passed in 0.20s
+
+python -m pytest
+157 passed in 0.45s
+
+python -m compileall src tests
+exit 0
+
+git diff --check
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer。Reviewer A 发现 DOI 歧义可将无 DOI 记录任意归组、短题名与语义符号误合并、分卷/数字差异误合并、输出依赖输入排列，以及缺少单篇回归测试；Reviewer B 独立发现 DOI 歧义桥接、通用短题名、缺少疑似重复诊断、组合输入的来源记录可能丢失自身快照，以及模糊跨年份测试缺口。上述问题均先补失败测试再修复，并在当前提交中重新验证；未开启第二次 Reviewer。无未处理 Review finding。
+
+**遗留项：**
+
+- Batch 5 的单元测试全部为本地离线测试，不访问真实网络。
+- 当前模糊匹配在同一年份、首题名词或作者候选桶内比较；极热作者的同年超大候选桶性能留待真实数据规模基准验证。
+- Semantic Scholar Adapter 属于 Batch 6，本批次未实现。
 
