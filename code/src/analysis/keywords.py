@@ -95,13 +95,13 @@ _CHINESE_TERMS_BY_LENGTH = tuple(
 
 def extract_keywords(
     papers: list[Paper],
-    top_n: int = 50,
+    top_n: int | None = 50,
 ) -> list[Keyword]:
     """Extract ranked keywords from paper metadata, titles, and abstracts.
 
     Frequency is document frequency: each term contributes at most once per
     paper. Missing publication years are retained in ``paper_ids`` but are not
-    assigned to a synthetic year.
+    assigned to a synthetic year. ``top_n=None`` returns every extracted term.
     """
     _validate_inputs(papers, top_n)
     if not papers or top_n == 0:
@@ -140,7 +140,9 @@ def extract_keywords(
             -len(paper_ids_by_term[term]),
             term,
         ),
-    )[:top_n]
+    )
+    if top_n is not None:
+        ranked_terms = ranked_terms[:top_n]
 
     return [
         Keyword(
@@ -199,12 +201,14 @@ def _validate_inputs(papers: Any, top_n: Any) -> None:
         raise ValidationError("papers must be a list")
     if any(not isinstance(paper, Paper) for paper in papers):
         raise ValidationError("papers must contain Paper instances")
-    if (
+    if top_n is not None and (
         not isinstance(top_n, int)
         or isinstance(top_n, bool)
         or top_n < 0
     ):
-        raise ValidationError("top_n must be a non-negative integer")
+        raise ValidationError(
+            "top_n must be a non-negative integer or None"
+        )
 
 
 def _group_papers_by_id(papers: list[Paper]) -> dict[str, list[Paper]]:

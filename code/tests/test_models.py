@@ -163,6 +163,28 @@ def test_citation_round_trips_through_json():
     assert Citation.from_dict(roundtrip_json(citation)) == citation
 
 
+def test_citation_from_dict_preserves_missing_reference_ids():
+    citation = Citation.from_dict(
+        {
+            "target_paper_id": "paper-2",
+            "source": "openalex",
+        }
+    )
+
+    assert citation == Citation(
+        citation_id=None,
+        source_paper_id=None,
+        target_paper_id="paper-2",
+        source="openalex",
+    )
+    assert Citation.from_dict(roundtrip_json(citation)) == citation
+
+
+def test_citation_from_dict_requires_source_provenance():
+    with pytest.raises(KeyError, match="source"):
+        Citation.from_dict({"target_paper_id": "paper-2"})
+
+
 def test_from_dict_uses_safe_defaults_for_missing_fields():
     paper = Paper.from_dict(
         {
