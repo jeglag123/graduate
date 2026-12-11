@@ -36,8 +36,10 @@ def test_empty_inputs_return_an_empty_report():
     assert report.rising_keywords == []
     assert report.stable_keywords == []
     assert report.declining_keywords == []
+    assert report.emerging_keywords == []
     assert report.insufficient_data_keywords == []
     assert report.growth_rates == {}
+    assert report.comparison_windows == {}
 
 
 def test_counts_papers_by_known_year_and_ignores_missing_years():
@@ -74,6 +76,7 @@ def test_classifies_trends_at_exact_ten_percent_boundaries():
     report = analyze_trends([], keywords)
 
     assert report.rising_keywords == ["rising"]
+    assert report.emerging_keywords == []
     assert report.stable_keywords == [
         "stable flat",
         "stable negative",
@@ -88,6 +91,8 @@ def test_classifies_trends_at_exact_ten_percent_boundaries():
     assert report.thresholds.minimum_observed_years == 2
     assert report.thresholds.stable_band == 0.10
     assert "latest two observed years" in report.thresholds.comparison_rule
+    assert "CAGR" in report.thresholds.comparison_rule
+    assert report.comparison_windows["rising"] == (2023, 2024)
 
 
 def test_single_year_keyword_is_insufficient_not_stable():
@@ -103,15 +108,31 @@ def test_single_year_keyword_is_insufficient_not_stable():
     assert report.growth_rates["single"] is None
 
 
-def test_zero_baseline_is_insufficient_not_infinite_growth():
+def test_zero_baseline_keywords_are_emerging_without_infinite_growth():
     report = analyze_trends(
         [],
         [make_keyword("emerging", {2023: 0, 2024: 3})],
     )
 
     assert report.rising_keywords == []
-    assert report.insufficient_data_keywords == ["emerging"]
+    assert report.emerging_keywords == ["emerging"]
+    assert report.insufficient_data_keywords == []
     assert report.growth_rates["emerging"] is None
+    assert report.comparison_windows["emerging"] == (2023, 2024)
+
+
+def test_cross_year_gaps_use_annualized_cagr_over_the_actual_window():
+    report = analyze_trends(
+        [],
+        [make_keyword("gap", {2020: 1, 2024: 16})],
+    )
+
+    assert report.rising_keywords == ["gap"]
+    assert report.growth_rates["gap"] == pytest.approx(1.0)
+    assert report.comparison_windows["gap"] == (2020, 2024)
+    assert report.thresholds.comparison_rule == (
+        "latest two observed years; annualized CAGR over the actual year span"
+    )
 
 
 @pytest.mark.parametrize(
@@ -119,7 +140,6 @@ def test_zero_baseline_is_insufficient_not_infinite_growth():
     [
         {},
         {2024: 3},
-        {2023: 0, 2024: 3},
         {2023: -1, 2024: 3},
         {"not-a-year": 2, 2024: 3},
     ],

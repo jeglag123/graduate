@@ -175,7 +175,7 @@ def normalize_keyword_term(value: str) -> str | None:
 def calculate_growth_rate(
     frequency_by_year: dict[int, int],
 ) -> float | None:
-    """Return percentage change between the latest two observed years."""
+    """Return annualized CAGR between the latest two observed years."""
     if not isinstance(frequency_by_year, dict):
         return None
     observations: dict[int, int] = {}
@@ -193,7 +193,12 @@ def calculate_growth_rate(
     recent = observations[years[-1]]
     if previous <= 0:
         return None
-    return (recent - previous) / previous
+    elapsed_years = years[-1] - years[-2]
+    if elapsed_years <= 0:
+        return None
+    if recent == 0:
+        return -1.0
+    return (recent / previous) ** (1 / elapsed_years) - 1
 
 
 def _validate_inputs(papers: Any, top_n: Any) -> None:

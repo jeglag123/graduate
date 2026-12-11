@@ -64,6 +64,7 @@ def fetch_arxiv_papers(
     max_retries: int = DEFAULT_MAX_RETRIES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
+    force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[Paper]:
     """Fetch arXiv entries for a topic and inclusive year range."""
@@ -75,6 +76,7 @@ def fetch_arxiv_papers(
         max_retries,
         timeout,
         retry_delay,
+        force_refresh,
         sleep,
     )
     params = _request_params(topic, start_year, end_year, limit)
@@ -92,6 +94,8 @@ def fetch_arxiv_papers(
                 retry_delay,
                 sleep,
             ),
+            force_refresh=force_refresh,
+            is_empty=_is_empty_arxiv_feed,
         )
 
     if session is None:
@@ -120,6 +124,7 @@ def _validate_arguments(
     max_retries: int,
     timeout: float,
     retry_delay: float,
+    force_refresh: bool,
     sleep: Callable[[float], None],
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
@@ -146,6 +151,8 @@ def _validate_arguments(
         or retry_delay < 0
     ):
         raise ValidationError("retry_delay must be a non-negative number")
+    if not isinstance(force_refresh, bool):
+        raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
 
@@ -415,3 +422,16 @@ def _clean_text(value: Any) -> str | None:
         return None
     cleaned = " ".join(value.split())
     return cleaned or None
+
+
+def _is_empty_arxiv_feed(xml_text: Any) -> bool:
+    if not isinstance(xml_text, str):
+        return False
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return False
+    return root.tag == f"{{{ATOM_NAMESPACE}}}feed" and not any(
+        child.tag == f"{{{ATOM_NAMESPACE}}}entry"
+        for child in root
+    )

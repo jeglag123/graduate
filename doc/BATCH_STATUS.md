@@ -29,7 +29,7 @@
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
-| 13 | 缓存、来源状态与趋势正确性 | PENDING | - | - |
+| 13 | 缓存、来源状态与趋势正确性 | IN_PROGRESS | - | 聚焦测试 331 passed；全量测试 483 passed；Reviewer 与收尾验证待完成 |
 | 14 | Adapter、Pipeline 与引用口径 | PENDING | - | - |
 | 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
 | 16 | Web 工作台与设计系统 | PENDING | - | - |
@@ -44,11 +44,6 @@
 **状态：** DONE
 
 **完成时间：** 2026-12-11
-
-**提交：**
-
-- `2a919ea`：新增 pipeline、Markdown/CSV 导出、本地 fixture、前端导出与响应式优化、导出失败态和来源状态测试，并更新交付文档。
-- 当前状态收尾提交：写入最终验证、Reviewer 结论和 Batch 12 完成状态。
 
 **提交：**
 
@@ -623,6 +618,11 @@ exit 0
 **状态：** DONE
 
 **完成时间：** 2026-12-11
+
+**提交：**
+
+- `2a919ea`：新增 pipeline、Markdown/CSV 导出、本地 fixture、前端导出与响应式优化、导出失败态和来源状态测试，并更新交付文档。
+- Batch 12 状态收尾提交：写入最终验证、Reviewer 结论和 Batch 12 完成状态。
 
 **实现：**
 

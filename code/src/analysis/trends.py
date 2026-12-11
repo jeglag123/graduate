@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,7 +21,9 @@ class TrendThresholds:
 
     minimum_observed_years: int = 2
     stable_band: float = 0.10
-    comparison_rule: str = "latest two observed years"
+    comparison_rule: str = (
+        "latest two observed years; annualized CAGR over the actual year span"
+    )
 
 
 @dataclass
@@ -32,8 +35,10 @@ class TrendReport:
     rising_keywords: list[str]
     stable_keywords: list[str]
     declining_keywords: list[str]
+    emerging_keywords: list[str] = field(default_factory=list)
     insufficient_data_keywords: list[str] = field(default_factory=list)
     growth_rates: dict[str, float | None] = field(default_factory=dict)
+    comparison_windows: dict[str, tuple[int, int]] = field(default_factory=dict)
     thresholds: TrendThresholds = field(default_factory=TrendThresholds)
 
 
@@ -50,21 +55,52 @@ def analyze_trends(
     )
 
     thresholds = TrendThresholds()
-    growth_rates = {
-        term: calculate_growth_rate(frequency)
-        for term, frequency in frequencies.items()
-    }
+    growth_rates: dict[str, float | None] = {}
+    comparison_windows: dict[str, tuple[int, int]] = {}
     rising: list[str] = []
     stable: list[str] = []
     declining: list[str] = []
+    emerging: list[str] = []
     insufficient: list[str] = []
     for term in sorted(frequencies):
-        growth = growth_rates[term]
-        if growth is None:
+        observations = _growth_observations(frequencies[term])
+        if len(observations) < thresholds.minimum_observed_years:
+            growth_rates[term] = None
             insufficient.append(term)
-        elif growth > thresholds.stable_band:
+            continue
+
+        years = sorted(observations)
+        comparison_windows[term] = (years[-2], years[-1])
+        previous = observations[years[-2]]
+        recent = observations[years[-1]]
+        growth = calculate_growth_rate(observations)
+        growth_rates[term] = growth
+        if previous == 0:
+            if recent > 0:
+                emerging.append(term)
+            else:
+                stable.append(term)
+        elif growth is None:
+            insufficient.append(term)
+        elif (
+            growth > thresholds.stable_band
+            and not math.isclose(
+                growth,
+                thresholds.stable_band,
+                rel_tol=0.0,
+                abs_tol=1e-12,
+            )
+        ):
             rising.append(term)
-        elif growth < -thresholds.stable_band:
+        elif (
+            growth < -thresholds.stable_band
+            and not math.isclose(
+                growth,
+                -thresholds.stable_band,
+                rel_tol=0.0,
+                abs_tol=1e-12,
+            )
+        ):
             declining.append(term)
         else:
             stable.append(term)
@@ -75,8 +111,10 @@ def analyze_trends(
         rising_keywords=rising,
         stable_keywords=stable,
         declining_keywords=declining,
+        emerging_keywords=emerging,
         insufficient_data_keywords=insufficient,
         growth_rates=growth_rates,
+        comparison_windows=comparison_windows,
         thresholds=thresholds,
     )
 
@@ -183,6 +221,21 @@ def _normalize_frequency(
         if year is not None and count is not None:
             frequency[year] = max(frequency.get(year, 0), count)
     return {year: frequency[year] for year in sorted(frequency)}
+
+
+def _growth_observations(
+    frequency_by_year: dict[Any, Any],
+) -> dict[int, int]:
+    observations: dict[int, int] = {}
+    for raw_year, raw_count in frequency_by_year.items():
+        year = _coerce_year(raw_year)
+        count = _coerce_count(raw_count)
+        if year is not None and count is not None:
+            observations[year] = count
+    return {
+        year: observations[year]
+        for year in sorted(observations)
+    }
 
 
 def _frequency_from_paper_years(

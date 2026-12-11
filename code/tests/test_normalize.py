@@ -171,6 +171,62 @@ def test_converts_convertible_years_and_keeps_unknown_years_as_none(
     assert paper.year == expected
 
 
+@pytest.mark.parametrize(
+    ("source", "raw"),
+    [
+        (
+            "crossref",
+            {
+                "title": "Shared normalization",
+                "issued": {"date-parts": [[0]]},
+                "subject": ["Reliable Systems", "RELIABLE SYSTEMS"],
+            },
+        ),
+        (
+            "openalex",
+            {
+                "title": "Shared normalization",
+                "publication_year": 0,
+                "keywords": [
+                    {"keyword": "Reliable Systems"},
+                    {"keyword": "RELIABLE SYSTEMS"},
+                ],
+            },
+        ),
+        (
+            "semantic_scholar",
+            {
+                "paperId": "S2-SHARED",
+                "title": "Shared normalization",
+                "year": 0,
+                "fieldsOfStudy": [
+                    "Reliable Systems",
+                    "RELIABLE SYSTEMS",
+                ],
+            },
+        ),
+        (
+            "arxiv",
+            {
+                "id": "2401.99999",
+                "title": "Shared normalization",
+                "published": 0,
+                "year": 0,
+                "categories": [
+                    "Reliable Systems",
+                    "RELIABLE SYSTEMS",
+                ],
+            },
+        ),
+    ],
+)
+def test_all_sources_share_year_and_keyword_normalization(source, raw):
+    paper = normalize_paper(raw, source)
+
+    assert paper.year is None
+    assert paper.keywords == ["reliable systems"]
+
+
 def test_semantic_scholar_keywords_fall_back_when_primary_list_is_empty():
     raw = {
         "paperId": "S2-KEYWORDS",

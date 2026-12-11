@@ -292,6 +292,42 @@ def test_cache_hit_avoids_network_access(tmp_path):
     assert len(papers) == 2
 
 
+def test_force_refresh_bypasses_a_valid_cache_entry(tmp_path):
+    cache = ResponseCache(tmp_path)
+    cache.set(CACHE_KEY, load_fixture())
+    empty_xml = '<feed xmlns="http://www.w3.org/2005/Atom"></feed>'
+    session = FakeSession([FakeResponse(200, empty_xml)])
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        force_refresh=True,
+    )
+
+    assert len(session.calls) == 1
+    assert papers == []
+
+
+def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
+    now = [1000.0]
+    cache = ResponseCache(tmp_path, clock=lambda: now[0])
+    empty_xml = '<feed xmlns="http://www.w3.org/2005/Atom"></feed>'
+    empty_session = FakeSession([FakeResponse(200, empty_xml)])
+    fetch_with_fake_session(empty_session, cache)
+    entry = cache.get_entry(CACHE_KEY)
+    assert entry is not None
+    assert entry.expires_at < 1000.0 + cache.ttl_seconds
+
+    now[0] = entry.expires_at
+    replacement_session = FakeSession(
+        [FakeResponse(200, load_fixture())]
+    )
+    papers = fetch_with_fake_session(replacement_session, cache)
+
+    assert len(replacement_session.calls) == 1
+    assert len(papers) == 2
+
+
 @pytest.mark.parametrize(
     ("xml", "message"),
     [

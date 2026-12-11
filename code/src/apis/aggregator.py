@@ -18,7 +18,7 @@ from src.processing import DeduplicateResult, deduplicate_papers
 from src.utils.errors import AcademicPlatformError, ValidationError
 
 
-SourceFetcher = Callable[[str, int, int, int], list[Paper]]
+SourceFetcher = Callable[..., list[Paper]]
 
 
 class InvalidSourceResultError(AcademicPlatformError):
@@ -124,6 +124,7 @@ def fetch_papers(
     limit_per_source: int,
     *,
     fetchers: Mapping[str, SourceFetcher] | None = None,
+    force_refresh: bool = False,
 ) -> MultiSourceFetchResult:
     """Fetch, normalize, deduplicate, and summarize selected academic sources."""
     normalized_sources = _validate_inputs(
@@ -133,6 +134,8 @@ def fetch_papers(
         sources,
         limit_per_source,
     )
+    if not isinstance(force_refresh, bool):
+        raise ValidationError("force_refresh must be a boolean")
     active_fetchers = (
         dict(DEFAULT_SOURCE_FETCHERS)
         if fetchers is None
@@ -163,6 +166,8 @@ def fetch_papers(
                 start_year,
                 end_year,
                 limit_per_source,
+                force_refresh
+                and active_fetchers[source] is DEFAULT_SOURCE_FETCHERS.get(source),
             )
             for source in normalized_sources
         }
@@ -246,14 +251,14 @@ def _fetch_one_source(
     start_year: int,
     end_year: int,
     limit_per_source: int,
+    supports_force_refresh: bool,
 ) -> tuple[list[Paper], SourceFetchResult]:
     try:
-        papers = fetcher(
-            topic,
-            start_year,
-            end_year,
-            limit_per_source,
-        )
+        fetch_args = (topic, start_year, end_year, limit_per_source)
+        if supports_force_refresh:
+            papers = fetcher(*fetch_args, force_refresh=True)
+        else:
+            papers = fetcher(*fetch_args)
         if not isinstance(papers, list):
             raise InvalidSourceResultError(
                 f"{source} fetcher must return a list of Paper instances"

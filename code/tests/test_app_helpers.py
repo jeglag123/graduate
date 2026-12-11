@@ -144,11 +144,47 @@ def test_empty_source_is_successful_but_not_reported_as_has_data():
 
     assert result.source_results[0].status == "empty"
     assert result.source_results[0].paper_count == 0
+    assert result.source_results[0].error_type is None
+    assert result.source_results[0].error_message is None
     assert result.source_results[1].status == "failed"
     assert result.successful_source_count == 1
     assert result.failed_source_count == 1
     assert result.all_failed is False
     assert result.has_papers is False
+
+
+def test_force_refresh_is_forwarded_to_default_source_fetchers(monkeypatch):
+    from src.apis import aggregator
+
+    calls = []
+
+    def fake_fetcher(
+        topic,
+        start_year,
+        end_year,
+        limit,
+        *,
+        force_refresh=False,
+    ):
+        calls.append(force_refresh)
+        return []
+
+    monkeypatch.setitem(
+        aggregator.DEFAULT_SOURCE_FETCHERS,
+        "crossref",
+        fake_fetcher,
+    )
+
+    fetch_papers(
+        "refresh test",
+        2020,
+        2024,
+        ["crossref"],
+        1,
+        force_refresh=True,
+    )
+
+    assert calls == [True]
 
 
 def test_source_results_keep_requested_order_despite_completion_order():
@@ -512,6 +548,7 @@ def test_streamlit_app_starts_as_a_search_workbench_without_network_access():
         "每源返回上限",
     }
     assert {item.label for item in app.pills} >= {"数据来源"}
+    assert {item.label for item in app.toggle} >= {"强制刷新缓存"}
     assert {item.label for item in app.button} >= {"开始分析"}
     assert any(
         "输入研究主题" in item.value
@@ -544,7 +581,7 @@ def test_streamlit_app_renders_partial_source_failure_state(monkeypatch):
 
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
@@ -566,6 +603,59 @@ def test_streamlit_app_renders_partial_source_failure_state(monkeypatch):
         "成功来源",
     }
     assert app.segmented_control
+
+
+def test_source_status_table_only_shows_errors_for_failed_sources(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    success = make_paper(
+        "crossref:10.1000/source-status",
+        doi="10.1000/source-status",
+        title="Reliable source status",
+        source=["crossref"],
+        raw={"abstract": "reliable source status analysis"},
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[success],
+        openalex=[],
+        arxiv=RateLimitError("arxiv rate limit"),
+    )
+    ui_result = fetch_papers(
+        "source status",
+        2020,
+        2026,
+        ["crossref", "openalex", "arxiv"],
+        2,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("source status")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    table = next(
+        frame.value
+        for frame in app.dataframe
+        if "错误" in frame.value.columns
+    )
+    errors = dict(zip(table["数据源"], table["错误"], strict=True))
+    assert errors["Crossref"] == ""
+    assert errors["OpenAlex"] == ""
+    assert "请求受限" in errors["arXiv"]
+    assert "请求失败" not in errors.values()
 
 
 def test_streamlit_app_renders_all_failed_state(monkeypatch):
@@ -592,7 +682,7 @@ def test_streamlit_app_renders_all_failed_state(monkeypatch):
 
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
@@ -637,7 +727,7 @@ def test_streamlit_app_renders_successful_empty_state(monkeypatch):
 
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
@@ -703,7 +793,7 @@ def test_streamlit_app_views_and_chart_failures_are_isolated(monkeypatch):
 
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
@@ -776,7 +866,7 @@ def test_streamlit_app_hides_export_buttons_when_analysis_is_incomplete(
     )
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
 
     def broken_keyword_graph(_papers):
@@ -833,7 +923,7 @@ def test_streamlit_app_hides_exports_when_bundle_has_errors(monkeypatch):
     )
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
@@ -887,7 +977,7 @@ def test_streamlit_app_isolates_markdown_and_csv_export_errors(monkeypatch):
     )
     monkeypatch.setattr(
         "src.apis.fetch_papers",
-        lambda topic, start_year, end_year, sources, limit: ui_result,
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
     monkeypatch.setattr(
         "src.utils.export.export_report",

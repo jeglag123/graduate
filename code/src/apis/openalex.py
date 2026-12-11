@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-import re
 import time
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import unquote, urlparse
 
 import requests
 
 from src.models import Paper
+from src.processing.normalize import normalize_paper
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -29,7 +26,6 @@ DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 60.0
-_OPENALEX_WORK_ID_PATTERN = re.compile(r"W\d+")
 
 
 def fetch_openalex_papers(
@@ -43,6 +39,7 @@ def fetch_openalex_papers(
     max_retries: int = DEFAULT_MAX_RETRIES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
+    force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[Paper]:
     """Fetch and normalize OpenAlex works for a topic and year range."""
@@ -54,6 +51,7 @@ def fetch_openalex_papers(
         max_retries,
         timeout,
         retry_delay,
+        force_refresh,
         sleep,
     )
     response_cache = ResponseCache() if cache is None else cache
@@ -70,6 +68,7 @@ def fetch_openalex_papers(
                 max_retries,
                 timeout,
                 retry_delay,
+                force_refresh,
                 sleep,
             )
 
@@ -83,6 +82,7 @@ def fetch_openalex_papers(
         max_retries,
         timeout,
         retry_delay,
+        force_refresh,
         sleep,
     )
 
@@ -97,6 +97,7 @@ def _fetch_pages(
     max_retries: int,
     timeout: float,
     retry_delay: float,
+    force_refresh: bool,
     sleep: Callable[[float], None],
 ) -> list[Paper]:
     cursor = "*"
@@ -119,6 +120,8 @@ def _fetch_pages(
                 retry_delay,
                 sleep,
             ),
+            force_refresh=force_refresh,
+            is_empty=_is_empty_openalex_payload,
         )
         try:
             results = _parse_openalex_results(payload)
@@ -166,6 +169,7 @@ def _validate_arguments(
     max_retries: int,
     timeout: float,
     retry_delay: float,
+    force_refresh: bool,
     sleep: Callable[[float], None],
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
@@ -188,6 +192,8 @@ def _validate_arguments(
         or retry_delay < 0
     ):
         raise ValidationError("retry_delay must be a non-negative number")
+    if not isinstance(force_refresh, bool):
+        raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
 
@@ -299,148 +305,14 @@ def _next_cursor(payload: dict[str, Any]) -> str | None:
 def _parse_openalex_item(item: dict[str, Any]) -> Paper:
     if not isinstance(item, dict):
         raise SerializationError("OpenAlex work must be a JSON object")
-
-    doi = _parse_doi(item.get("doi"))
-    work_id = _parse_work_id(item.get("id"))
-    paper_id = (
-        f"openalex:{doi}"
-        if doi
-        else f"openalex:{work_id if work_id else _stable_identity_hash(item)}"
-    )
-    title = _clean_text(item.get("title")) or "Untitled OpenAlex record"
-
-    return Paper(
-        paper_id=paper_id,
-        doi=doi,
-        title=title,
-        year=_parse_year(item.get("publication_year")),
-        venue=_parse_venue(item.get("primary_location")),
-        authors=_parse_authors(item.get("authorships")),
-        keywords=_parse_keywords(item.get("keywords")),
-        abstract=_parse_abstract(item.get("abstract_inverted_index")),
-        citation_count=_parse_citation_count(item.get("cited_by_count")),
-        source=["openalex"],
-        raw=item,
-    )
+    try:
+        return normalize_paper(item, "openalex")
+    except ValidationError as exc:
+        raise SerializationError("Invalid OpenAlex work") from exc
 
 
-def _parse_doi(value: Any) -> str | None:
-    doi = _clean_text(value)
-    if doi is None:
-        return None
-
-    parsed = urlparse(doi)
-    if parsed.scheme in {"http", "https"} and parsed.netloc.lower() == "doi.org":
-        doi = unquote(parsed.path).strip("/")
-    cleaned = doi.strip().lower()
-    return cleaned or None
-
-
-def _parse_work_id(value: Any) -> str | None:
-    work_id = _clean_text(value)
-    if work_id is None:
-        return None
-
-    parsed = urlparse(work_id)
-    if parsed.scheme in {"http", "https"} and parsed.netloc.lower() == "openalex.org":
-        work_id = unquote(parsed.path).strip("/")
-    if _OPENALEX_WORK_ID_PATTERN.fullmatch(work_id):
-        return work_id
-    return None
-
-
-def _stable_identity_hash(item: dict[str, Any]) -> str:
-    identity = {
-        "title": _normalize_identity_text(
-            _clean_text(item.get("title")) or "Untitled OpenAlex record"
-        ),
-        "year": _parse_year(item.get("publication_year")),
-        "venue": _normalize_identity_text(
-            _parse_venue(item.get("primary_location"))
-        ),
-        "first_author": _normalize_identity_text(
-            (_parse_authors(item.get("authorships")) or [""])[0]
-        ),
-    }
-    serialized = json.dumps(
-        identity,
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    )
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-
-
-def _parse_year(value: Any) -> int | None:
-    return value if _is_int(value) else None
-
-
-def _parse_venue(primary_location: Any) -> str | None:
-    if not isinstance(primary_location, dict):
-        return None
-    source = primary_location.get("source")
-    if not isinstance(source, dict):
-        return None
-    return _clean_text(source.get("display_name"))
-
-
-def _parse_authors(authorships: Any) -> list[str]:
-    if not isinstance(authorships, list):
-        return []
-    parsed: list[str] = []
-    for authorship in authorships:
-        if not isinstance(authorship, dict):
-            continue
-        author = authorship.get("author")
-        if not isinstance(author, dict):
-            continue
-        name = _clean_text(author.get("display_name"))
-        if name is not None:
-            parsed.append(name)
-    return parsed
-
-
-def _parse_keywords(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    parsed: list[str] = []
-    for keyword in value:
-        if isinstance(keyword, dict):
-            text = _clean_text(keyword.get("keyword"))
-        else:
-            text = _clean_text(keyword)
-        if text is not None:
-            parsed.append(text)
-    return parsed
-
-
-def _parse_abstract(inverted_index: Any) -> str | None:
-    if not isinstance(inverted_index, dict):
-        return None
-    positioned_words: list[tuple[int, str]] = []
-    for word, positions in inverted_index.items():
-        if not isinstance(word, str) or not isinstance(positions, list):
-            continue
-        for position in positions:
-            if _is_int(position):
-                positioned_words.append((position, word))
-    if not positioned_words:
-        return None
-    return " ".join(word for _position, word in sorted(positioned_words))
-
-
-def _parse_citation_count(value: Any) -> int:
-    return value if _is_int(value) and value >= 0 else 0
-
-
-def _normalize_identity_text(value: str | None) -> str:
-    if value is None:
-        return ""
-    return " ".join(value.casefold().split())
-
-
-def _clean_text(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    cleaned = value.strip()
-    return cleaned or None
+def _is_empty_openalex_payload(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    results = payload.get("results")
+    return isinstance(results, list) and not results

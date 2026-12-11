@@ -243,7 +243,7 @@ def test_keyword_growth_rate_is_none_for_single_year():
     assert keyword.growth_rate is None
 
 
-def test_keyword_growth_rate_uses_latest_two_observed_years():
+def test_keyword_growth_rate_uses_cagr_across_observed_year_gap():
     papers = [
         make_paper("paper-1", title="trend", year=2020),
         make_paper("paper-2", title="trend", year=2024),
@@ -254,7 +254,7 @@ def test_keyword_growth_rate_uses_latest_two_observed_years():
     keyword = keyword_map(papers)["trend"]
 
     assert keyword.frequency_by_year == {2020: 1, 2024: 3}
-    assert keyword.growth_rate == pytest.approx(2.0)
+    assert keyword.growth_rate == pytest.approx(3 ** (1 / 4) - 1)
 
 
 @pytest.mark.parametrize(

@@ -343,6 +343,52 @@ def test_cache_hit_avoids_network_access(tmp_path):
     assert session.calls == []
 
 
+def test_force_refresh_bypasses_a_valid_cache_entry(tmp_path):
+    cache = ResponseCache(tmp_path)
+    cache.set(CACHE_KEY, semantic_scholar_payload())
+    fresh_item = semantic_scholar_item()
+    fresh_item["paperId"] = "S2-FRESH"
+    fresh_item["title"] = "Fresh response"
+    session = FakeSession(
+        [FakeResponse(200, semantic_scholar_payload([fresh_item]))]
+    )
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        force_refresh=True,
+    )
+
+    assert len(session.calls) == 1
+    assert papers[0].title == "Fresh response"
+
+
+def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
+    now = [1000.0]
+    cache = ResponseCache(tmp_path, clock=lambda: now[0])
+    empty_session = FakeSession(
+        [
+            FakeResponse(
+                200,
+                semantic_scholar_payload(data=[], total=0),
+            )
+        ]
+    )
+    fetch_with_fake_session(empty_session, cache)
+    entry = cache.get_entry(CACHE_KEY)
+    assert entry is not None
+    assert entry.expires_at < 1000.0 + cache.ttl_seconds
+
+    now[0] = entry.expires_at
+    replacement_session = FakeSession(
+        [FakeResponse(200, semantic_scholar_payload())]
+    )
+    papers = fetch_with_fake_session(replacement_session, cache)
+
+    assert len(replacement_session.calls) == 1
+    assert len(papers) == 1
+
+
 def test_filters_results_to_the_inclusive_year_range_and_drops_missing_years(
     tmp_path,
 ):

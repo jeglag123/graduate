@@ -549,6 +549,8 @@ def _error_text(exc: Exception) -> str:
 
 
 def _display_source_error(status: Any) -> str:
+    if getattr(status, "status", None) != "failed":
+        return ""
     message = status.error_message or ""
     combined = message.casefold()
     if (
@@ -651,6 +653,11 @@ with st.form("literature_search", border=True):
             step=1,
             key="limit_input",
         )
+    force_refresh = st.toggle(
+        "强制刷新缓存",
+        value=False,
+        help="忽略未过期缓存，重新请求所有选中来源。",
+    )
     submitted = st.form_submit_button(
         "开始分析",
         icon=":material/search:",
@@ -675,6 +682,7 @@ if submitted:
                 int(end_year),
                 list(selected_sources),
                 int(limit_per_source),
+                force_refresh=force_refresh,
             )
             bundle = build_analysis_bundle(result)
             st.session_state["analysis_result"] = result

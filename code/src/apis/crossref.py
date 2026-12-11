@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 from collections.abc import Callable
 from typing import Any
@@ -11,6 +9,7 @@ from typing import Any
 import requests
 
 from src.models import Paper
+from src.processing.normalize import normalize_paper
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -39,6 +38,7 @@ def fetch_crossref_papers(
     max_retries: int = DEFAULT_MAX_RETRIES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
+    force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[Paper]:
     """Fetch and normalize Crossref works for a topic and year range."""
@@ -50,6 +50,7 @@ def fetch_crossref_papers(
         max_retries,
         timeout,
         retry_delay,
+        force_refresh,
         sleep,
     )
     params = {
@@ -75,6 +76,8 @@ def fetch_crossref_papers(
                     retry_delay,
                     sleep,
                 ),
+                force_refresh=force_refresh,
+                is_empty=_is_empty_crossref_payload,
             )
     else:
         payload = response_cache.get_or_fetch(
@@ -87,6 +90,8 @@ def fetch_crossref_papers(
                 retry_delay,
                 sleep,
             ),
+            force_refresh=force_refresh,
+            is_empty=_is_empty_crossref_payload,
         )
 
     try:
@@ -104,6 +109,7 @@ def _validate_arguments(
     max_retries: int,
     timeout: float,
     retry_delay: float,
+    force_refresh: bool,
     sleep: Callable[[float], None],
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
@@ -122,6 +128,8 @@ def _validate_arguments(
         raise ValidationError("timeout must be a positive number")
     if not isinstance(retry_delay, (int, float)) or retry_delay < 0:
         raise ValidationError("retry_delay must be a non-negative number")
+    if not isinstance(force_refresh, bool):
+        raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
 
@@ -219,106 +227,17 @@ def _retry_delay(
 def _parse_crossref_item(item: dict[str, Any]) -> Paper:
     if not isinstance(item, dict):
         raise SerializationError("Crossref item must be a JSON object")
-
-    doi = _clean_text(item.get("DOI"))
-    normalized_doi = doi.lower() if doi is not None else None
-    paper_id = (
-        f"crossref:{normalized_doi}"
-        if normalized_doi
-        else f"crossref:{_stable_identity_hash(item)}"
-    )
-    title = _first_text(item.get("title")) or "Untitled Crossref record"
-
-    return Paper(
-        paper_id=paper_id,
-        doi=normalized_doi,
-        title=title,
-        year=_parse_year(item.get("issued")),
-        venue=_first_text(item.get("container-title")),
-        authors=_parse_authors(item.get("author")),
-        keywords=_parse_string_list(item.get("subject")),
-        abstract=_clean_text(item.get("abstract")),
-        citation_count=_parse_citation_count(item.get("is-referenced-by-count")),
-        source=["crossref"],
-        raw=item,
-    )
+    try:
+        return normalize_paper(item, "crossref")
+    except ValidationError as exc:
+        raise SerializationError("Invalid Crossref item") from exc
 
 
-def _stable_identity_hash(item: dict[str, Any]) -> str:
-    identity = {
-        "title": _normalize_identity_text(
-            _first_text(item.get("title")) or "Untitled Crossref record"
-        ),
-        "year": _parse_year(item.get("issued")),
-        "venue": _normalize_identity_text(_first_text(item.get("container-title"))),
-        "first_author": _normalize_identity_text(
-            (_parse_authors(item.get("author")) or [""])[0]
-        ),
-    }
-    serialized = json.dumps(
-        identity,
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    )
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-
-
-def _parse_year(issued: Any) -> int | None:
-    if not isinstance(issued, dict):
-        return None
-    date_parts = issued.get("date-parts")
-    if not isinstance(date_parts, list) or not date_parts or not isinstance(date_parts[0], list):
-        return None
-    year = date_parts[0][0] if date_parts[0] else None
-    if not _is_int(year):
-        return None
-    return year
-
-
-def _parse_authors(authors: Any) -> list[str]:
-    if not isinstance(authors, list):
-        return []
-    parsed: list[str] = []
-    for author in authors:
-        if isinstance(author, dict):
-            given = _clean_text(author.get("given")) or ""
-            family = _clean_text(author.get("family")) or ""
-            name = _clean_text(author.get("name")) or ""
-            value = f"{given} {family}".strip() or name
-        else:
-            value = _clean_text(author) or ""
-        if value:
-            parsed.append(value)
-    return parsed
-
-
-def _parse_string_list(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    return [text for text in value if isinstance(text, str) and text.strip()]
-
-
-def _parse_citation_count(value: Any) -> int:
-    return value if _is_int(value) and value >= 0 else 0
-
-
-def _normalize_identity_text(value: str | None) -> str:
-    if value is None:
-        return ""
-    return " ".join(value.casefold().split())
-
-
-def _first_text(value: Any) -> str | None:
-    if isinstance(value, list):
-        candidate = value[0] if value else None
-    else:
-        candidate = value
-    return _clean_text(candidate)
-
-
-def _clean_text(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    cleaned = value.strip()
-    return cleaned or None
+def _is_empty_crossref_payload(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    message = payload.get("message")
+    if not isinstance(message, dict):
+        return False
+    items = message.get("items")
+    return isinstance(items, list) and not items

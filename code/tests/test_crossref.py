@@ -182,6 +182,72 @@ def test_cache_hit_avoids_network_access(tmp_path):
     assert len(papers) == 1
 
 
+def test_force_refresh_bypasses_a_valid_cache_entry(tmp_path):
+    cache = ResponseCache(tmp_path)
+    cache.set(CACHE_KEY, crossref_payload())
+    fresh_item = crossref_item()
+    fresh_item["DOI"] = "10.1234/fresh"
+    fresh_item["title"] = ["Fresh response"]
+    session = FakeSession(
+        [FakeResponse(200, crossref_payload([fresh_item]))]
+    )
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        force_refresh=True,
+    )
+
+    assert len(session.calls) == 1
+    assert papers[0].title == "Fresh response"
+    assert cache.get(CACHE_KEY)["message"]["items"][0]["DOI"] == (
+        "10.1234/fresh"
+    )
+
+
+def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
+    now = [1000.0]
+    cache = ResponseCache(tmp_path, clock=lambda: now[0])
+    empty_session = FakeSession(
+        [FakeResponse(200, crossref_payload(items=[]))]
+    )
+    fetch_with_fake_session(empty_session, cache)
+    entry = cache.get_entry(CACHE_KEY)
+    assert entry is not None
+    assert entry.expires_at < 1000.0 + cache.ttl_seconds
+
+    now[0] = entry.expires_at
+    replacement_session = FakeSession(
+        [FakeResponse(200, crossref_payload())]
+    )
+    papers = fetch_with_fake_session(replacement_session, cache)
+
+    assert len(replacement_session.calls) == 1
+    assert len(papers) == 1
+
+
+@pytest.mark.parametrize("invalid_year", [0, True, False])
+def test_crossref_uses_unified_year_and_keyword_normalization(
+    invalid_year,
+    tmp_path,
+):
+    item = crossref_item()
+    item["issued"] = {"date-parts": [[invalid_year, 3]]}
+    item["subject"] = [
+        "Software Engineering",
+        "SOFTWARE ENGINEERING",
+    ]
+    session = FakeSession([FakeResponse(200, crossref_payload([item]))])
+
+    papers = fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+    )
+
+    assert papers[0].year is None
+    assert papers[0].keywords == ["software engineering"]
+
+
 @pytest.mark.parametrize("status_code", [429, 500, 503])
 def test_retries_rate_limit_and_server_errors_before_success(
     status_code, tmp_path

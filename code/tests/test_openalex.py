@@ -206,6 +206,72 @@ def test_cache_hit_avoids_network_access(tmp_path):
     assert len(papers) == 1
 
 
+def test_force_refresh_bypasses_a_valid_cache_entry(tmp_path):
+    cache = ResponseCache(tmp_path)
+    cache.set(CACHE_KEY, openalex_payload())
+    fresh_item = openalex_item()
+    fresh_item["doi"] = "https://doi.org/10.1234/fresh"
+    fresh_item["title"] = "Fresh response"
+    session = FakeSession(
+        [FakeResponse(200, openalex_payload([fresh_item]))]
+    )
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        force_refresh=True,
+    )
+
+    assert len(session.calls) == 1
+    assert papers[0].title == "Fresh response"
+    assert cache.get(CACHE_KEY)["results"][0]["doi"] == (
+        "https://doi.org/10.1234/fresh"
+    )
+
+
+def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
+    now = [1000.0]
+    cache = ResponseCache(tmp_path, clock=lambda: now[0])
+    empty_session = FakeSession(
+        [FakeResponse(200, openalex_payload(results=[]))]
+    )
+    fetch_with_fake_session(empty_session, cache)
+    entry = cache.get_entry(CACHE_KEY)
+    assert entry is not None
+    assert entry.expires_at < 1000.0 + cache.ttl_seconds
+
+    now[0] = entry.expires_at
+    replacement_session = FakeSession(
+        [FakeResponse(200, openalex_payload())]
+    )
+    papers = fetch_with_fake_session(replacement_session, cache)
+
+    assert len(replacement_session.calls) == 1
+    assert len(papers) == 1
+
+
+@pytest.mark.parametrize("invalid_year", [0, -1, True, False])
+def test_openalex_uses_unified_year_and_keyword_normalization(
+    invalid_year,
+    tmp_path,
+):
+    item = openalex_item()
+    item["publication_year"] = invalid_year
+    item["keywords"] = [
+        {"keyword": "Reliable Systems"},
+        {"keyword": "RELIABLE SYSTEMS"},
+    ]
+    session = FakeSession([FakeResponse(200, openalex_payload([item]))])
+
+    papers = fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+    )
+
+    assert papers[0].year is None
+    assert papers[0].keywords == ["reliable systems"]
+
+
 def test_pagination_requests_only_the_remaining_limit_on_the_next_page(tmp_path):
     first_page = [openalex_item() for _ in range(5)]
     second_page = [openalex_item()]
@@ -553,7 +619,7 @@ def test_boolean_numeric_options_are_rejected_before_network_access(
     assert session.calls == []
 
 
-def test_rejects_non_integer_years_and_negative_or_boolean_citation_counts(tmp_path):
+def test_uses_unified_numeric_years_and_cleans_citation_counts(tmp_path):
     item = openalex_item()
     item["publication_year"] = "2024"
     item["cited_by_count"] = -12
@@ -562,7 +628,7 @@ def test_rejects_non_integer_years_and_negative_or_boolean_citation_counts(tmp_p
 
     papers = fetch_with_fake_session(session, cache)
 
-    assert papers[0].year is None
+    assert papers[0].year == 2024
     assert papers[0].citation_count == 0
 
     boolean_count_item = openalex_item()
