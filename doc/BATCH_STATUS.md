@@ -22,7 +22,7 @@
 | 3 | OpenAlex Adapter | DONE | `012ccb7`, `58d4e56` | `python -m pytest` → 82 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 4 | 字段归一化与作者对齐 | DONE | `fc338ff` | `python -m pytest` → 125 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 5 | 论文去重 | DONE | `5e87ec9` | `python -m pytest` → 157 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 6 | Semantic Scholar Adapter | PENDING | - | - |
+| 6 | Semantic Scholar Adapter | DONE | `ff74f33` | `python -m pytest` → 221 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 7 | arXiv Adapter | PENDING | - | - |
 | 8 | 关键词与趋势分析 | PENDING | - | - |
 | 9 | 关键词图与引用网络 | PENDING | - | - |
@@ -244,4 +244,65 @@ exit 0
 - Batch 5 的单元测试全部为本地离线测试，不访问真实网络。
 - 当前模糊匹配在同一年份、首题名词或作者候选桶内比较；极热作者的同年超大候选桶性能留待真实数据规模基准验证。
 - Semantic Scholar Adapter 属于 Batch 6，本批次未实现。
+
+
+### Batch 6：Semantic Scholar Adapter
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `ff74f3379d8ec5278c6905cb76c883b5f4205ca3`：新增 Semantic Scholar bulk search Adapter、按引用数降序检索、token 分页、年份过滤、数量截断、分页响应校验、有限重试、每页缓存和 64 个离线测试；同时从 `src.apis` 导出新接口。
+
+**实现：**
+
+- 使用 `paper/search/bulk` 与 `sort=citationCount:desc`，满足高被引检索目标；返回结果再按被引数和稳定 `paper_id` 做确定性排序。
+- 使用 token 分页，不依赖 relevance search 的 1,000 条 offset 上限；支持超过 1,000 条的结果请求，并严格截断到 `limit`。
+- `total` 和 `token` 为必填分页元数据；校验跨页 `total` 一致、已读条目不超过总数、最终页覆盖总数、空页不前进和重复 token。
+- API Key 可选，仅作为 `x-api-key` 请求头发送，不进入缓存参数，不硬编码；空白 Key 视为未提供。
+- 429、5xx 和超时使用有限重试；429 支持有上限的 `Retry-After`。400/422、401、403 给出明确且不重试的错误。
+- 每个 token 页面独立缓存；非法 JSON、schema、分页或归一化失败只删除当前页缓存，后续请求可重新拉取并恢复。
+- 复用 `normalize_paper`，保留作者、venue、citationCount、DOI/`paperId` 稳定 ID 和原始响应。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_semantic_scholar.py -q
+64 passed
+
+python -m pytest
+221 passed
+
+python -m compileall src tests
+exit 0
+
+git diff --check
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现缺少分页元数据时可能继续请求、原 relevance search 未满足高被引检索目标，以及 1,000 条 offset 上限未明确处理。
+- Reviewer B 独立发现 `total`/`offset` 可缺失或为 null 时会被当作成功、矛盾总数未被拒绝，以及 API Key 位置参数和输入校验测试缺口。
+
+上述问题均已先补失败测试再修复。实现最终切换到可排序的 bulk search 和 token 分页，要求并校验 `total`/`token`，补充重复 token、跨页总数变化、预污染缓存和超过 1,000 条分页测试；未开启第二次 Reviewer。无未处理 Review finding。
+
+**真实 API 检查：**
+
+- 手动请求 `paper/search/bulk` 成功，确认响应包含 `total`、`token`、`data`，且 `sort=citationCount:desc` 返回按引用数降序的数据。
+- 后续 relevance search 排序探测遇到 HTTP 429；因此没有把完整真实 API 调用写成自动化验证，也不声称完成真实数据规模联调。
+
+**遗留项：**
+
+- 64 个 Batch 6 单元测试全部使用 fake session 和本地临时缓存，不访问真实网络。
+- 真实 Semantic Scholar API 的完整分页、真实限流时序和大样本字段漂移验证未执行，留待总体验收阶段在具备 API Key 与网络条件时手动验证。
+- arXiv Adapter 属于 Batch 7，本批次未实现。
 
