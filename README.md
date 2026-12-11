@@ -29,7 +29,11 @@
 │   └── 03_论文框架与参考文献方向.md
 ├── code/
 │   ├── AGENT.md
-│   └── README.md
+│   ├── README.md
+│   ├── requirements.txt
+│   ├── app.py
+│   ├── src/
+│   └── tests/
 └── 文档/
 ```
 
@@ -49,14 +53,12 @@
 
 ## 当前状态
 
-- 规划完成
-- 目录约定完成
-- 数据模型规范完成
-- 技能执行指南完成
-- 开发流程完成
-- 开发 Batch 计划完成
-- Git 仓库与 GitHub 远端已配置
-- 代码尚未开始实现
+- Batch 1-12 已完成
+- 四源学术 API 检索、统一建模、去重和分析已实现
+- Streamlit 工作台、图表、选题线索和报告导出已实现
+- Markdown 与 CSV 导出支持离线端到端复现
+- 本地测试、编译、health smoke 和双子 Reviewer 已完成
+- Git 仓库与 GitHub 远端已配置；本批不执行 push
 
 ## 开发批次
 
@@ -66,6 +68,32 @@
 - [`doc/BATCH_STATUS.md`](doc/BATCH_STATUS.md)
 
 项目按 Batch 1 至 Batch 12 顺序推进，每个 Batch 使用独立开发对话、独立提交和完整验证。
+
+## 使用入口
+
+要求 Python 3.11+。
+
+```powershell
+cd code
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+常用验证：
+
+```powershell
+cd code
+python -m pytest
+python -m compileall src app.py
+```
+
+研究方向演示入口：
+
+1. `software testing`
+2. `microservice reliability`
+3. `cloud native security`
+
+Batch 12 已提供本地 fixture 离线端到端复现命令，详见 [`code/README.md`](code/README.md)。
 
 ## 代码仓库
 

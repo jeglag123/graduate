@@ -1,0 +1,325 @@
+"""Markdown and CSV report export for pipeline results."""
+
+from __future__ import annotations
+
+import csv
+import re
+from pathlib import Path
+from typing import Any
+
+from src.pipeline import PipelineResult
+from src.utils.errors import ValidationError
+
+
+_DEFAULT_OUTPUT_DIR = Path("data/output")
+_CSV_FIELDS = ("section", "item", "value", "details")
+
+
+def export_report(
+    result: PipelineResult,
+    format: str,
+    *,
+    output_dir: Path | str | None = None,
+) -> Path:
+    """Export a pipeline result as Markdown or CSV and return the file path."""
+    if not isinstance(result, PipelineResult):
+        raise ValidationError("result must be a PipelineResult")
+    if not isinstance(format, str):
+        raise ValidationError("format must be a string")
+
+    normalized_format = format.strip().casefold()
+    if normalized_format in {"markdown", "md"}:
+        extension = ".md"
+    elif normalized_format == "csv":
+        extension = ".csv"
+    else:
+        raise ValidationError(
+            f"Unsupported report format: {format!r}. "
+            "Supported formats: markdown, csv."
+        )
+
+    directory = (
+        _DEFAULT_OUTPUT_DIR
+        if output_dir is None
+        else Path(output_dir)
+    )
+    path = directory / f"{_report_slug(result.topic)}-report{extension}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if normalized_format in {"markdown", "md"}:
+        _write_markdown(path, result)
+    else:
+        _write_csv(path, result)
+    return path
+
+
+def _write_markdown(path: Path, result: PipelineResult) -> None:
+    report_rows = _report_rows(result)
+    summary = {
+        row["item"]: row["value"]
+        for row in report_rows
+        if row["section"] == "统计摘要"
+    }
+    source_rows = [
+        (
+            row["item"],
+            row["value"],
+            _detail_value(row["details"], "状态") or "未知",
+            _detail_value(row["details"], "错误"),
+        )
+        for row in report_rows
+        if row["section"] == "来源覆盖"
+    ]
+    yearly_rows = [
+        (row["item"], row["value"])
+        for row in report_rows
+        if row["section"] == "年度趋势"
+    ]
+    keyword_rows = [
+        (
+            row["item"],
+            row["value"],
+            _detail_value(row["details"], "增长率"),
+            _detail_value(row["details"], "覆盖论文"),
+        )
+        for row in report_rows
+        if row["section"] == "关键词"
+    ]
+    suggestion_rows = [
+        (
+            row["item"],
+            _detail_value(row["details"], "关键词"),
+            row["value"],
+            _detail_value(row["details"], "代表论文"),
+            _detail_value(row["details"], "趋势依据"),
+            _detail_value(row["details"], "判断依据"),
+        )
+        for row in report_rows
+        if row["section"] == "选题线索"
+    ]
+    analysis_rows = [
+        (row["item"], row["details"])
+        for row in report_rows
+        if row["section"] == "分析状态"
+    ]
+
+    lines = [
+        "# 文献趋势分析报告",
+        "",
+        f"研究主题：{result.topic}",
+        f"年份范围：{result.start_year}-{result.end_year}",
+        "",
+        "## 统计摘要",
+        "",
+        _markdown_table(
+            ("指标", "值"),
+            [(item, value) for item, value in summary.items()],
+        ),
+        "## 来源覆盖",
+        "",
+        _markdown_table(
+            ("数据来源", "记录数", "状态", "错误"),
+            source_rows,
+        ),
+        "## 年度趋势",
+        "",
+        _markdown_table(("年份", "去重后论文数"), yearly_rows),
+        "## 关键词",
+        "",
+        _markdown_table(
+            ("关键词", "年度总频次", "增长率", "覆盖论文"),
+            keyword_rows,
+        ),
+        "## 选题线索",
+        "",
+        _markdown_table(
+            (
+                "选题线索",
+                "关键词",
+                "置信度",
+                "代表论文",
+                "趋势依据",
+                "判断依据",
+            ),
+            suggestion_rows,
+        ),
+        "## 分析状态",
+        "",
+        _markdown_table(("分析组件", "错误"), analysis_rows),
+        "## 使用边界",
+        "",
+        "- 选题线索来自当前输入的频次、增长率、图中心性和引用支持，不是自动发现的研究空白。",
+        "- 缺失年份不按 0 年补齐；未匹配到去重论文的引用记录不进入引用图。",
+        "- 报告需要结合原文阅读、领域判断和人工文献核验后使用。",
+        "",
+    ]
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _write_csv(path: Path, result: PipelineResult) -> None:
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS)
+        writer.writeheader()
+        writer.writerows(_report_rows(result))
+
+
+def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = [
+        _row("统计摘要", "研究主题", result.topic),
+        _row(
+            "统计摘要",
+            "年份范围",
+            f"{result.start_year}-{result.end_year}",
+        ),
+        _row(
+            "统计摘要",
+            "原始论文记录",
+            str(result.deduplicate_result.total_count),
+        ),
+        _row("统计摘要", "去重后论文", str(result.unique_count)),
+        _row("统计摘要", "重复记录", str(result.duplicate_count)),
+        _row(
+            "统计摘要",
+            "重复率",
+            f"{result.duplicate_rate:.1%}",
+        ),
+        _row("统计摘要", "可匹配引用边", str(result.citation_count)),
+    ]
+    if result.unmatched_citation_count:
+        rows.append(
+            _row(
+                "统计摘要",
+                "未匹配引用记录",
+                str(result.unmatched_citation_count),
+            )
+        )
+
+    sources = sorted(
+        set(result.source_counts)
+        | set(result.source_statuses)
+        | set(result.source_errors)
+    )
+    for source in sources:
+        count = result.source_counts.get(source, 0)
+        status = result.source_statuses.get(
+            source,
+            "success" if count > 0 else "empty",
+        )
+        rows.append(
+            _row(
+                "来源覆盖",
+                source,
+                str(count),
+                (
+                    f"状态={_source_status_label(status)};"
+                    f"错误={result.source_errors.get(source, '')}"
+                ),
+            )
+        )
+    for component, message in sorted(result.errors.items()):
+        rows.append(
+            _row(
+                "分析状态",
+                component,
+                "错误",
+                message,
+            )
+        )
+    for year, count in result.trend_report.papers_by_year.items():
+        rows.append(
+            _row("年度趋势", str(year), str(count), "去重后论文数")
+        )
+    for keyword in sorted(
+        result.keywords,
+        key=lambda item: (
+            -sum(item.frequency_by_year.values()),
+            item.term.casefold(),
+            item.term,
+        ),
+    ):
+        growth = keyword.growth_rate
+        rows.append(
+            _row(
+                "关键词",
+                keyword.term,
+                str(sum(keyword.frequency_by_year.values())),
+                (
+                    f"增长率={growth:.1%};"
+                    f"覆盖论文={len(set(keyword.paper_ids))}"
+                    if isinstance(growth, (int, float))
+                    else (
+                        "增长率=数据不足;"
+                        f"覆盖论文={len(set(keyword.paper_ids))}"
+                    )
+                ),
+            )
+        )
+    for suggestion in result.suggestions:
+        rows.append(
+            _row(
+                "选题线索",
+                suggestion.title,
+                f"{suggestion.confidence:.0%}",
+                (
+                    f"关键词={'; '.join(suggestion.keywords)};"
+                    f"代表论文={'; '.join(suggestion.representative_paper_ids)};"
+                    f"趋势依据={suggestion.trend_evidence};"
+                    f"判断依据={suggestion.reason}"
+                ),
+            )
+        )
+    return rows
+
+
+def _row(
+    section: str,
+    item: str,
+    value: Any,
+    details: str = "",
+) -> dict[str, str]:
+    return {
+        "section": section,
+        "item": str(item),
+        "value": str(value),
+        "details": str(details),
+    }
+
+
+def _markdown_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+    if not rows:
+        return "_暂无数据_\n"
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join("---" for _header in headers) + " |",
+    ]
+    for row in rows:
+        lines.append("| " + " | ".join(_markdown_cell(value) for value in row) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def _markdown_cell(value: Any) -> str:
+    text = str(value).replace("\r\n", "<br>").replace("\n", "<br>")
+    return text.replace("|", "\\|")
+
+
+def _detail_value(details: str, label: str) -> str:
+    for part in details.split(";"):
+        if part.startswith(f"{label}="):
+            return part.split("=", 1)[1]
+    return ""
+
+
+def _source_status_label(status: str) -> str:
+    return {
+        "success": "成功",
+        "empty": "空结果",
+        "failed": "失败",
+    }.get(status, status)
+
+
+def _report_slug(topic: str) -> str:
+    slug = re.sub(
+        r"[^\w\u4e00-\u9fff]+",
+        "-",
+        topic.strip().casefold(),
+    ).strip("-")
+    return (slug[:60].rstrip("-") or "literature")[:60]

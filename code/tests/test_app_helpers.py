@@ -715,6 +715,10 @@ def test_streamlit_app_views_and_chart_failures_are_isolated(monkeypatch):
     ).click()
     app.run(timeout=10)
 
+    assert {
+        button.label for button in app.download_button
+    } >= {"导出 Markdown", "导出 CSV"}
+
     for view in ("趋势", "关键词", "引用", "建议"):
         app.segmented_control[0].set_value(view)
         app.run(timeout=10)
@@ -739,6 +743,174 @@ def test_streamlit_app_views_and_chart_failures_are_isolated(monkeypatch):
         "年度趋势图暂时无法展示" in error.value
         for error in app.error
     )
+
+
+def test_streamlit_app_hides_export_buttons_when_analysis_is_incomplete(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    papers = [
+        make_paper(
+            f"crossref:10.1000/partial-{index}",
+            doi=f"10.1000/partial-{index}",
+            title=f"Reliable systems partial analysis {index}",
+            year=2023 + (index % 2),
+            source=["crossref"],
+            raw={
+                "abstract": (
+                    "reliable systems partial analysis testing evidence"
+                )
+            },
+        )
+        for index in range(4)
+    ]
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    ui_result = fetch_papers(
+        "partial analysis",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+
+    def broken_keyword_graph(_papers):
+        raise RuntimeError("keyword graph failed")
+
+    monkeypatch.setattr(
+        "src.visualization.app_helpers.build_keyword_graph",
+        broken_keyword_graph,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("partial analysis")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert not app.download_button
+    assert any(
+        "部分分析未完成" in info.value
+        for info in app.info
+    )
+
+
+def test_streamlit_app_hides_exports_when_bundle_has_errors(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    papers = [
+        make_paper(
+            f"crossref:10.1000/error-{index}",
+            doi=f"10.1000/error-{index}",
+            title=f"Reliable systems error analysis {index}",
+            year=2023 + (index % 2),
+            source=["crossref"],
+            raw={
+                "abstract": (
+                    "reliable systems error analysis testing evidence"
+                )
+            },
+        )
+        for index in range(4)
+    ]
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    ui_result = fetch_papers(
+        "analysis errors",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("analysis errors")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    app.session_state["analysis_bundle"].errors["suggestions"] = (
+        "suggestion generation failed"
+    )
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert not app.download_button
+    assert any(
+        "部分分析未完成" in info.value
+        for info in app.info
+    )
+
+
+def test_streamlit_app_isolates_markdown_and_csv_export_errors(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    papers = [
+        make_paper(
+            f"crossref:10.1000/export-{index}",
+            doi=f"10.1000/export-{index}",
+            title=f"Reliable systems export analysis {index}",
+            year=2023 + (index % 2),
+            source=["crossref"],
+            raw={
+                "abstract": (
+                    "reliable systems export analysis testing evidence"
+                )
+            },
+        )
+        for index in range(4)
+    ]
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    ui_result = fetch_papers(
+        "export failure",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    monkeypatch.setattr(
+        "src.utils.export.export_report",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("export failed")
+        ),
+    )
+
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("export failure")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    messages = "\n".join(error.value for error in app.error)
+    assert "导出 Markdown 失败" in messages
+    assert "导出 CSV 失败" in messages
+    assert not app.download_button
 
 
 def test_analysis_bundle_helper_is_importable_and_reusable():
@@ -779,6 +951,46 @@ def test_analysis_bundle_helper_is_importable_and_reusable():
     assert bundle.citation_graph is not None
     assert bundle.keywords
     assert not bundle.errors
+
+
+def test_pipeline_result_from_ui_includes_empty_sources_in_source_counts():
+    from src.pipeline import PipelineResult
+    from src.visualization.app_helpers import (
+        build_analysis_bundle,
+        build_pipeline_result_from_fetch_result,
+    )
+
+    paper = make_paper(
+        "crossref:10.1000/source-coverage",
+        title="Reliable systems source coverage",
+        year=2024,
+        source=["crossref"],
+        raw={"abstract": "reliable systems source coverage analysis"},
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[paper],
+        arxiv=[],
+    )
+    result = fetch_papers(
+        "source coverage",
+        2024,
+        2024,
+        ["crossref", "arxiv"],
+        1,
+        fetchers=fetchers,
+    )
+    bundle = build_analysis_bundle(result)
+
+    pipeline_result = build_pipeline_result_from_fetch_result(
+        result,
+        bundle,
+    )
+
+    assert isinstance(pipeline_result, PipelineResult)
+    assert pipeline_result.source_counts == {
+        "crossref": 1,
+        "arxiv": 0,
+    }
 
 
 def test_analysis_bundle_helper_isolates_one_component_failure(monkeypatch):

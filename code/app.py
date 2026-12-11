@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import tempfile
 from datetime import date
+from pathlib import Path
 from typing import Any, Callable
 
 import pandas as pd
@@ -13,10 +15,13 @@ from src.apis import (
     fetch_papers,
 )
 from src.models import Keyword, Paper, SUPPORTED_SOURCES
+from src.pipeline import PipelineResult
 from src.utils.errors import ValidationError
+from src.utils.export import export_report
 from src.visualization import (
     AnalysisBundle,
     build_analysis_bundle,
+    build_pipeline_result_from_fetch_result,
     create_citation_network_chart,
     create_keyword_network_chart,
     create_source_coverage_chart,
@@ -39,6 +44,63 @@ VIEW_OPTIONS = ["概览", "趋势", "关键词", "引用", "建议"]
 CURRENT_YEAR = date.today().year
 
 
+def _render_workbench_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 1.25rem;
+            padding-bottom: 2.5rem;
+            max-width: 1440px;
+        }
+        [data-testid="stForm"] {
+            background: #FFFFFF;
+            border: 1px solid #D8E0EA;
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        [data-testid="stMetric"] {
+            background: #FFFFFF;
+            border: 1px solid #D8E0EA;
+            border-radius: 8px;
+            padding: 0.65rem 0.75rem;
+        }
+        [data-testid="stMetricLabel"] {
+            color: #475569;
+            font-size: 0.82rem;
+        }
+        [data-testid="stMetricValue"] {
+            color: #172033;
+            font-size: 1.2rem;
+            font-weight: 650;
+        }
+        section[data-testid="stDataFrame"] {
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+        }
+        @media (max-width: 640px) {
+            .block-container {
+                padding-top: 0.75rem;
+                padding-right: 0.75rem;
+                padding-bottom: 2rem;
+                padding-left: 0.75rem;
+            }
+            [data-testid="stForm"] {
+                padding: 0.75rem;
+            }
+            [data-testid="stMetric"] {
+                padding: 0.5rem 0.55rem;
+            }
+            [data-testid="stMetricValue"] {
+                font-size: 1.05rem;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def _render_result_header(result: MultiSourceFetchResult) -> None:
     sources = "、".join(
         SOURCE_LABELS.get(status.source, status.source)
@@ -50,7 +112,7 @@ def _render_result_header(result: MultiSourceFetchResult) -> None:
 
 
 def _render_metrics(result: MultiSourceFetchResult) -> None:
-    with st.container(horizontal=True):
+    with st.container(horizontal=True, gap="small"):
         st.metric(
             "去重后论文",
             f"{result.unique_count:,}",
@@ -76,6 +138,82 @@ def _render_metrics(result: MultiSourceFetchResult) -> None:
         f"去重率 {result.duplicate_rate:.1%} · "
         f"每源上限 {result.requested_limit_per_source} 篇"
     )
+
+
+def _render_export_buttons(
+    result: MultiSourceFetchResult,
+    bundle: AnalysisBundle | None,
+) -> None:
+    if not _is_analysis_bundle(bundle):
+        st.info("分析结果不可用，暂不能导出报告。")
+        return
+    if bundle.errors or any(
+        value is None
+        for value in (
+            bundle.trend_report,
+            bundle.keyword_graph,
+            bundle.citation_graph,
+        )
+    ):
+        st.info("部分分析未完成，暂不能导出完整报告。")
+        return
+
+    pipeline_result = build_pipeline_result_from_fetch_result(
+        result,
+        bundle,
+    )
+    with st.container(horizontal=True, gap="small"):
+        try:
+            filename, payload = _report_download_payload(
+                pipeline_result,
+                "markdown",
+            )
+            st.download_button(
+                "导出 Markdown",
+                data=payload,
+                file_name=filename,
+                mime="text/markdown; charset=utf-8",
+                icon=":material/file_present:",
+                width="stretch",
+            )
+        except Exception as exc:
+            st.error(
+                f"导出 Markdown 失败：{_error_text(exc)}",
+                icon=":material/error:",
+            )
+        try:
+            filename, payload = _report_download_payload(
+                pipeline_result,
+                "csv",
+            )
+            st.download_button(
+                "导出 CSV",
+                data=payload,
+                file_name=filename,
+                mime="text/csv; charset=utf-8",
+                icon=":material/table_chart:",
+                width="stretch",
+            )
+        except Exception as exc:
+            st.error(
+                f"导出 CSV 失败：{_error_text(exc)}",
+                icon=":material/error:",
+            )
+
+
+def _report_download_payload(
+    result: PipelineResult,
+    report_format: str,
+) -> tuple[str, bytes]:
+    with tempfile.TemporaryDirectory(
+        prefix="literature-report-"
+    ) as temporary_directory:
+        path = export_report(
+            result,
+            report_format,
+            output_dir=Path(temporary_directory),
+        )
+        return path.name, path.read_bytes()
 
 
 def _render_pipeline_errors(bundle: AnalysisBundle | None) -> None:
@@ -460,64 +598,65 @@ st.set_page_config(
     layout="wide",
 )
 
+_render_workbench_styles()
+
 st.session_state.setdefault("analysis_result", None)
 st.session_state.setdefault("analysis_bundle", None)
 st.session_state.setdefault("search_error", None)
 
 st.title("文献趋势工作台")
 
-with st.container(border=True):
+with st.form("literature_search", border=True):
     st.subheader("检索配置")
-    with st.form("literature_search", border=False):
-        topic = st.text_input(
-            "研究主题",
-            placeholder="例如：microservice reliability",
-            key="topic_input",
+    topic = st.text_input(
+        "研究主题",
+        placeholder="例如：microservice reliability",
+        key="topic_input",
+    )
+    year_left, year_right = st.columns(2, gap="small")
+    with year_left:
+        start_year = st.number_input(
+            "起始年份",
+            min_value=1900,
+            max_value=CURRENT_YEAR,
+            value=max(2018, CURRENT_YEAR - 8),
+            step=1,
+            key="start_year_input",
         )
-        year_left, year_right = st.columns(2)
-        with year_left:
-            start_year = st.number_input(
-                "起始年份",
-                min_value=1900,
-                max_value=CURRENT_YEAR,
-                value=max(2018, CURRENT_YEAR - 8),
-                step=1,
-                key="start_year_input",
-            )
-        with year_right:
-            end_year = st.number_input(
-                "结束年份",
-                min_value=1900,
-                max_value=CURRENT_YEAR,
-                value=CURRENT_YEAR,
-                step=1,
-                key="end_year_input",
-            )
-        config_left, config_right = st.columns(2)
-        with config_left:
-            selected_sources = st.pills(
-                "数据来源",
-                options=list(SUPPORTED_SOURCES),
-                default=list(SUPPORTED_SOURCES),
-                selection_mode="multi",
-                format_func=lambda source: SOURCE_LABELS.get(source, source),
-                key="source_input",
-            )
-        with config_right:
-            limit_per_source = st.number_input(
-                "每源返回上限",
-                min_value=1,
-                max_value=200,
-                value=20,
-                step=1,
-                key="limit_input",
-            )
-        submitted = st.form_submit_button(
-            "开始分析",
-            icon=":material/search:",
-            type="primary",
-            width="stretch",
+    with year_right:
+        end_year = st.number_input(
+            "结束年份",
+            min_value=1900,
+            max_value=CURRENT_YEAR,
+            value=CURRENT_YEAR,
+            step=1,
+            key="end_year_input",
         )
+    config_left, config_right = st.columns(2, gap="small")
+    with config_left:
+        selected_sources = st.pills(
+            "数据来源",
+            options=list(SUPPORTED_SOURCES),
+            default=list(SUPPORTED_SOURCES),
+            selection_mode="multi",
+            format_func=lambda source: SOURCE_LABELS.get(source, source),
+            key="source_input",
+        )
+    with config_right:
+        limit_per_source = st.number_input(
+            "每源返回上限",
+            min_value=1,
+            max_value=200,
+            value=20,
+            step=1,
+            key="limit_input",
+        )
+    submitted = st.form_submit_button(
+        "开始分析",
+        icon=":material/search:",
+        type="primary",
+        width="stretch",
+    )
 
 if submitted:
     st.session_state["analysis_result"] = None
@@ -605,6 +744,7 @@ else:
 
         if result.has_papers:
             _render_metrics(result)
+            _render_export_buttons(result, bundle)
             _render_pipeline_errors(bundle)
             view = st.segmented_control(
                 "分析视图",

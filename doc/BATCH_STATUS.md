@@ -28,7 +28,7 @@
 | 9 | 关键词图与引用网络 | DONE | `14c2844` | `python -m pytest` → 364 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 12 | 导出与全链路验收 | PENDING | - | - |
+| 12 | 导出与全链路验收 | IN_PROGRESS | 本批提交见执行日志 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
 
 ## 执行日志
 
@@ -36,7 +36,7 @@
 
 ### Batch 1：工程骨架与统一数据模型
 
-**状态：** DONE
+**状态：** IN_PROGRESS
 
 **完成时间：** 2026-12-11
 
@@ -606,4 +606,69 @@ exit 0
 - 引用网络只能展示来源响应中可匹配到当前结果集的引用边；Semantic Scholar 当前默认字段不包含 references，因此其引用分支只在上游提供该字段时可用。
 - 图表只展示有限数量的高权重节点和标签，完整节点/边统计仍保留在分析对象中；真实大图性能留待规模实验。
 - Markdown/CSV 导出、离线端到端 fixture 和最终交付说明属于 Batch 12，本批次未提前实现。
+
+
+### Batch 12：报告导出、全链路验收与交付
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**实现：**
+
+- 新增 `src/pipeline.py`，提供 `run_pipeline(...) -> PipelineResult`，统一执行去重、引用重映射、关键词抽取、趋势分析、关键词图、引用图和选题建议。
+- 新增 `src/utils/export.py`，提供 `export_report(result, format) -> Path`，支持 Markdown 与 CSV，其他格式抛出明确 `ValidationError`。
+- 新增本地 fixture `tests/fixtures/sample_papers.json` 与 `tests/fixtures/sample_citations.json`，覆盖重复 DOI、四源记录、跨年趋势和可匹配引用边。
+- Streamlit 工作台新增“导出 Markdown”和“导出 CSV”按钮，并优化表单层级、可自动换行的指标行、导出按钮组、间距和移动端布局。
+- 导出报告的“来源覆盖”同时记录成功与空结果来源；空结果来源计为 0，不再从报告中消失。
+- README 与项目状态文档已更新，包含安装、运行、测试、目录、三个研究方向演示和已知限制。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest
+457 passed
+
+python -m compileall src app.py
+exit 0
+
+git diff --check
+exit 0
+
+git diff --cached --check
+exit 0
+
+streamlit run app.py --server.address 127.0.0.1 --server.port 8502
+GET http://127.0.0.1:8502/_stcore/health
+200 ok
+```
+
+**离线端到端与导出：**
+
+- `tests/test_pipeline.py` 使用本地 fixture 完成一次端到端分析，验证 8 条原始记录、7 条去重记录、3 条可匹配引用边和至少 3 条可解释选题线索。
+- `tests/test_export.py` 验证 Markdown 和 CSV 可重新读取，统计与 pipeline 结果一致；不支持格式给出明确错误。
+- `tests/test_app_helpers.py` 验证 Streamlit 成功态提供 Markdown/CSV 导出按钮、部分分析失败时隐藏导出按钮、导出异常隔离和空来源导出元数据。
+
+**真实 API 与截图记录：**
+
+- Batch 11 已完成一次真实 Crossref/Semantic Scholar 小样本验证，本批未伪造新的真实 API 结果。
+- 三个研究方向已在 README 中给出可复现入口：`software testing`、`microservice reliability`、`cloud native security`。
+- 未执行三个方向的 500-2000 篇正式规模实验，真实限流、503 和超时仍是外部风险。
+- Batch 12 新增截图二进制受当前会话限制无法稳定落盘；前端复核采用 AppTest、DOM 可见性与 Batch 11 已有截图，未伪造截图证据。
+
+**Reviewer 记录：**
+
+本批只在最后开启一次双子代理 Reviewer。两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现导出会隐藏部分分析错误、失败来源可能从来源覆盖中消失，以及 Markdown 生成重复构建报告行。
+- Reviewer B 发现空结果来源未进入导出覆盖、导出失败态缺少 AppTest、Batch 12 health smoke 未记录、DONE 状态过早、根 README 目录树不完整和 Python 版本未声明。
+- 已修复：`PipelineResult` 增加来源状态/错误，导出 Markdown/CSV 记录成功、空结果和失败来源以及分析错误；UI 在任一 `AnalysisBundle.errors` 存在时阻止完整报告导出；新增部分分析失败与导出异常隔离测试；补齐 health、目录树和 Python 3.11+ 声明。
+- 上述修复已重新运行聚焦测试和全量测试；未开启第二次 Reviewer。
+
+**遗留项：**
+
+- 真实 API 的完整三方向规模实验未执行，留待具备网络条件时由总调度员或后续验收补充。
+- Batch 12 新截图未能落盘，已如实记录；不声称存在新的截图文件。
+- 报告导出仅支持 Markdown 与 CSV，PDF 等格式仍为明确不支持。
 

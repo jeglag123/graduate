@@ -18,6 +18,7 @@ from src.analysis import (
 )
 from src.apis import MultiSourceFetchResult
 from src.models import Keyword
+from src.pipeline import PipelineResult
 
 
 @dataclass
@@ -88,6 +89,41 @@ def build_analysis_bundle(
             "趋势、关键词图或引用图分析未完成，暂不能生成选题建议。"
         ]
     return bundle
+
+
+def build_pipeline_result_from_fetch_result(
+    result: MultiSourceFetchResult,
+    bundle: AnalysisBundle,
+) -> PipelineResult:
+    """Convert a stable UI analysis state into the export pipeline result."""
+    return PipelineResult(
+        topic=result.topic,
+        start_year=result.start_year,
+        end_year=result.end_year,
+        papers=result.papers,
+        citations=result.citations,
+        source_counts={
+            status.source: status.paper_count
+            for status in result.source_results
+        },
+        source_statuses={
+            status.source: status.status
+            for status in result.source_results
+        },
+        source_errors={
+            status.source: status.error_message or ""
+            for status in result.source_results
+            if status.status == "failed"
+        },
+        deduplicate_result=result.deduplicate_result,
+        keywords=bundle.keywords,
+        trend_report=bundle.trend_report,
+        keyword_graph=bundle.keyword_graph,
+        citation_graph=bundle.citation_graph,
+        suggestions=bundle.suggestions,
+        readiness_messages=bundle.readiness_messages,
+        errors=dict(bundle.errors),
+    )
 
 
 def _error_text(exc: Exception) -> str:
