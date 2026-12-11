@@ -20,7 +20,7 @@
 | 1 | 工程骨架与统一模型 | DONE | `2cb1d77`, `9ff1fa3` | `python -m pytest` → 13 passed |
 | 2 | Crossref Adapter 与缓存 | DONE | `5492172`, `b9e8458` | `python -m pytest` → 43 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 3 | OpenAlex Adapter | DONE | `012ccb7`, `58d4e56` | `python -m pytest` → 82 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
-| 4 | 字段归一化与作者对齐 | PENDING | - | - |
+| 4 | 字段归一化与作者对齐 | DONE | `fc338ff` | `python -m pytest` → 125 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 5 | 论文去重 | PENDING | - | - |
 | 6 | Semantic Scholar Adapter | PENDING | - | - |
 | 7 | arXiv Adapter | PENDING | - | - |
@@ -140,4 +140,54 @@ exit 0
 - 本批次单元测试全部使用 fake session 和本地临时缓存，不访问真实网络；真实 OpenAlex API 连通性、真实限流时序和分页行为验证未执行，留待总调度员在具备网络条件时手动验证。
 - `referenced_works` 与作者机构信息保留在 `Paper.raw` 中；引用网络构建属于 Batch 9，字段归一化和作者对齐属于 Batch 4。
 - 本批次复用 Batch 2 的原子 `ResponseCache`，未发现需要修改 `code/src/utils/cache.py` 的问题。
+
+
+### Batch 4：字段归一化与作者对齐
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `fc338ff544565406a019d6c039b69cfa5e86102f`：新增四个来源的 `normalize_paper` 字段映射、异常字段清洗、稳定 ID 和原始数据保留；新增保守的 `align_authors`、疑似作者链接、确定性的作者元数据；为 `Author` 增加向后兼容的 `suspected_author_ids` 字段；新增 43 个离线测试。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_normalize.py -q
+28 passed in 0.17s
+
+python -m pytest tests/test_author_align.py -q
+13 passed in 0.15s
+
+python -m pytest
+125 passed in 0.38s
+
+python -m compileall src tests
+exit 0
+
+git diff --check
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现：主关键词列表为空时不会回退到备用关键词字段；无 DOI 的 arXiv ID 会保留版本号或截断旧式 ID；Crossref `publisher` 被错误映射为 `venue`；OpenAlex `raw_affiliation_strings` 未被作者对齐使用；已知机构不同但姓名相同的作者未被标记疑似。
+- Reviewer B 发现：以数字开头但不可解析的年份字符串会被部分接受；同一论文内缺失机构的同名作者仍可能被合并；合并作者的元数据依赖输入顺序；`Smith, Alice` 这类姓名重排未标记疑似。
+
+上述问题均按失败测试先行方式在当前批次修复，并重新运行聚焦测试和完整测试；未开启第二次 Reviewer。无未处理 Review finding。
+
+**遗留项：**
+
+- 论文去重、重复组和重复率报告属于 Batch 5，本批次未实现。
+- Semantic Scholar 与 arXiv Adapter 属于 Batch 6、7；本批次只完成其字段归一化支持和离线测试，未请求真实 API。
+- 四个来源的测试使用手写离线记录，不访问真实网络。真实 API 字段变化和连通性验证留给后续 Adapter/总体验证。
+- 作者疑似链接通过 `Author.suspected_author_ids` 双向保存；后续展示和分析可在 Batch 10 或前端阶段消费。
 
