@@ -92,6 +92,38 @@ def test_author_defaults_missing_list_fields():
     assert Author.from_dict(roundtrip_json(author)) == author
 
 
+def test_author_round_trips_suspected_author_links():
+    author = Author(
+        author_id="author-3",
+        name="J. Smith",
+        affiliation="Example University",
+        paper_ids=["paper-3"],
+        suspected_author_ids=["author-4"],
+    )
+
+    restored = Author.from_dict(roundtrip_json(author))
+
+    assert restored == author
+    assert restored.suspected_author_ids == ["author-4"]
+
+
+def test_author_keeps_legacy_positional_argument_order():
+    author = Author(
+        "author-4",
+        "Author Four",
+        ["A. Four"],
+        "Example Institute",
+        ["paper-4"],
+        ["crossref"],
+    )
+
+    assert author.aliases == ["A. Four"]
+    assert author.affiliation == "Example Institute"
+    assert author.paper_ids == ["paper-4"]
+    assert author.source == ["crossref"]
+    assert author.suspected_author_ids == []
+
+
 def test_venue_round_trips_through_json():
     venue = Venue(
         venue_id="venue-1",

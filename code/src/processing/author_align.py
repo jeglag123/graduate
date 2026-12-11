@@ -1,0 +1,347 @@
+"""Conservative author alignment across normalized papers."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from typing import Any
+
+from src.models import Author, Paper
+from src.utils.errors import ValidationError
+
+
+@dataclass
+class _AuthorCandidate:
+    name: str
+    affiliation: str | None
+    paper_ids: list[str] = field(default_factory=list)
+    source: list[str] = field(default_factory=list)
+    affiliation_paper_id: str = ""
+    occurrence_index: int | None = None
+
+    @property
+    def normalized_affiliation(self) -> str | None:
+        return _normalize_affiliation(self.affiliation)
+
+
+@dataclass(frozen=True)
+class _AuthorMention:
+    name: str
+    affiliation: str | None
+
+
+def align_authors(
+    papers: list[Paper],
+    allow_fuzzy: bool = True,
+) -> list[Author]:
+    """Align authors without merging uncertain identities."""
+    if not isinstance(papers, list):
+        raise ValidationError("papers must be a list")
+    if not isinstance(allow_fuzzy, bool):
+        raise ValidationError("allow_fuzzy must be a boolean")
+
+    candidates: dict[
+        tuple[str, str | None, str | None, int | None],
+        _AuthorCandidate,
+    ] = {}
+    for paper in papers:
+        if not isinstance(paper, Paper):
+            raise ValidationError("papers must contain Paper instances")
+        sources = _paper_sources(paper)
+        missing_affiliation_counts: dict[tuple[str, str], int] = {}
+        for mention in _paper_author_mentions(paper):
+            normalized_affiliation = _normalize_affiliation(mention.affiliation)
+            occurrence_index: int | None = None
+            if normalized_affiliation is None:
+                occurrence_key = (mention.name, paper.paper_id)
+                occurrence_index = missing_affiliation_counts.get(
+                    occurrence_key,
+                    0,
+                )
+                missing_affiliation_counts[occurrence_key] = occurrence_index + 1
+                merge_key = (mention.name, None, paper.paper_id, occurrence_index)
+            else:
+                merge_key = (mention.name, normalized_affiliation, None, None)
+
+            candidate = candidates.get(merge_key)
+            if candidate is None:
+                candidate = _AuthorCandidate(
+                    name=mention.name,
+                    affiliation=mention.affiliation,
+                    affiliation_paper_id=paper.paper_id,
+                    occurrence_index=occurrence_index,
+                )
+                candidates[merge_key] = candidate
+            elif (
+                mention.affiliation is not None
+                and paper.paper_id < candidate.affiliation_paper_id
+            ):
+                candidate.affiliation = mention.affiliation
+                candidate.affiliation_paper_id = paper.paper_id
+            _append_unique(candidate.paper_ids, paper.paper_id)
+            for source in sources:
+                _append_unique(candidate.source, source)
+
+    ordered = sorted(
+        candidates.values(),
+        key=lambda candidate: (
+            candidate.name.casefold(),
+            (candidate.normalized_affiliation or ""),
+            candidate.paper_ids,
+        ),
+    )
+    authors = [
+        Author(
+            author_id=_author_id(candidate),
+            name=candidate.name,
+            affiliation=candidate.affiliation,
+            paper_ids=sorted(candidate.paper_ids),
+            source=sorted(candidate.source),
+        )
+        for candidate in ordered
+    ]
+
+    if allow_fuzzy:
+        _mark_suspected_links(authors)
+    return authors
+
+
+def _paper_sources(paper: Paper) -> list[str]:
+    sources: list[str] = []
+    for source in paper.source:
+        if not isinstance(source, str):
+            continue
+        cleaned = re.sub(r"[\s-]+", "_", source.strip().casefold())
+        if cleaned:
+            _append_unique(sources, cleaned)
+    return sources
+
+
+def _paper_author_mentions(paper: Paper) -> list[_AuthorMention]:
+    sources = _paper_sources(paper)
+    source = sources[0] if sources else None
+    raw = paper.raw if isinstance(paper.raw, dict) else {}
+
+    mentions: list[_AuthorMention] = []
+    if source == "crossref":
+        mentions = _crossref_mentions(raw.get("author"))
+    elif source == "openalex":
+        mentions = _openalex_mentions(raw.get("authorships"))
+        if not mentions:
+            mentions = _generic_mentions(raw.get("authors"))
+    elif source == "semantic_scholar":
+        mentions = _generic_mentions(raw.get("authors"))
+    elif source == "arxiv":
+        mentions = _generic_mentions(raw.get("authors"))
+
+    if not mentions:
+        mentions = [
+            _AuthorMention(name=_clean_text(name), affiliation=None)
+            for name in paper.authors
+            if _clean_text(name) is not None
+        ]
+
+    cleaned_mentions: list[_AuthorMention] = []
+    for mention in mentions:
+        name = _clean_text(mention.name)
+        if name is None:
+            continue
+        affiliation = _clean_affiliation_list(mention.affiliation)
+        cleaned_mentions.append(_AuthorMention(name, affiliation))
+    return cleaned_mentions
+
+
+def _crossref_mentions(value: Any) -> list[_AuthorMention]:
+    if not isinstance(value, list):
+        return []
+    mentions: list[_AuthorMention] = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        given = _clean_text(entry.get("given")) or ""
+        family = _clean_text(entry.get("family")) or ""
+        name = (
+            _clean_text(f"{given} {family}")
+            or _clean_text(entry.get("name"))
+        )
+        if name is None:
+            continue
+        mentions.append(
+            _AuthorMention(name, _extract_affiliation(entry.get("affiliation")))
+        )
+    return mentions
+
+
+def _openalex_mentions(value: Any) -> list[_AuthorMention]:
+    if not isinstance(value, list):
+        return []
+    mentions: list[_AuthorMention] = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        author = entry.get("author")
+        if not isinstance(author, dict):
+            continue
+        name = _clean_text(author.get("display_name"))
+        if name is None:
+            continue
+        affiliations = _extract_affiliation(entry.get("institutions"))
+        if affiliations is None:
+            affiliations = _extract_affiliation(author.get("affiliations"))
+        if affiliations is None:
+            affiliations = _extract_affiliation(
+                entry.get("raw_affiliation_strings")
+            )
+        if affiliations is None:
+            affiliations = _extract_affiliation(
+                author.get("raw_affiliation_strings")
+            )
+        mentions.append(_AuthorMention(name, affiliations))
+    return mentions
+
+
+def _generic_mentions(value: Any) -> list[_AuthorMention]:
+    if not isinstance(value, list):
+        return []
+    mentions: list[_AuthorMention] = []
+    for entry in value:
+        if isinstance(entry, str):
+            name = _clean_text(entry)
+            affiliation = None
+        elif isinstance(entry, dict):
+            name = (
+                _clean_text(entry.get("name"))
+                or _clean_text(entry.get("display_name"))
+            )
+            affiliation = _extract_affiliation(
+                entry.get("affiliations")
+                if "affiliations" in entry
+                else entry.get("affiliation")
+            )
+            if affiliation is None:
+                institutions = _extract_affiliation(entry.get("institutions"))
+                affiliation = institutions
+        else:
+            continue
+        if name is not None:
+            mentions.append(_AuthorMention(name, affiliation))
+    return mentions
+
+
+def _extract_affiliation(value: Any) -> str | None:
+    if isinstance(value, str):
+        return _clean_text(value)
+    if isinstance(value, dict):
+        return (
+            _clean_text(value.get("display_name"))
+            or _clean_text(value.get("name"))
+            or _clean_text(value.get("affiliation"))
+        )
+    if not isinstance(value, (list, tuple)):
+        return None
+
+    names: list[str] = []
+    for entry in value:
+        name: str | None = None
+        if isinstance(entry, str):
+            name = _clean_text(entry)
+        elif isinstance(entry, dict):
+            name = (
+                _clean_text(entry.get("display_name"))
+                or _clean_text(entry.get("name"))
+                or _clean_text(entry.get("affiliation"))
+            )
+        if name is not None:
+            _append_unique(names, name)
+    return "; ".join(names) or None
+
+
+def _clean_affiliation_list(value: str | None) -> str | None:
+    if value is None:
+        return None
+    names = [_clean_text(part) for part in value.split(";")]
+    cleaned = [name for name in names if name is not None]
+    return "; ".join(sorted(set(cleaned), key=str.casefold)) or None
+
+
+def _mark_suspected_links(authors: list[Author]) -> None:
+    for left_index, left in enumerate(authors):
+        for right in authors[left_index + 1 :]:
+            if not _should_mark_suspected(left, right):
+                continue
+            _append_unique(left.suspected_author_ids, right.author_id)
+            _append_unique(right.suspected_author_ids, left.author_id)
+
+
+def _should_mark_suspected(left: Author, right: Author) -> bool:
+    if left.name == right.name:
+        return True
+    return _names_are_similar(left.name, right.name)
+
+
+def _names_are_similar(left: str, right: str) -> bool:
+    left_tokens = _name_tokens(left)
+    right_tokens = _name_tokens(right)
+    if not left_tokens or not right_tokens:
+        return False
+
+    if sorted(left_tokens) == sorted(right_tokens):
+        return True
+    if (
+        left_tokens[-1] == right_tokens[-1]
+        and left_tokens[0][0] == right_tokens[0][0]
+    ):
+        return True
+
+    left_normalized = " ".join(left_tokens)
+    right_normalized = " ".join(right_tokens)
+    if left_normalized == right_normalized:
+        return True
+    return SequenceMatcher(
+        None,
+        left_normalized,
+        right_normalized,
+    ).ratio() >= 0.86
+
+
+def _name_tokens(name: str) -> list[str]:
+    return re.findall(r"[\w]+", name.casefold(), flags=re.UNICODE)
+
+
+def _author_id(candidate: _AuthorCandidate) -> str:
+    identity = {
+        "name": candidate.name,
+        "affiliation": candidate.normalized_affiliation,
+        "paper_id": (
+            candidate.paper_ids[0] if candidate.normalized_affiliation is None else None
+        ),
+        "occurrence": candidate.occurrence_index,
+    }
+    serialized = json.dumps(
+        identity,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return f"author:{digest}"
+
+
+def _normalize_affiliation(value: str | None) -> str | None:
+    cleaned = _clean_affiliation_list(value)
+    return cleaned.casefold() if cleaned is not None else None
+
+
+def _clean_text(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = " ".join(value.split())
+    return cleaned or None
+
+
+def _append_unique(values: list[str], value: str) -> None:
+    if value not in values:
+        values.append(value)

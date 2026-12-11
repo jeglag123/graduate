@@ -14,6 +14,7 @@ class Author:
     affiliation: str | None
     paper_ids: list[str]
     source: list[str]
+    suspected_author_ids: list[str]
 
     def __init__(
         self,
@@ -23,6 +24,7 @@ class Author:
         affiliation: str | None = None,
         paper_ids: list[str] | None = None,
         source: list[str] | None = None,
+        suspected_author_ids: list[str] | None = None,
     ) -> None:
         self.author_id = author_id
         self.name = name
@@ -30,6 +32,9 @@ class Author:
         self.affiliation = affiliation
         self.paper_ids = [] if paper_ids is None else list(paper_ids)
         self.source = [] if source is None else list(source)
+        self.suspected_author_ids = (
+            [] if suspected_author_ids is None else list(suspected_author_ids)
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dictionary."""
@@ -42,6 +47,7 @@ class Author:
             author_id=data["author_id"],
             name=data["name"],
             aliases=data.get("aliases", []),
+            suspected_author_ids=data.get("suspected_author_ids", []),
             affiliation=data.get("affiliation"),
             paper_ids=data.get("paper_ids", []),
             source=data.get("source", []),
