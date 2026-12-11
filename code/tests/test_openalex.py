@@ -1,0 +1,480 @@
+import pytest
+import requests
+
+from src.models import Paper
+from src.utils.cache import ResponseCache, build_cache_key
+from src.utils.errors import (
+    ApiRequestError,
+    ApiTimeoutError,
+    RateLimitError,
+    SerializationError,
+    ValidationError,
+)
+from src.apis.openalex import (
+    OPENALEX_ENDPOINT,
+    fetch_openalex_papers,
+)
+
+
+OPENALEX_PARAMS = {
+    "search": "microservice reliability",
+    "filter": "publication_year:2020-2024",
+    "per-page": 5,
+    "cursor": "*",
+}
+CACHE_KEY = build_cache_key("openalex", OPENALEX_ENDPOINT, OPENALEX_PARAMS)
+
+
+class FakeResponse:
+    def __init__(self, status_code, payload, headers=None):
+        self.status_code = status_code
+        self._payload = payload
+        self.headers = dict(headers or {})
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append(
+            {"url": url, "params": dict(params or {}), "timeout": timeout}
+        )
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def openalex_item():
+    return {
+        "id": "https://openalex.org/W123",
+        "doi": "https://doi.org/10.1234/EXAMPLE",
+        "title": "Reliable Microservices",
+        "publication_year": 2024,
+        "primary_location": {
+            "source": {"display_name": "Journal of Software Systems"}
+        },
+        "authorships": [
+            {
+                "author": {"display_name": "Alice Author"},
+                "institutions": [{"display_name": "MIT"}],
+            }
+        ],
+        "keywords": [{"keyword": "microservices", "score": 1.0}],
+        "abstract_inverted_index": {"A": [0], "study": [1]},
+        "cited_by_count": 12,
+        "referenced_works": ["https://openalex.org/W999"],
+    }
+
+
+def openalex_payload(results=None, next_cursor=None):
+    resolved_results = [openalex_item()] if results is None else results
+    meta = {"next_cursor": next_cursor} if next_cursor is not None else {}
+    return {"results": resolved_results, "meta": meta}
+
+
+def no_doi_item(variant):
+    item = {
+        "title": " Reliable  Microservices ",
+        "publication_year": 2024,
+        "primary_location": {
+            "source": {"display_name": " Journal of Software Systems "}
+        },
+        "authorships": [
+            {"author": {"display_name": " alice  author "}}
+        ],
+    }
+    if variant == 1:
+        item["id"] = "https://openalex.org/W1"
+        item["score"] = 0.1
+    else:
+        item["id"] = "https://openalex.org/W2"
+        item["score"] = 99.9
+    return item
+
+
+def fetch_with_fake_session(session, cache, **overrides):
+    options = {
+        "max_retries": 2,
+        "retry_delay": 0.01,
+        "sleep": lambda _seconds: None,
+        "timeout": 10.0,
+    }
+    options.update(overrides)
+    return fetch_openalex_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        5,
+        session=session,
+        cache=cache,
+        **options,
+    )
+
+
+@pytest.mark.parametrize(
+    ("topic", "start_year", "end_year", "limit", "message"),
+    [
+        ("   ", 2020, 2024, 5, "topic cannot be empty"),
+        ("testing", 2025, 2024, 5, "start_year must be less than or equal to end_year"),
+        ("testing", 2020, 2024, 0, "limit must be a positive integer"),
+        ("testing", 2020, 2024, -1, "limit must be a positive integer"),
+        ("testing", 2020, 2024, 5.0, "limit must be a positive integer"),
+    ],
+)
+def test_rejects_invalid_arguments_before_network_access(
+    topic, start_year, end_year, limit, message
+):
+    session = FakeSession([])
+    cache = ResponseCache()
+
+    with pytest.raises(ValidationError, match=message):
+        fetch_openalex_papers(
+            topic, start_year, end_year, limit, session=session, cache=cache
+        )
+
+    assert session.calls == []
+
+
+def test_sends_topic_year_range_and_limit_to_openalex(tmp_path):
+    session = FakeSession([FakeResponse(200, openalex_payload())])
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert len(session.calls) == 1
+    assert session.calls[0]["url"] == OPENALEX_ENDPOINT
+    assert session.calls[0]["params"] == OPENALEX_PARAMS
+    assert session.calls[0]["timeout"] == 10.0
+    assert len(papers) == 1
+
+
+def test_parses_openalex_work_into_unified_paper(tmp_path):
+    session = FakeSession([FakeResponse(200, openalex_payload())])
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert papers == [
+        Paper(
+            paper_id="openalex:10.1234/example",
+            doi="10.1234/example",
+            title="Reliable Microservices",
+            year=2024,
+            venue="Journal of Software Systems",
+            authors=["Alice Author"],
+            keywords=["microservices"],
+            abstract="A study",
+            citation_count=12,
+            source=["openalex"],
+            raw=openalex_item(),
+        )
+    ]
+
+
+def test_empty_results_return_empty_list_and_are_cached(tmp_path):
+    payload = openalex_payload(results=[])
+    session = FakeSession([FakeResponse(200, payload)])
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert papers == []
+    assert cache.get(CACHE_KEY) == payload
+
+
+def test_cache_hit_avoids_network_access(tmp_path):
+    cache = ResponseCache(tmp_path)
+    cache.set(CACHE_KEY, openalex_payload())
+    session = FakeSession([])
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert session.calls == []
+    assert len(papers) == 1
+
+
+def test_pagination_requests_only_the_remaining_limit_on_the_next_page(tmp_path):
+    first_page = [openalex_item() for _ in range(5)]
+    second_page = [openalex_item()]
+    session = FakeSession(
+        [
+            FakeResponse(200, openalex_payload(first_page, next_cursor="cursor-2")),
+            FakeResponse(200, openalex_payload(second_page)),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_openalex_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        7,
+        session=session,
+        cache=cache,
+        sleep=lambda _seconds: None,
+    )
+
+    assert len(papers) == 6
+    assert len(session.calls) == 2
+    assert session.calls[0]["params"]["per-page"] == 7
+    assert session.calls[0]["params"]["cursor"] == "*"
+    assert session.calls[1]["params"]["per-page"] == 2
+    assert session.calls[1]["params"]["cursor"] == "cursor-2"
+
+
+def test_limit_is_reached_without_requesting_another_page(tmp_path):
+    results = [openalex_item() for _ in range(5)]
+    session = FakeSession(
+        [FakeResponse(200, openalex_payload(results, next_cursor="unused-cursor"))]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_openalex_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        5,
+        session=session,
+        cache=cache,
+        sleep=lambda _seconds: None,
+    )
+
+    assert len(papers) == 5
+    assert len(session.calls) == 1
+
+
+def test_extra_results_are_truncated_to_the_requested_limit(tmp_path):
+    results = [openalex_item() for _ in range(5)]
+    session = FakeSession(
+        [FakeResponse(200, openalex_payload(results, next_cursor="unused-cursor"))]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_openalex_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        2,
+        session=session,
+        cache=cache,
+        sleep=lambda _seconds: None,
+    )
+
+    assert len(papers) == 2
+    assert len(session.calls) == 1
+
+
+def test_page_size_is_capped_at_openalex_maximum(tmp_path):
+    first_page = [openalex_item() for _ in range(200)]
+    second_page = [openalex_item()]
+    session = FakeSession(
+        [
+            FakeResponse(200, openalex_payload(first_page, next_cursor="cursor-2")),
+            FakeResponse(200, openalex_payload(second_page)),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_openalex_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        201,
+        session=session,
+        cache=cache,
+        sleep=lambda _seconds: None,
+    )
+
+    assert len(papers) == 201
+    assert session.calls[0]["params"]["per-page"] == 200
+    assert session.calls[1]["params"]["per-page"] == 1
+
+
+@pytest.mark.parametrize("status_code", [429, 500, 503])
+def test_retries_rate_limit_and_server_errors_before_success(
+    status_code, tmp_path
+):
+    session = FakeSession(
+        [
+            FakeResponse(status_code, {"message": "try again"}),
+            FakeResponse(200, openalex_payload()),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache, max_retries=1)
+
+    assert len(session.calls) == 2
+    assert len(papers) == 1
+
+
+def test_retries_timeouts_before_success(tmp_path):
+    session = FakeSession(
+        [
+            requests.exceptions.Timeout("connection timed out"),
+            FakeResponse(200, openalex_payload()),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache, max_retries=1)
+
+    assert len(session.calls) == 2
+    assert len(papers) == 1
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_error"),
+    [(429, RateLimitError), (500, ApiRequestError)],
+)
+def test_final_rate_limit_and_server_failures_raise_clear_errors(
+    status_code, expected_error, tmp_path
+):
+    session = FakeSession(
+        [
+            FakeResponse(status_code, {"message": "failed"}),
+            FakeResponse(status_code, {"message": "failed"}),
+            FakeResponse(status_code, {"message": "failed"}),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+
+    with pytest.raises(expected_error):
+        fetch_with_fake_session(session, cache, max_retries=2)
+
+    assert len(session.calls) == 3
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_final_timeout_failure_raises_clear_error_and_is_not_cached(tmp_path):
+    timeout = requests.exceptions.Timeout("connection timed out")
+    session = FakeSession([timeout, timeout, timeout])
+    cache = ResponseCache(tmp_path)
+
+    with pytest.raises(ApiTimeoutError, match="timed out"):
+        fetch_with_fake_session(session, cache, max_retries=2)
+
+    assert len(session.calls) == 3
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_non_retryable_client_error_does_not_retry(tmp_path):
+    session = FakeSession([FakeResponse(404, {"message": "not found"})])
+    cache = ResponseCache(tmp_path)
+
+    with pytest.raises(ApiRequestError, match="404"):
+        fetch_with_fake_session(session, cache, max_retries=2)
+
+    assert len(session.calls) == 1
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"results": "not-a-list", "meta": {}},
+        {"results": ["not-an-object"], "meta": {}},
+    ],
+)
+def test_invalid_schema_is_not_cached_and_next_fetch_can_succeed(
+    payload, tmp_path
+):
+    failing_session = FakeSession([FakeResponse(200, payload)])
+    cache = ResponseCache(tmp_path)
+
+    with pytest.raises(SerializationError):
+        fetch_with_fake_session(failing_session, cache)
+
+    assert cache.get(CACHE_KEY) is None
+
+    valid_session = FakeSession([FakeResponse(200, openalex_payload())])
+    papers = fetch_with_fake_session(valid_session, cache)
+
+    assert len(valid_session.calls) == 1
+    assert len(papers) == 1
+    assert cache.get(CACHE_KEY) == openalex_payload()
+
+
+def test_rejects_non_integer_years_and_negative_or_boolean_citation_counts(tmp_path):
+    item = openalex_item()
+    item["publication_year"] = "2024"
+    item["cited_by_count"] = -12
+    session = FakeSession([FakeResponse(200, openalex_payload([item]))])
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert papers[0].year is None
+    assert papers[0].citation_count == 0
+
+    boolean_count_item = openalex_item()
+    boolean_count_item["cited_by_count"] = True
+    session = FakeSession(
+        [FakeResponse(200, openalex_payload([boolean_count_item]))]
+    )
+    cache = ResponseCache(tmp_path / "boolean-count")
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert papers[0].citation_count == 0
+
+
+def test_no_doi_paper_id_uses_stable_normalized_fields(tmp_path):
+    first_item = no_doi_item(1)
+    second_item = no_doi_item(2)
+    second_item["title"] = "reliable microservices"
+    second_item["authorships"] = [
+        {"author": {"display_name": "Alice Author"}}
+    ]
+
+    first_papers = fetch_with_fake_session(
+        FakeSession([FakeResponse(200, openalex_payload([first_item]))]),
+        ResponseCache(tmp_path / "first"),
+    )
+    second_papers = fetch_with_fake_session(
+        FakeSession([FakeResponse(200, openalex_payload([second_item]))]),
+        ResponseCache(tmp_path / "second"),
+    )
+
+    assert first_papers[0].paper_id == second_papers[0].paper_id
+    assert first_papers[0].doi is None
+    assert second_papers[0].doi is None
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected_delay"),
+    [
+        ("3", 3.0),
+        ("999", 60.0),
+        ("soon", 0.01),
+        (None, 0.01),
+    ],
+)
+def test_429_retry_uses_capped_retry_after_or_exponential_fallback(
+    retry_after, expected_delay, tmp_path
+):
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    session = FakeSession(
+        [
+            FakeResponse(429, {"message": "try again"}, headers),
+            FakeResponse(200, openalex_payload()),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+    delays = []
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        max_retries=1,
+        sleep=delays.append,
+    )
+
+    assert len(papers) == 1
+    assert delays == [expected_delay]
