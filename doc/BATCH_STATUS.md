@@ -27,7 +27,7 @@
 | 8 | 关键词与趋势分析 | DONE | `936c128` | `python -m pytest` → 331 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 9 | 关键词图与引用网络 | DONE | `14c2844` | `python -m pytest` → 364 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 11 | Streamlit 主界面 | PENDING | - | - |
+| 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | PENDING | - | - |
 
 ## 执行日志
@@ -534,4 +534,76 @@ exit 0
 - 当前每条建议以单一规范化关键词为锚点，关键词图只用于中心性和代表论文支撑，不生成多词主题聚类。
 - 选题建议的前端展示、报告导出和实时交互属于后续前端/导出批次，本批次未实现。
 - 代表论文和引用支持依赖上游去重后的 `Paper` 数据与有效 `Citation` 图；上游字段漂移和真实引用覆盖率仍需在完整链路中验证。
+
+
+### Batch 11：Streamlit 主界面
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `775b0a0cb3a3696f9948b20475c7448b767b9cbb`：新增多源聚合结果、逐源失败追踪、引用边提取、Plotly 图表、稳定 rerun 分析状态、Streamlit 检索工作台、响应式来源/趋势/关键词/引用/选题视图，以及 42 个 app helper、图表和 AppTest 测试。
+
+**实现：**
+
+- 新增 `fetch_papers(topic, start_year, end_year, sources, limit_per_source) -> MultiSourceFetchResult`，并行调用四个现有 Adapter，并保留逐源 `success`、`empty`、`failed`、异常类型和异常消息。
+- 多源结果按请求来源顺序汇总；部分来源失败时继续对成功数据去重和分析，全部失败时返回可查询状态而不是把失败伪装成空结果。
+- `MultiSourceFetchResult` 提供总记录数、去重数、重复率、成功/失败来源数、部分失败、全部失败和引用边数等派生统计。
+- 从 Crossref `reference`、OpenAlex `referenced_works` 和支持时的 Semantic Scholar `references` 中提取可匹配到当前结果集的引用边；统一模型方向保持 `source_paper_id` 为被引论文、`target_paper_id` 为引用论文。
+- 新增来源覆盖、年度趋势、关键词共现和引用网络 Plotly 图；图表包含标题、坐标轴、图例或交互说明，并在空数据时给出解释性注释。
+- 关键词和引用网络限制显示规模；关键词图静态标签只显示高权重节点，其余节点保留悬停信息，避免 390px 窄屏标签密集重叠。
+- Streamlit 首页是直接可操作的检索工作台，支持主题、年份、四个来源和每源数量的配置，不自动发起网络请求。
+- 提供首屏空态、检索 loading、部分失败 warning、全部失败 error、成功空结果、分析组件失败和单图渲染失败隔离。
+- `AnalysisBundle` 与构建逻辑放在稳定模块中，避免 Streamlit 重跑脚本时局部类身份变化导致 `session_state` 结果不可用。
+- 部分分析组件失败时其他结果继续展示；图表工厂或 Plotly 渲染异常只影响当前图。
+- 新增真实运行依赖 `streamlit`、`plotly`、`pandas`，并更新 `code/README.md` 的运行、测试、失败处理和已知限制。
+- 将 `code/data/cache/` 与 `code/data/output/` 的运行产物加入 `.gitignore`，避免真实检索缓存污染工作树。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest
+441 passed in 4.68s
+
+python -m compileall src app.py
+exit 0
+
+git diff --check
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Streamlit、真实 API 与界面验证：**
+
+- `streamlit run app.py` smoke test：`http://localhost:8501/_stcore/health` 返回 `200 ok`。
+- 内置 `streamlit.testing.v1.AppTest` 覆盖首屏、部分来源失败、全部失败、成功空态、分析组件失败隔离、视图切换和单图表失败隔离；单元测试未访问真实网络。
+- Codex 内置浏览器桌面视口 `1440×1000` 与移动视口 `390×844` 实际截图验证首屏非空、标题与控件不重叠、主题/年份/来源/数量控件可操作。
+- 真实 API 验证：Crossref 与 Semantic Scholar 成功返回 6 篇去重论文，来源覆盖图、年度趋势、12 节点关键词图、引用空态和 5 条可解释选题线索均实际渲染。
+- 真实部分失败验证：OpenAlex 返回持续 503、arXiv 超时，页面显示“部分来源失败”并继续展示成功来源分析。
+- 沙箱网络阻断时实际触发 `WinError 10013`，页面显示全部来源失败、加载态和逐源简洁错误；全失败路径未伪造成功数据。
+- 截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a2653c-33bb-79c0-bba9-b2f2e8fd34a0\`，包括桌面首屏、移动首屏、真实结果、来源图、趋势图、关键词图、引用空态、建议视图和全失败状态。
+- Playwright 未安装且 npm 离线缓存中没有该包，因此没有执行或声称 Playwright 验证；浏览器验证使用可用的 Codex 内置浏览器完成。
+
+**Reviewer 记录：**
+
+本批次按要求只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现：`doc/BATCH_STATUS.md` 尚未记录 Batch 11 完成状态；引用排序在 ID 仅大小写不同时依赖输入顺序。另指出线程完成顺序测试原先没有真实延迟，以及 Semantic Scholar 默认请求字段不包含 references。
+- Reviewer B 未发现 Critical、Important 或 Minor 功能缺陷；补充指出成功空态和部分分析组件失败缺少专门 AppTest 覆盖。
+- 上述 Important 与 Minor 问题均在本批次修复：先补大小写并列失败测试并加入完整 ID 决胜；线程完成顺序测试改用同步事件；新增成功空态与单组件失败测试；最终补齐本状态记录。
+- 修复后重新运行聚焦测试、完整测试、编译和差异检查；未开启第二次 Reviewer，无未处理 Review finding。
+
+**遗留项：**
+
+- Playwright 当前不可用；已完成内置浏览器桌面/移动真实截图，但未完成 Playwright 自动化视觉回归。
+- `requirements.txt` 当前实际验证组合为 Streamlit 1.60.0、Plotly 6.9.0、pandas 3.0.3；声明的最低版本组合未逐项安装验证。
+- 真实 API 可用性受外部限流、503 和超时影响；单次小样本已验证成功/部分失败/全失败语义，但尚未执行 3 个方向、每个 500–2000 篇的正式规模实验。
+- 引用网络只能展示来源响应中可匹配到当前结果集的引用边；Semantic Scholar 当前默认字段不包含 references，因此其引用分支只在上游提供该字段时可用。
+- 图表只展示有限数量的高权重节点和标签，完整节点/边统计仍保留在分析对象中；真实大图性能留待规模实验。
+- Markdown/CSV 导出、离线端到端 fixture 和最终交付说明属于 Batch 12，本批次未提前实现。
 
