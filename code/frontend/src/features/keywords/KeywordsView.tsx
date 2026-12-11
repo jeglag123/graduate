@@ -111,7 +111,7 @@ function CategorySelect({
   onChange: (value: CategoryFilter) => void;
 }) {
   return (
-    <label className="inline-flex min-h-9 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
+    <label className="inline-flex min-h-10 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
       <SlidersHorizontal
         size={13}
         strokeWidth={1.8}
@@ -123,7 +123,7 @@ function CategorySelect({
         onChange={(event) =>
           onChange(event.target.value as CategoryFilter)
         }
-        className="bg-transparent text-xs text-ink outline-none"
+        className="min-h-10 min-w-10 bg-transparent text-xs text-ink outline-none"
       >
         <option value="all">全部分类</option>
         <option value="emerging">新兴</option>
@@ -144,12 +144,12 @@ function NodeLimitSelect({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="inline-flex min-h-9 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
+    <label className="inline-flex min-h-10 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
       <span>节点上限</span>
       <select
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="bg-transparent text-xs tabular-nums text-ink outline-none"
+        className="min-h-10 min-w-10 bg-transparent text-xs tabular-nums text-ink outline-none"
       >
         <option value={10}>10</option>
         <option value={16}>16</option>
@@ -235,7 +235,7 @@ function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
         </p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto sm:block">
+          <div className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-xs">
               <caption className="sr-only">
                 关键词频次、中心性、趋势分类与比较窗口
@@ -279,7 +279,7 @@ function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
               </tbody>
             </table>
           </div>
-          <ul className="divide-y divide-line sm:hidden">
+          <ul className="divide-y divide-line lg:hidden">
             {metrics.map((metric) => (
               <li key={metric.term} className="px-5 py-3">
                 <div className="flex items-start justify-between gap-3">

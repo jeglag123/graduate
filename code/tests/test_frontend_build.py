@@ -38,14 +38,15 @@ def test_frontend_project_has_required_entry_files():
         FRONTEND_DIR / "src" / "lib" / "analysis.ts",
         FRONTEND_DIR / "src" / "lib" / "paper.ts",
         CODE_DIR / "start.ps1",
+        CODE_DIR / "start-backend.ps1",
         ROOT_DIR / "DESIGN.md",
     ]
 
     missing = [str(path.relative_to(ROOT_DIR)) for path in required_paths if not path.exists()]
-    assert not missing, "Missing Batch 16 frontend files: " + ", ".join(missing)
+    assert not missing, "Missing Batch 18 frontend files: " + ", ".join(missing)
 
 
-def test_frontend_package_declares_the_batch_17_toolchain():
+def test_frontend_package_declares_the_batch_18_toolchain():
     package = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
     dependencies = package["dependencies"]
     dev_dependencies = package["devDependencies"]
@@ -108,7 +109,7 @@ def test_frontend_components_stay_focused():
             )
 
     assert not oversized, (
-        "Batch 17 should extract focused components instead of growing "
+        "Frontend components should stay focused instead of growing "
         "oversized TSX files: " + ", ".join(oversized)
     )
 

@@ -101,12 +101,12 @@ export function CitationsView({ result }: CitationsViewProps) {
         title="核心论文引用关系"
         description="箭头从被引论文指向引用论文。节点按连接度优先展示，选择节点可核对论文元数据。"
         action={
-          <label className="inline-flex min-h-9 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
+          <label className="inline-flex min-h-10 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
             <span>节点上限</span>
             <select
               value={maxNodes}
               onChange={(event) => setMaxNodes(Number(event.target.value))}
-              className="bg-transparent text-xs tabular-nums text-ink outline-none"
+              className="min-h-10 min-w-10 bg-transparent text-xs tabular-nums text-ink outline-none"
             >
               <option value={10}>10</option>
               <option value={16}>16</option>
@@ -259,7 +259,7 @@ function CitationTable({
         </p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-xs">
               <caption className="sr-only">被引论文到引用论文的关系</caption>
               <thead className="border-b border-line bg-surface-strong text-ink-muted">
@@ -291,7 +291,7 @@ function CitationTable({
               </tbody>
             </table>
           </div>
-          <ul className="divide-y divide-line md:hidden">
+          <ul className="divide-y divide-line lg:hidden">
             {edges.map((edge) => (
               <li
                 key={`${edge.source}-${edge.target}`}

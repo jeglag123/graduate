@@ -56,6 +56,13 @@ def failing_fetcher(*_args, **_kwargs):
     raise RuntimeError("source unavailable")
 
 
+def restricted_network_fetcher(*_args, **_kwargs):
+    raise RuntimeError(
+        "HTTPSConnectionPool(host='api.crossref.org', port=443): "
+        "[WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。"
+    )
+
+
 def build_manager(tmp_path: Path, fetchers: dict, **kwargs) -> JobManager:
     return JobManager(
         data_dir=tmp_path / "jobs",
@@ -170,6 +177,32 @@ def test_all_sources_failed_marks_job_failed_without_a_result(tmp_path):
     assert job.status == "failed"
     assert all(source.status == "failed" for source in job.sources)
     assert manager.get_result(job.job_id) is None
+    manager.shutdown()
+
+
+def test_restricted_network_failure_is_structured_and_user_safe(tmp_path):
+    manager = build_manager(
+        tmp_path,
+        {"crossref": restricted_network_fetcher},
+    )
+    request = SearchRequest(
+        topic="restricted network",
+        start_year=2024,
+        end_year=2024,
+        sources=["crossref"],
+        limit_per_source=1,
+        timeout_seconds=2,
+    )
+
+    created = manager.create_search(request)
+    job = wait_for_job(manager, created.job_id)
+
+    assert job.status == "failed"
+    assert job.errors[-1]["code"] == "network_restricted"
+    assert "WinError" not in job.errors[-1]["message"]
+    source = job.sources[0].to_dict()
+    assert source["error_code"] == "network_restricted"
+    assert "WinError" not in (source["error"] or "")
     manager.shutdown()
 
 

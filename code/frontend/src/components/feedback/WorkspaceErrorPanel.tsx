@@ -31,6 +31,13 @@ export function WorkspaceErrorPanel({
           <p className="mt-1 max-w-[70ch] text-sm leading-6 text-ink">
             {error.message}
           </p>
+          {error.recoverySteps?.length ? (
+            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs leading-5 text-ink-muted">
+              {error.recoverySteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
           {error.fieldErrors ? (
             <p className="mt-2 text-xs leading-5 text-danger-strong">
               已定位到表单字段，请按字段提示修改后重新提交。

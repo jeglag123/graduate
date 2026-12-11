@@ -228,7 +228,7 @@ function SuggestionItem({
           ))}
         </dl>
         <details className="mt-4 border-t border-line pt-3">
-          <summary className="cursor-pointer text-xs font-medium text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/45">
+          <summary className="flex min-h-10 cursor-pointer items-center text-xs font-medium text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/45">
             查看计算依据
           </summary>
           <p className="mt-2 text-[11px] leading-5 text-ink-muted">

@@ -52,6 +52,7 @@ export function SourceHealth({
           paper_count: 0,
           elapsed_seconds: null,
           error: null,
+          error_code: null,
         }));
   const showChart = progress.some(
     (source) => source.status !== "queued",
@@ -107,7 +108,11 @@ export function SourceHealth({
                     </p>
                     <p
                       className="mt-0.5 text-[11px] leading-4 text-ink-muted"
-                      title={source.error ?? undefined}
+                      title={
+                        source.error_code === "network_restricted"
+                          ? "外部网络连接被系统限制"
+                          : source.error ?? undefined
+                      }
                     >
                       {source.status === "success" ||
                       source.status === "empty"
@@ -116,7 +121,10 @@ export function SourceHealth({
                           ? "正在等待响应"
                           : source.status === "queued"
                             ? "等待任务调度"
-                            : friendlySourceError(source.error)}
+                            : friendlySourceError(
+                                source.error,
+                                source.error_code,
+                              )}
                     </p>
                   </div>
                 </div>
@@ -145,7 +153,13 @@ export function SourceHealth({
   );
 }
 
-function friendlySourceError(error: string | null): string {
+function friendlySourceError(
+  error: string | null,
+  errorCode: string | null,
+): string {
+  if (errorCode === "network_restricted") {
+    return "外部网络连接被系统限制";
+  }
   if (!error) {
     return "未返回可用结果";
   }

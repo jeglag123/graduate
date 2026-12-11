@@ -1,0 +1,340 @@
+"""Task state models and shared lifecycle helpers for the web API."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+import time
+from typing import Any, Mapping
+
+from src.utils.errors import ValidationError
+
+
+ACTIVE_STATUSES = frozenset({"queued", "running"})
+TERMINAL_STATUSES = frozenset(
+    {"completed", "partial", "failed", "cancelled", "timed_out"}
+)
+SOURCE_ACTIVE_STATUSES = frozenset({"queued", "running"})
+DEFAULT_JOB_TIMEOUT_SECONDS = 30.0
+
+RESTRICTED_NETWORK_CODE = "network_restricted"
+RESTRICTED_NETWORK_MESSAGE = (
+    "当前环境限制了外部学术 API 的网络访问。请在普通 PowerShell 中从仓库"
+    "根目录运行 code\\start.ps1；如果系统仍拦截套接字，请使用离线 demo "
+    "完成功能验收。"
+)
+_RESTRICTED_NETWORK_MARKERS = (
+    "winerror 10013",
+    "access permissions",
+    "访问权限不允许",
+    "访问套接字的尝试",
+)
+
+
+class JobError(Exception):
+    """Base class for expected job API failures."""
+
+
+class JobNotFoundError(JobError):
+    """Raised when a requested job does not exist."""
+
+
+class JobResultUnavailableError(JobError):
+    """Raised when a terminal job has no downloadable result."""
+
+
+class JobCancelledError(JobError):
+    """Raised internally when a runner observes cancellation."""
+
+
+class JobTimedOutError(JobError):
+    """Raised internally when the total task budget expires."""
+
+
+@dataclass
+class SourceProgressState:
+    """Mutable per-source state persisted with the job."""
+
+    source: str
+    status: str = "queued"
+    paper_count: int = 0
+    elapsed_seconds: float | None = None
+    error: str | None = None
+    error_code: str | None = None
+    _started_monotonic: float | None = field(default=None, repr=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "status": self.status,
+            "paper_count": self.paper_count,
+            "elapsed_seconds": self.elapsed_seconds,
+            "error": self.error,
+            "error_code": self.error_code,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "SourceProgressState":
+        return cls(
+            source=str(data["source"]),
+            status=str(data.get("status", "queued")),
+            paper_count=int(data.get("paper_count", 0)),
+            elapsed_seconds=optional_float(data.get("elapsed_seconds")),
+            error=optional_str(data.get("error")),
+            error_code=optional_str(data.get("error_code")),
+        )
+
+
+@dataclass
+class JobRecord:
+    """Persisted public job state."""
+
+    job_id: str
+    status: str
+    progress: int
+    current_stage: str
+    topic: str
+    start_year: int
+    end_year: int
+    sources: list[SourceProgressState]
+    limit_per_source: int
+    timeout_seconds: float
+    force_refresh: bool
+    is_demo: bool
+    created_at: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_seconds: float | None = None
+    errors: list[dict[str, str]] = field(default_factory=list)
+    reports: dict[str, Path] = field(default_factory=dict)
+    result_file: str | None = None
+
+    @property
+    def is_terminal(self) -> bool:
+        return self.status in TERMINAL_STATUSES
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "job_id": self.job_id,
+            "status": self.status,
+            "progress": self.progress,
+            "current_stage": self.current_stage,
+            "topic": self.topic,
+            "start_year": self.start_year,
+            "end_year": self.end_year,
+            "sources": [source.to_dict() for source in self.sources],
+            "limit_per_source": self.limit_per_source,
+            "timeout_seconds": self.timeout_seconds,
+            "force_refresh": self.force_refresh,
+            "is_demo": self.is_demo,
+            "created_at": self.created_at,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "duration_seconds": self.duration_seconds,
+            "errors": list(self.errors),
+            "reports": {
+                format_name: str(path)
+                for format_name, path in sorted(self.reports.items())
+            },
+            "result_file": self.result_file,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "JobRecord":
+        return cls(
+            job_id=str(data["job_id"]),
+            status=str(data["status"]),
+            progress=int(data.get("progress", 0)),
+            current_stage=str(data.get("current_stage", "queued")),
+            topic=str(data.get("topic", "")),
+            start_year=int(data.get("start_year", 1)),
+            end_year=int(data.get("end_year", 1)),
+            sources=[
+                SourceProgressState.from_dict(item)
+                for item in data.get("sources", [])
+                if isinstance(item, dict)
+            ],
+            limit_per_source=int(data.get("limit_per_source", 20)),
+            timeout_seconds=float(
+                data.get("timeout_seconds", DEFAULT_JOB_TIMEOUT_SECONDS)
+            ),
+            force_refresh=bool(data.get("force_refresh", False)),
+            is_demo=bool(data.get("is_demo", False)),
+            created_at=str(data.get("created_at", utc_now())),
+            started_at=optional_str(data.get("started_at")),
+            finished_at=optional_str(data.get("finished_at")),
+            duration_seconds=optional_float(data.get("duration_seconds")),
+            errors=[
+                {
+                    "code": str(item.get("code", "job_error")),
+                    "message": str(item.get("message", "")),
+                }
+                for item in data.get("errors", [])
+                if isinstance(item, dict)
+            ],
+            reports={
+                str(format_name): Path(str(path))
+                for format_name, path in data.get("reports", {}).items()
+                if path
+            },
+            result_file=optional_str(data.get("result_file")),
+        )
+
+
+@dataclass
+class JobExecutionContext:
+    """Inputs and progress callbacks supplied to a job runner."""
+
+    job_id: str
+    topic: str
+    start_year: int
+    end_year: int
+    sources: list[str]
+    limit_per_source: int
+    timeout_seconds: float
+    force_refresh: bool
+    is_demo: bool
+    api_key: str | None
+    report_dir: Path
+    _manager: "JobManager" = field(repr=False)
+    _deadline: float = field(repr=False)
+
+    def stage(self, name: str, progress: int) -> None:
+        self._manager._update_stage(self.job_id, name, progress)
+
+    def source_started(self, source: str) -> None:
+        self._manager._source_started(self.job_id, source)
+
+    def source_finished(
+        self,
+        source: str,
+        status: str,
+        paper_count: int,
+        error: str | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        self._manager._source_finished(
+            self.job_id,
+            source,
+            status,
+            paper_count,
+            error,
+            error_code,
+        )
+
+    @property
+    def remaining_seconds(self) -> float:
+        return max(0.0, self._deadline - time.monotonic())
+
+
+def find_source(record: JobRecord, source_name: str) -> SourceProgressState:
+    for source in record.sources:
+        if source.source == source_name:
+            return source
+    raise ValidationError(f"unknown source in job record: {source_name}")
+
+
+def finish_source(
+    source: SourceProgressState,
+    status: str | None = None,
+    error: str | None = None,
+    error_code: str | None = None,
+) -> None:
+    if status is not None:
+        source.status = status
+    if error is not None:
+        source.error = error
+    if error_code is not None:
+        source.error_code = error_code
+    if source._started_monotonic is not None:
+        source.elapsed_seconds = max(
+            0.0,
+            time.monotonic() - source._started_monotonic,
+        )
+    elif source.elapsed_seconds is None:
+        source.elapsed_seconds = 0.0
+
+
+def finish_record(record: JobRecord) -> None:
+    if record.finished_at is None:
+        record.finished_at = utc_now()
+    if record.duration_seconds is None and record.started_at:
+        try:
+            started = datetime.fromisoformat(
+                record.started_at.replace("Z", "+00:00")
+            )
+            finished = datetime.fromisoformat(
+                record.finished_at.replace("Z", "+00:00")
+            )
+            record.duration_seconds = max(
+                0.0,
+                (finished - started).total_seconds(),
+            )
+        except ValueError:
+            record.duration_seconds = 0.0
+
+
+def classify_exception(
+    exc: Exception,
+    secret: str | None = None,
+) -> tuple[str, str]:
+    message = safe_exception_message(exc, secret)
+    if is_restricted_network_error(message):
+        return RESTRICTED_NETWORK_CODE, RESTRICTED_NETWORK_MESSAGE
+    return "job_failed", message
+
+
+def error_code_for_message(message: str | None) -> str | None:
+    if message and is_restricted_network_error(message):
+        return RESTRICTED_NETWORK_CODE
+    return None
+
+
+def is_restricted_network_error(message: str) -> bool:
+    normalized = message.casefold()
+    return any(marker in normalized for marker in _RESTRICTED_NETWORK_MARKERS)
+
+
+def safe_exception_message(
+    exc: Exception,
+    secret: str | None = None,
+) -> str:
+    message = str(exc).strip() or exc.__class__.__name__
+    if secret:
+        message = message.replace(secret, "[已隐藏]")
+    return message
+
+
+def validate_timeout(value: Any) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or float(value) <= 0
+    ):
+        raise ValidationError("timeout_seconds 必须是正数")
+    return float(value)
+
+
+def optional_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def optional_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value)
+    return text if text else None
+
+
+def utc_now() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )

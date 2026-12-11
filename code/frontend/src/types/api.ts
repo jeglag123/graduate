@@ -66,6 +66,7 @@ export interface SourceProgress {
   paper_count: number;
   elapsed_seconds: number | null;
   error: string | null;
+  error_code: string | null;
 }
 
 export interface JobError {
@@ -277,4 +278,5 @@ export interface WorkspaceErrorState {
   code?: string;
   fieldErrors?: Record<string, string>;
   canRetry?: boolean;
+  recoverySteps?: string[];
 }

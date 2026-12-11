@@ -57,6 +57,7 @@ def serialize_source_progress(source: Any) -> dict[str, Any]:
         "paper_count": source.paper_count,
         "elapsed_seconds": source.elapsed_seconds,
         "error": source.error,
+        "error_code": source.error_code,
     }
 
 

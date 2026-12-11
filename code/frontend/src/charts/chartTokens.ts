@@ -12,6 +12,7 @@ export const CHART_COLORS = {
   ink: "#17221d",
   inkMuted: "#53635b",
   line: "#dbe3de",
+  lineStrong: "#aebdb4",
   surface: "#fbfcfb",
   surfaceStrong: "#f6f8f7",
 } as const;

@@ -40,7 +40,12 @@ export function PaperDetailDrawer({
         ? document.activeElement
         : null;
     const previousOverflow = document.body.style.overflow;
+    const appRoot = document.getElementById("root");
+    const previousInert = appRoot?.inert ?? false;
     document.body.style.overflow = "hidden";
+    if (appRoot) {
+      appRoot.inert = true;
+    }
     closeRef.current?.focus();
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
@@ -58,6 +63,9 @@ export function PaperDetailDrawer({
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      if (appRoot) {
+        appRoot.inert = previousInert;
+      }
       previousFocus?.focus();
     };
   }, [paper, onClose]);
@@ -199,7 +207,7 @@ function Detail({
     <div className="min-w-0">
       <dt className="text-ink-faint">{label}</dt>
       <dd className="mt-1 break-words leading-6 text-ink">
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex min-w-0 max-w-full items-start gap-1.5 break-all">
           {icon}
           {value}
         </span>

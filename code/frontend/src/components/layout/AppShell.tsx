@@ -47,7 +47,7 @@ export function AppShell({
               event.preventDefault();
               onNewSearch();
             }}
-            className="rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            className="grid h-11 w-11 place-items-center rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             aria-label="文脉 Research Atlas 首页"
             title="文脉 Research Atlas"
           >
@@ -127,7 +127,7 @@ export function AppShell({
                       event.preventDefault();
                       onNewSearch();
                     }}
-                    className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                    className="flex min-h-10 min-w-0 items-center truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   >
                     文脉
                     <span className="ml-2 font-normal text-ink-muted">
@@ -145,7 +145,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onNewSearch}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   aria-label="开始新的检索"
                   title="开始新的检索"
                 >
@@ -228,7 +228,7 @@ function ServiceHealthBadge({
       <button
         type="button"
         onClick={health.refresh}
-        className="inline-flex min-h-9 items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+        className="inline-flex min-h-10 items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
         aria-label={`本地 API 在线，版本 ${health.data?.version ?? "未知"}。点击重新检测`}
         title={`本地 API 在线 · ${health.data?.version ?? ""}`}
       >
@@ -244,7 +244,7 @@ function ServiceHealthBadge({
     <button
       type="button"
       onClick={health.refresh}
-      className="inline-flex min-h-9 items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/45"
+      className="inline-flex min-h-10 items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/45"
       aria-label="本地 API 未连接，点击重新检测"
       title="本地 API 未连接"
     >

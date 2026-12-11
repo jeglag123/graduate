@@ -42,6 +42,12 @@ def failing_fetcher(*_args, **_kwargs):
     raise RuntimeError("source unavailable")
 
 
+def restricted_network_fetcher(*_args, **_kwargs):
+    raise RuntimeError(
+        "NewConnectionError('[WinError 10013] access permissions denied')"
+    )
+
+
 def build_client(tmp_path: Path, fetchers: dict, *, static_dir: Path | None = None):
     manager = JobManager(
         data_dir=tmp_path / "jobs",
@@ -95,6 +101,7 @@ def test_health_endpoint_is_stable(tmp_path):
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["service"] == "wenmai-api"
+    assert response.json()["version"] == "batch-18"
     manager.shutdown()
 
 
@@ -227,6 +234,24 @@ def test_search_api_returns_conflict_when_all_sources_fail(tmp_path):
     report = client.get(f"/api/jobs/{job_id}/report?format=md")
     assert report.status_code == 409
     assert report.json()["detail"]["code"] == "report_unavailable"
+    manager.shutdown()
+
+
+def test_search_api_exposes_structured_restricted_network_error(tmp_path):
+    client, manager = build_client(
+        tmp_path,
+        {"crossref": restricted_network_fetcher},
+    )
+    response = client.post("/api/search", json=search_payload())
+    job_id = response.json()["job_id"]
+
+    finished = wait_for_terminal(client, job_id)
+
+    assert finished["status"] == "failed"
+    assert finished["errors"][-1]["code"] == "network_restricted"
+    assert "WinError" not in finished["errors"][-1]["message"]
+    assert finished["sources"][0]["error_code"] == "network_restricted"
+    assert "WinError" not in (finished["sources"][0]["error"] or "")
     manager.shutdown()
 
 

@@ -2,61 +2,62 @@
 
 ## 当前状态
 
-Batch 1-17 已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
+Batch 1-18 的开发和基础验收已完成，最终统一审查待总调度员启动。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
 
-当前前端支持：
+当前能力：
 
 - 研究主题、起止年份、四源选择和每源上限；
-- 字段级中文校验与后端 422 字段错误回填；
-- 创建任务、轮询整体/逐源进度、耗时和当前阶段；
-- 取消、失败、超时、部分失败和结果恢复；
-- 本地 fixture 离线演示；
-- localStorage 最近查询；
+- 字段级中文校验、任务创建、轮询、取消、超时和结果恢复；
+- 逐源 `success/empty/failed/cancelled/timed_out` 状态和耗时；
+- 本地 fixture 离线 demo；
 - 概览、趋势、关键词、引用、选题和论文六个结果视图；
-- Recharts 趋势/关键词/来源健康图与轻量 SVG 关键词/引用网络；
-- 论文详情抽屉、DOI 外链和移动端论文卡片；
-- Markdown/CSV 报告下载、409 错误反馈和部分报告说明；
-- 1440 / 768 / 390 响应式布局与键盘焦点；
-- Vite `/api` 代理和 FastAPI 生产 SPA fallback。
-
-Batch 17 直接消费现有结果 JSON；后端报告补充生成时间、缓存口径、分析完整性和论文附录。
+- Recharts 趋势/关键词/来源健康图，以及可键盘操作的轻量 SVG 网络；
+- 论文详情抽屉、DOI 外链、Markdown/CSV 报告；
+- 受限网络结构化错误 `network_restricted` 和前端恢复路径；
+- 1440×900、768×1024、390×844 关键页面响应式检查。
 
 ## 目录
 
 ```text
 code/
 ├── start.ps1
+├── start-backend.ps1
 ├── app.py
 ├── requirements.txt
 ├── frontend/
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── vite.config.ts
-│   ├── tsconfig.json
-│   ├── index.html
 │   └── src/
-│       ├── api/client.ts
-│       ├── components/
-│       ├── charts/
-│       ├── features/
-│       ├── hooks/
-│       ├── lib/
-│       ├── styles/
-│       └── types/
 ├── web/
 │   ├── app.py
 │   ├── jobs.py
+│   ├── job_models.py
+│   ├── job_store.py
+│   ├── job_runner.py
 │   ├── schemas.py
 │   ├── serializers.py
 │   └── static/dist/
 ├── src/
-│   ├── apis/
-│   ├── models/
-│   ├── processing/
-│   ├── analysis/
-│   └── utils/
 └── tests/
 ```
+
+## 任务模块拆分
+
+`web.jobs` 保留公共导入兼容：
+
+```python
+from web.jobs import JobManager, PipelineRunner
+```
+
+内部职责：
+
+- `web/job_models.py`：状态常量、任务记录、逐源进度、执行上下文、生命周期和错误分类；
+- `web/job_store.py`：任务 JSON、结果 JSON、报告目录和原子写入；
+- `web/job_runner.py`：在线四源执行、离线 fixture 执行和 fetcher 参数适配；
+- `web/jobs.py`：创建、线程池调度、取消、超时、恢复、结果与报告收尾。
+
+`JobRecord`、`SourceProgressState`、`JobStore` 等也可继续从 `web.jobs` 导入。
 
 ## 安装
 
@@ -70,62 +71,67 @@ cd frontend
 npm install
 ```
 
-依赖由 `package-lock.json` 固定。Batch 17 验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
+依赖由 `package-lock.json` 固定。当前验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
 
 ## 开发运行
 
-推荐使用启动脚本：
+推荐入口：
 
 ```powershell
 cd code
-.\start.ps1
+.\start.ps1 -SkipInstall
 ```
 
 脚本行为：
 
-- 若 8000 端口已有健康 FastAPI，则直接复用；
-- 否则在隐藏进程中启动 Uvicorn，并把日志写入 `code/.runtime/`；
-- 前台启动 Vite，开发地址为 `http://127.0.0.1:5173`；
-- 退出 Vite 后停止由脚本启动的后端。
+- 检测 8000 端口是否已有健康 FastAPI；
+- 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
+- 等待 `/api/health` 通过后再启动 Vite；
+- 前台启动 `http://127.0.0.1:5173`；
+- 退出后停止由脚本启动的后端。
 
-两个终端方式：
+只启动后端：
 
 ```powershell
-# 终端 1
 cd code
-python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
-
-# 终端 2
-cd code/frontend
-npm run dev
+.\start-backend.ps1
 ```
 
-Vite 把 `/api` 代理到 `http://127.0.0.1:8000`。
+热重载后端：
+
+```powershell
+.\start-backend.ps1 -Reload
+```
 
 ## 生产构建
+
+```powershell
+cd code
+.\start.ps1 -ServeBuilt -Build
+```
+
+也可以手动执行：
 
 ```powershell
 cd code/frontend
 npm run typecheck
 npm run build
 cd ..
-.\start.ps1 -ServeBuilt
+python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 ```
 
-构建输出固定为 `web/static/dist/`。存在 `index.html` 时，FastAPI 对非 `/api` 路径执行 SPA fallback；未知 API 仍返回 JSON 404。
-
-构建产物被 `.gitignore` 排除，只提交 `.gitkeep` 和前端源码。部署或联调前必须执行一次 `npm run build`。
+构建输出固定为 `web/static/dist/`，由 `.gitignore` 排除。FastAPI 对非 `/api` 路径执行 SPA fallback；未知 API 返回 JSON 404。
 
 ## Web API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，Batch 17 版本为 `batch-17` |
-| `POST` | `/api/search` | 创建后台检索任务，返回 `202` 和 `job_id` |
-| `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时、状态和错误 |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-18` |
+| `POST` | `/api/search` | 创建后台检索任务 |
+| `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
-| `GET` | `/api/jobs/{job_id}/result` | 获取完成或部分失败任务的结构化结果 |
-| `POST` | `/api/demo` | 创建本地 fixture 离线演示任务 |
+| `GET` | `/api/jobs/{job_id}/result` | 获取完成或部分失败结果 |
+| `POST` | `/api/demo` | 创建本地 fixture 离线任务 |
 | `GET` | `/api/jobs/{job_id}/report?format=md\|csv` | 下载报告 |
 
 检索请求：
@@ -154,55 +160,33 @@ queued / running / completed / partial / failed / cancelled / timed_out
 queued / running / success / empty / failed / cancelled / timed_out
 ```
 
-`partial` 表示至少一个来源失败，但其他来源仍生成了结果。结果/报告接口在任务未完成或没有可用结果时返回 `409`。
-
-输入校验失败返回 `422`，字段错误位于 `detail.errors`：
+逐源进度新增：
 
 ```json
 {
-  "detail": {
-    "code": "validation_error",
-    "message": "请求参数校验失败，请检查以下字段",
-    "errors": [
-      { "field": "topic", "message": "研究主题不能为空" }
-    ]
-  }
+  "error_code": "network_restricted",
+  "error": "当前环境限制了外部学术 API 的网络访问。请在普通 PowerShell 中从仓库根目录运行 code\\start.ps1；如果系统仍拦截套接字，请使用离线 demo 完成功能验收。"
 }
 ```
 
-## 前端接口契约
+全失败时任务错误同样使用 `code=network_restricted`。原始 WinError 堆栈不会出现在公开响应中。
 
-- `src/types/api.ts`：与 FastAPI 响应一致的 TypeScript 类型。
-- `src/api/client.ts`：JSON 请求、中文错误和字段错误解析。
-- `src/hooks/useWorkspace.ts`：创建任务、轮询、取消和结果加载状态机。
-- `src/features/search/`：检索表单、来源健康、最近查询。
-- `src/features/jobs/`：整体/逐源进度、耗时、骨架和取消。
-- `src/features/results/`：结果头部、视图切换、导出和视图装配。
-- `src/features/overview/`：摘要指标、核心论文和分析入口。
-- `src/features/trends/`：缺失年份断线的趋势图和证据分类。
-- `src/features/keywords/`：关键词散点、共现网络、节点详情和表格替代。
-- `src/features/citations/`：引用统计、核心关系网络和未匹配诊断。
-- `src/features/topics/`：线索强度组成、代表论文和趋势依据。
-- `src/features/papers/`：响应式论文列表与详情抽屉。
-- `src/charts/`：共享图表 token、Recharts 组件和网络 SVG。
-- `src/lib/analysis.ts`、`src/lib/paper.ts`：共享派生、排序和格式化逻辑。
+## 前端结构
 
-Batch 17 不改变后端路由，直接从 `SearchResult` 消费：
-
-```text
-summary / sources / papers / keywords / trend / graphs /
-keyword_graph / citation_graph / suggestions / diagnostics
-```
-
-`AnalysisViewId` 现覆盖 `overview/trends/keywords/citations/topics/papers`。Recharts 视图动态加载，主包不直接包含全部图表运行时。
+- `src/api/client.ts`：JSON 请求、报告下载和中文错误解析；
+- `src/hooks/useWorkspace.ts`：创建、轮询、取消、结果加载和结构化错误映射；
+- `src/features/search/`：检索表单、来源选择、来源健康和最近查询；
+- `src/features/jobs/`：任务整体/逐源进度和取消；
+- `src/features/results/`：结果头部、视图 Tab、导出和装配；
+- `src/features/overview|trends|keywords|citations|topics|papers/`：六类视图；
+- `src/charts/`：Recharts 图表、共享 token 和轻量 SVG 网络；
+- `src/styles/index.css`：设计 token、焦点、安全区、网络图和响应式细节。
 
 ## 离线演示与网络限制
 
 离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
 
-若外部请求出现 `WinError 10013`，说明当前环境拒绝套接字访问。需要把应用放在允许本地应用访问网络的非受限环境；这不影响已启动应用中的离线演示。
-
-`start.ps1` 在检测到启动日志包含 `10013` 时会输出中文提示。
+当前执行环境的真实 Crossref 小样本仍返回 `WinError 10013`。本批没有把真实联网失败伪报为成功；离线 demo 已完成全链路验证。
 
 ## 测试
 
@@ -214,34 +198,27 @@ npm run build
 cd ..
 python -m pytest
 python -m compileall src web app.py
+
+cd ..
+git diff --check
 ```
 
-`tests/test_frontend_build.py` 验证：
+当前结果：
 
-- 必需前端文件与锁文件存在；
-- React、Tailwind、Vite、lucide-react 和 Recharts 依赖存在；
-- 图表、结果视图、导出和共享派生模块存在；
-- 单个 TSX 文件不超过 380 行，避免继续堆成超长组件；
-- Vite 输出到 FastAPI 静态目录；
-- dev proxy 指向 `127.0.0.1:8000`；
-- 构建完成后 SPA 入口包含 `#root` 和产品名。
-
-现有 `tests/test_web_api.py` 和 `tests/test_web_jobs.py` 覆盖成功、部分失败、全失败、取消、超时、恢复、demo、报告和 SPA fallback。
-
-## 旧 Streamlit 入口
-
-迁移期仍可运行：
-
-```powershell
-streamlit run app.py
+```text
+npm run typecheck -> exit 0
+npm run build -> exit 0
+python -m pytest -> 555 passed, 1 Starlette deprecation warning
+python -m compileall src web app.py -> exit 0
 ```
 
-它不再是主交付界面。新功能和验收以 React 工作台为准。
+`tests/test_web_jobs.py` 和 `tests/test_web_api.py` 覆盖成功、部分失败、全失败、取消、超时、恢复、demo、报告、受限网络错误码和公共模块拆分。`tests/test_frontend_build.py` 覆盖前端入口、依赖、模块边界、文件规模和构建产物契约。
 
 ## 已知限制
 
-- 外部学术 API 受网络策略、限流和字段漂移影响；当前环境出现 WinError 10013，真实在线检索未能成功完成。
-- 任务执行器是单进程线程池，多进程部署需要共享队列与跨进程存储锁。
-- 桌面结果态已实际检查；390px 移动复验因本轮停止视觉探索，留待 Batch 18 完成。
+- 外部学术 API 受网络策略、限流和字段漂移影响；当前环境仍出现 WinError 10013。
+- 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程存储锁。
+- 取消会结束应用层等待，底层 HTTP 请求可能运行到自身超时。
 - 最近查询只保存检索条件，不自动恢复已离开的旧任务。
+- 768px 的检索页和概览已有截图；停止额外视觉探索后，未补齐 768px 六类分析视图的逐页截图。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

@@ -21,6 +21,7 @@ interface PositionedNode {
   x: number;
   y: number;
   radius: number;
+  index: number;
 }
 
 export function NetworkGraph({
@@ -62,7 +63,7 @@ export function NetworkGraph({
             markerHeight="5"
             orient="auto-start-reverse"
           >
-            <path d="M 0 0 L 8 4 L 0 8 z" fill={CHART_COLORS.line} />
+            <path d="M 0 0 L 8 4 L 0 8 z" fill={CHART_COLORS.lineStrong} />
           </marker>
         </defs>
         {edges.map((edge, index) => {
@@ -78,8 +79,8 @@ export function NetworkGraph({
               y1={source.y}
               x2={target.x}
               y2={target.y}
-              stroke={CHART_COLORS.line}
-              strokeWidth={1}
+              stroke={CHART_COLORS.lineStrong}
+              strokeWidth={1.2}
               markerEnd={directed ? `url(#${markerId})` : undefined}
             />
           );
@@ -92,6 +93,7 @@ export function NetworkGraph({
               key={item.id}
               role="button"
               tabIndex={0}
+              aria-pressed={selected}
               aria-label={`${item.label}，连接度 ${degree}。查看节点详情`}
               className="network-node"
               onClick={() => onSelect(item.node)}
@@ -107,7 +109,9 @@ export function NetworkGraph({
                 r={item.radius + (selected ? 4 : 0)}
                 fill={selected ? CHART_COLORS.accent : CHART_COLORS.surface}
                 stroke={
-                  selected ? CHART_COLORS.accent : CHART_COLORS.line
+                  selected
+                    ? CHART_COLORS.accent
+                    : CHART_COLORS.lineStrong
                 }
                 strokeWidth={selected ? 3 : 1.5}
               />
@@ -120,6 +124,9 @@ export function NetworkGraph({
                 }
               />
               <text
+                className={
+                  item.index >= 8 ? "network-label-secondary" : undefined
+                }
                 x={item.x}
                 y={item.y + item.radius + 15}
                 textAnchor="middle"
@@ -157,6 +164,7 @@ function layoutNodes(
       x: centerX + Math.cos(angle) * radiusX,
       y: centerY + Math.sin(angle) * radiusY,
       radius: Math.min(17, 9 + Math.sqrt(degree) * 1.6),
+      index,
     };
   });
 }

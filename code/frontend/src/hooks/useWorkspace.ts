@@ -284,16 +284,26 @@ function toWorkspaceError(
 
 function jobFailureError(job: JobResponse): WorkspaceErrorState {
   const latest = job.errors[job.errors.length - 1];
-  const sourceErrors = job.sources
-    .map((source) => source.error ?? "")
-    .join(" ");
-  if (/10013|access permissions/i.test(sourceErrors)) {
+  const restrictedSource = job.sources.find(
+    (source) => source.error_code === "network_restricted",
+  );
+  const legacyRestrictedSource = job.sources.some((source) =>
+    /10013|access permissions/i.test(source.error ?? ""),
+  );
+  if (
+    latest?.code === "network_restricted" ||
+    restrictedSource ||
+    legacyRestrictedSource
+  ) {
     return {
-      title: "网络环境限制了外部 API",
-      message:
-        "系统拒绝连接到外部学术 API（WinError 10013）。请在允许本地应用访问网络的非受限环境中运行；离线演示仍可正常使用。",
+      title: "网络策略限制了外部学术 API",
+      message: "后端已识别为受限网络，并停止继续重试底层连接。",
       code: "network_restricted",
-      canRetry: true,
+      canRetry: false,
+      recoverySteps: [
+        "在普通 PowerShell 中，从仓库根目录运行 code\\start.ps1。",
+        "如果系统仍禁止学术 API 套接字访问，请使用“打开离线演示”完成功能验收。",
+      ],
     };
   }
   if (job.status === "cancelled") {

@@ -34,7 +34,7 @@
 | 15 | FastAPI 后端、任务与离线演示 | DONE | `a7b4f52` + 状态收尾提交 | `python -m pytest` → 546 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
 | 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
-| 18 | 全链路验收与最终交付 | PENDING | - | - |
+| 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1018,4 +1018,84 @@ exit 0
 - 真实外部 API 小样本联调；当前环境仍可能受外部网络策略限制。
 - 评估报告下载文件名、移动端详情抽屉安全区和长摘要可读性。
 - 总调度员统一代码/数据审查和端到端视觉验收。
+
+
+### Batch 18：全链路验收、视觉调试与交付
+
+**状态：** DONE
+
+**开始时间：** 2026-12-12
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- 本批次提交：完成结构化受限网络错误、任务模块拆分、响应式与可访问性修复、启动脚本、全量验证和交付文档。
+
+**实现：**
+
+- 新增 `network_restricted` 结构化错误。逐源进度返回 `error_code`，全失败任务错误返回同名错误码和中文恢复说明；前端不再显示底层 WinError 堆栈。
+- 前端错误面板明确给出两条恢复路径：在普通 PowerShell 中运行 `code\start.ps1`，或使用离线 demo 完成功能验收。
+- 将 1,071 行 `web/jobs.py` 拆分为 `job_models.py`、`job_store.py`、`job_runner.py` 和生命周期编排层；`web.jobs` 继续兼容 `JobManager`、`PipelineRunner`、`JobRecord`、`SourceProgressState` 和 `JobStore` 导入。
+- 抽取统一的任务上下文执行流程，在线与 demo 任务共享定时器、取消、超时、失败和收尾逻辑，移除重复状态处理。
+- 主要按钮、筛选控件和导航目标提升到至少 40px；移动导航保持 44px。
+- 关键词和引用表格在 1024px 以下切换为逐条列表，避免平板内部横向滚动。
+- 移动端网络图提高标签字号、隐藏次要标签并增强边线对比度；节点增加 `aria-pressed`。
+- 论文抽屉增加安全区、背景根节点 `inert`、Tab 循环、Escape 关闭和焦点恢复；移除在后台标签页可能停留于透明首帧的抽屉动画。
+- 新增 `start-backend.ps1`。`start.ps1` 增加健康就绪轮询、独立后端启动、`-Build` 生产构建入口和结构化网络提示。
+- API 和前端包版本更新为 `batch-18` / `0.18.0`。
+
+**验证命令与结果：**
+
+```text
+cd code/frontend
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+555 passed, 1 warning in 8.56s
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**TDD 记录：**
+
+先新增受限网络失败测试，观察到任务错误码仍为 `job_failed`；随后实现 `network_restricted`、逐源 `error_code` 和用户安全消息，并补充 Web API 契约测试。完整测试从 Batch 17 的 553 项增加到 555 项。
+
+**启动与 health：**
+
+- `start.ps1 -SkipInstall` 实际启动 FastAPI 与 Vite；
+- `/api/health` 和 Vite `/api` 代理均返回健康状态；
+- `start-backend.ps1` 提供独立后端启动和 `-Reload`；
+- 脚本语法通过 PowerShell Parser 检查。
+
+**浏览器与视觉检查：**
+
+- 截图目录：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch18\`。
+- 1440×900：检索页、概览、趋势、关键词、引用、选题和论文截图已保存。
+- 390×844：检索页、概览、趋势、关键词、引用、选题、论文和受限网络错误态截图已保存。
+- 768×1024：检索页和概览截图已保存。
+- 已检查视口 `scrollWidth == clientWidth`，未发现页面级横向滚动或文字重叠。
+- 真实 Crossref 小样本仍返回 WinError 10013；后端结构化识别，离线 demo 完成全链路验证。
+- 用户随后要求停止额外视觉探索，因此未补齐 768px 六类分析视图的逐页截图；最终审查应补齐。
+- Edge 扩展截图未能可靠合成 React portal 抽屉，但 DOM 命中层、焦点、`inert`、边界和关闭恢复已实际验证。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理。Batch 18 只完成开发与基础验收；最终代码/数据审查和端到端视觉验收仍待总调度员统一启动。
+
+**遗留项：**
+
+- 当前环境仍禁止外部学术 API，真实在线检索需在非受限网络复验。
+- 768px 分析视图截图不完整。
+- 任务执行器仍为单进程线程池。
+- 大规模真实语料实验尚未执行。
 

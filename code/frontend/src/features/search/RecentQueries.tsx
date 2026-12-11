@@ -36,7 +36,7 @@ export function RecentQueries({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-7 px-2"
+            className="px-2"
             onClick={onClear}
             aria-label="清空最近查询"
             title="清空最近查询"

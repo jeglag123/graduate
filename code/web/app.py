@@ -18,7 +18,7 @@ from web.schemas import HealthResponse, JobResponse, ResultResponse, SearchReque
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-17"
+API_VERSION = "batch-18"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
