@@ -29,7 +29,7 @@
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
-| 13 | 缓存、来源状态与趋势正确性 | IN_PROGRESS | - | 聚焦测试 331 passed；全量测试 483 passed；Reviewer 与收尾验证待完成 |
+| 13 | 缓存、来源状态与趋势正确性 | DONE | `d0db576`, `5086f56` + 状态收尾提交 | `python -m pytest` → 492 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 14 | Adapter、Pipeline 与引用口径 | PENDING | - | - |
 | 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
 | 16 | Web 工作台与设计系统 | PENDING | - | - |
@@ -681,4 +681,60 @@ GET http://127.0.0.1:8502/_stcore/health
 - 真实 API 的完整三方向规模实验未执行，留待具备网络条件时由总调度员或后续验收补充。
 - Batch 12 新截图未能落盘，已如实记录；不声称存在新的截图文件。
 - 报告导出仅支持 Markdown 与 CSV，PDF 等格式仍为明确不支持。
+
+
+### Batch 13：缓存、来源状态与趋势正确性
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `d0db576`：实现版本化 TTL 缓存、抓取时间与失效处理，四源 `force_refresh` 和空响应短 TTL，统一 Crossref/OpenAlex 归一化，修复来源错误列，加入 CAGR、比较窗口与 `emerging_keywords`，并修复 Batch 1/Batch 12 文档串位。
+- `5086f56`：修复一次双子代理 Reviewer 发现的真实新兴词链路、`TrendReport` 位置参数兼容、下游建议/界面/导出、缓存并发删除、注入式刷新协议和损坏 UTF-8 缓存问题。
+- Batch 13 状态收尾提交：写入最终验证、Reviewer 结论和 Batch 14 交接。
+
+**实现：**
+
+- `ResponseCache` 使用带 `schema`、`version`、`fetched_at`、`expires_at`、`ttl_seconds` 和 `payload` 的磁盘封装。默认 TTL 为 6 小时，空响应 TTL 为 15 分钟；过期、schema/version 不匹配、非法 JSON、非法 UTF-8 均视为未命中并安全失效。
+- 旧的无版本 raw JSON 缓存不再返回，会删除并重新抓取。现有 Adapter 的 `cache.get(key)` 调用仍返回 payload，新增能力通过向后兼容的可选参数提供。
+- 四个 Adapter 均支持 `force_refresh=True`，并按来源响应结构识别空页。`fetch_papers(..., force_refresh=True)` 会按可调用签名检测注入式 fetcher；支持该参数的 fetcher 收到 `True`，旧四参数协议会明确失败而不是静默忽略刷新。
+- 缓存失效删除前校验同一文件代际，避免过期读者删除并发写入的新条目；原子替换和同进程删除/替换使用模块锁协调。
+- Crossref 和 OpenAlex 复用 `normalize_paper`，年份 0、布尔年份、负数/异常数值、DOI/作者/venue 和关键词大小写与其他来源一致。新增四源字段一致性参数化测试。
+- `TrendReport` 保留旧字段和旧位置参数顺序，新增字段追加到末尾。`emerging_keywords` 识别“关键词只在最新语料年份出现”的情况，并以紧邻的前一个语料观测年补 0 基期；比较规则明确记录在 `comparison_windows` 与 `zero_baseline_rule`。
+- 增长口径使用最新两个观测年份之间的 CAGR，跨年缺口按实际年数收敛。零基期新兴词保留 `growth_rate=None`，不伪造无限增长。
+- Streamlit 概览、趋势/关键词表、选题建议和 Markdown/CSV 导出均消费新兴分类和比较窗口；新兴词的增长信号明确标注为启发式选题信号，不是有限增长率或统计概率。
+- 成功和空结果来源错误列为空，只有 `failed` 来源显示经过简化的可读错误。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest
+492 passed
+
+python -m compileall src app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次按要求只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现未处理 Critical 问题。
+
+- Reviewer A 发现真实抽取链路只含最新观测年时无法形成新兴词、注入式 fetcher 的 `force_refresh` 可能被丢弃、过期缓存删除存在并发覆盖竞态、`TrendReport` 新字段破坏旧位置参数，以及损坏 UTF-8 缓存未失效。
+- Reviewer B 独立确认真实新兴词链路和旧位置参数兼容问题，并发现新兴词/比较窗口未进入选题建议、界面和导出；同时确认来源状态、四源归一化和空响应 TTL 方向正确。
+- 上述 Critical/Important/Minor 问题均在 `5086f56` 中按失败测试先行修复。修复后重新运行全量测试、编译和差异检查；未开启第二次 Reviewer，无未处理 Review finding。
+
+**遗留项：**
+
+- 缓存 TTL 和空响应策略当前按本地磁盘缓存与进程内并发验证，未执行多进程共享缓存、真实限流或中断恢复测试。
+- 旧缓存格式会一次性失效并触发重新请求；仓库未提供保留旧 raw 缓存的兼容迁移工具。
+- 新兴词规则要求至少两个语料观测年，并以最新语料年份的前一个观测年为显式零基期；单年份语料仍无法区分首次出现与数据不足。
+- 选题建议中的新兴词增长信号是透明启发式输入，不是概率或统计显著性结论。
+- Crossref 分页、Semantic Scholar 主题相关性与 API Key 契约、Pipeline 逐源状态、Author/Venue 进入主结果和引用覆盖率属于 Batch 14，本批次未提前实现。
+- 本批次未访问真实外部 API；真实 Crossref/OpenAlex/Semantic Scholar/arXiv 连通性、字段漂移和限流行为仍需在具备网络条件时验证。
 
