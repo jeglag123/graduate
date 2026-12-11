@@ -12,6 +12,7 @@ import type {
   SearchResult,
 } from "../../types/api";
 import { ResultsOverview } from "../overview/ResultsOverview";
+import { AnalysisDiagnostics } from "./AnalysisDiagnostics";
 import { ResultViewTabs } from "./ResultViewTabs";
 import { ResultsHeader } from "./ResultsHeader";
 
@@ -71,6 +72,7 @@ export function ResultsWorkspace({
         job={job}
         onNewSearch={onNewSearch}
       />
+      <AnalysisDiagnostics result={result} />
       <ResultViewTabs
         activeView={activeView}
         onChange={(view) => {

@@ -10,7 +10,7 @@ import {
 
 import type { AnalysisViewId } from "../../types/api";
 import type { ServiceHealthState } from "../../hooks/useServiceHealth";
-import { RESULT_VIEW_DEFINITIONS } from "../../features/results/ResultViewTabs";
+import { RESULT_VIEW_DEFINITIONS } from "../../lib/viewRegistry";
 import { BrandMark } from "./BrandMark";
 import { StatusBadge } from "../ui/StatusBadge";
 

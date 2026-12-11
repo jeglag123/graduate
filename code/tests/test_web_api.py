@@ -180,8 +180,10 @@ def test_search_api_returns_pollable_job_and_serialized_result(tmp_path):
     assert payload["trend"]["papers_by_year"]
     assert "nodes" in payload["graphs"]["keywords"]
     assert "edges" in payload["graphs"]["citations"]
-    assert payload["keyword_graph"]["nodes"] == payload["graphs"]["keywords"]["nodes"]
-    assert payload["citation_graph"]["edges"] == payload["graphs"]["citations"]["edges"]
+    assert "keyword_graph" not in payload
+    assert "citation_graph" not in payload
+    assert payload["limits"] == {"papers": 500, "keywords": 200}
+    assert payload["totals"]["papers"] == payload["summary"]["unique_count"]
     assert isinstance(payload["suggestions"], list)
     assert "raw" not in payload["papers"][0]
     manager.shutdown()

@@ -35,6 +35,7 @@
 | 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
 | 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
+| Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1098,4 +1099,64 @@ exit 0
 - 768px 分析视图截图不完整。
 - 任务执行器仍为单进程线程池。
 - 大规模真实语料实验尚未执行。
+
+### Final Repair：最终统一修复
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**范围：** 只处理最终代码/数据审查提出的 Critical、Important 和低风险 Minor 项，不做无关重构。
+
+**修复：**
+
+- 引用 UI 统一为 `citing_paper_id -> cited_paper_id`，表头、说明、移动端文案和契约测试一致；
+- `web.app` 导入不再恢复任务；恢复、孤儿结果清理和保留策略移动到 ASGI lifespan / 显式 `JobManager.start()`；
+- Pipeline `diagnostics.errors` 使任务进入 `partial`，前端显示分析组件异常；
+- 增加崩溃窗口测试：活动任务留下 result 时，启动恢复后标记失败并清理孤儿结果；
+- 活跃 jobId 写入 localStorage，刷新恢复；最近查询可恢复任务；新检索前先取消旧任务；
+- 结果 JSON 只保留 canonical `graphs`，论文/关键词默认限量为 500/200，并返回 `limits`、`totals`；
+- 搜索表单增加强制刷新、总超时和引用元数据成本开关，runner 向 Semantic Scholar 显式传 `include_references`；
+- health 校验 `service=wenmai-api`；10013 提示区分本地端口绑定与外部 API 网络失败；开发模式退出默认保留后端；
+- 使用 `npm ci`，补充 PowerShell health 行为测试、Trends 可访问表、Tab ARIA、40px 触控目标、自环、sticky 偏移、统一视图注册表和 Vite 文档代理；
+- venue 平均引用只按已知引用数计算；`Author.aliases` 未做跨来源归并，保留为已知限制。
+
+**TDD 记录：**
+
+先新增 `tests/test_final_repair.py`、`tests/test_start_scripts.py` 和 `frontend/tests/ui-contracts.test.mjs`，观察到导入副作用、lifespan 未恢复、组件错误仍 completed、孤儿结果、重复图字段、引用参数缺失、venue 平均口径、health 服务校验及 9 个前端契约失败；逐项实现后全部转绿。
+
+**验证：**
+
+```text
+cd code/frontend
+npm ci
+npm test
+9 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+567 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+离线 smoke：`/api/health` 返回 `ok/wenmai-api`，`/` 返回 200，demo 任务 completed，7 篇去重论文，canonical graphs 存在且无顶层重复图字段。
+
+**遗留项：**
+
+- 真实外部学术 API 仍需在非受限网络复验；
+- 单进程线程池仍不支持多实例共享队列；
+- `Author.aliases` 跨来源归并未在本轮低风险范围内实施；
+- 768px 六类分析视图截图仍未补齐，不影响本轮代码/数据修复验收。
 

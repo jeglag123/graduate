@@ -15,6 +15,10 @@ from src.models import Author, Citation, Keyword, Paper, Venue
 from src.pipeline import PipelineResult
 
 
+DEFAULT_RESULT_PAPER_LIMIT = 500
+DEFAULT_RESULT_KEYWORD_LIMIT = 200
+
+
 def utc_now_iso() -> str:
     """Return a stable UTC timestamp for API responses."""
     return (
@@ -39,6 +43,8 @@ def serialize_job(job: Any) -> dict[str, Any]:
         "finished_at": job.finished_at,
         "duration_seconds": job.duration_seconds,
         "timeout_seconds": job.timeout_seconds,
+        "force_refresh": job.force_refresh,
+        "include_references": job.include_references,
         "sources": [serialize_source_progress(source) for source in job.sources],
         "errors": list(job.errors),
         "report_formats": sorted(
@@ -67,10 +73,14 @@ def serialize_pipeline_result(
     job_id: str = "",
     status: str = "completed",
     is_demo: bool = False,
+    paper_limit: int = DEFAULT_RESULT_PAPER_LIMIT,
+    keyword_limit: int = DEFAULT_RESULT_KEYWORD_LIMIT,
 ) -> dict[str, Any]:
     """Convert a complete pipeline result into the public JSON contract."""
     keyword_graph = serialize_graph(result.keyword_graph, directed=False)
     citation_graph = serialize_graph(result.citation_graph, directed=True)
+    bounded_papers = result.papers[: max(0, int(paper_limit))]
+    bounded_keywords = result.keywords[: max(0, int(keyword_limit))]
     return {
         "job_id": job_id,
         "status": status,
@@ -107,18 +117,27 @@ def serialize_pipeline_result(
                 | set(result.source_errors)
             )
         ],
-        "papers": [serialize_paper(paper) for paper in result.papers],
+        "papers": [serialize_paper(paper) for paper in bounded_papers],
         "citations": [serialize_citation(citation) for citation in result.citations],
         "authors": [serialize_author(author) for author in result.authors],
         "venues": [serialize_venue(venue) for venue in result.venues],
-        "keywords": [serialize_keyword(keyword) for keyword in result.keywords],
+        "keywords": [
+            serialize_keyword(keyword)
+            for keyword in bounded_keywords
+        ],
         "trend": serialize_trend(result.trend_report),
         "graphs": {
             "keywords": keyword_graph,
             "citations": citation_graph,
         },
-        "keyword_graph": keyword_graph,
-        "citation_graph": citation_graph,
+        "limits": {
+            "papers": max(0, int(paper_limit)),
+            "keywords": max(0, int(keyword_limit)),
+        },
+        "totals": {
+            "papers": result.unique_count,
+            "keywords": len(result.keywords),
+        },
         "suggestions": [
             serialize_suggestion(suggestion) for suggestion in result.suggestions
         ],
@@ -131,6 +150,56 @@ def serialize_pipeline_result(
         },
         "generated_at": utc_now_iso(),
     }
+
+
+def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade persisted legacy results to the canonical public contract."""
+    normalized = dict(payload)
+    normalized.pop("keyword_graph", None)
+    normalized.pop("citation_graph", None)
+    papers = normalized.get("papers")
+    keywords = normalized.get("keywords")
+    summary = normalized.get("summary")
+    raw_papers = papers if isinstance(papers, list) else []
+    raw_keywords = keywords if isinstance(keywords, list) else []
+    limits = normalized.get("limits")
+    paper_limit = _non_negative_int(
+        limits.get("papers") if isinstance(limits, dict) else None,
+        DEFAULT_RESULT_PAPER_LIMIT,
+    )
+    keyword_limit = _non_negative_int(
+        limits.get("keywords") if isinstance(limits, dict) else None,
+        DEFAULT_RESULT_KEYWORD_LIMIT,
+    )
+    normalized["papers"] = raw_papers[:paper_limit]
+    normalized["keywords"] = raw_keywords[:keyword_limit]
+    normalized["limits"] = {
+        "papers": paper_limit,
+        "keywords": keyword_limit,
+    }
+    if not isinstance(normalized.get("totals"), dict):
+        unique_count = (
+            summary.get("unique_count")
+            if isinstance(summary, dict)
+            else None
+        )
+        normalized["totals"] = {
+            "papers": (
+                unique_count
+                if isinstance(unique_count, int)
+                else len(raw_papers)
+            ),
+            "keywords": len(raw_keywords),
+        }
+    return normalized
+
+
+def _non_negative_int(value: Any, fallback: int) -> int:
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        else fallback
+    )
 
 
 def serialize_paper(paper: Paper) -> dict[str, Any]:

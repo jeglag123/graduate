@@ -2,7 +2,8 @@
 param(
     [switch]$ServeBuilt,
     [switch]$SkipInstall,
-    [switch]$Build
+    [switch]$Build,
+    [switch]$StopBackendOnExit
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,28 +12,28 @@ $frontendDir = Join-Path $codeRoot "frontend"
 $runtimeDir = Join-Path $codeRoot ".runtime"
 $backendLog = Join-Path $runtimeDir "backend.stdout.log"
 $backendErrorLog = Join-Path $runtimeDir "backend.stderr.log"
+$backendPidFile = Join-Path $runtimeDir "backend.pid"
 $distIndex = Join-Path $codeRoot "web\static\dist\index.html"
+. (Join-Path $codeRoot "scripts\health.ps1")
 
 function Show-NetworkGuidance {
+    param([string]$LogText = "")
+    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|semanticscholar|crossref|openalex|arxiv"
+    $localBindFailure = $LogText -match "bind|address already in use|10048|error while attempting to bind"
     Write-Host ""
-    Write-Host "网络提示：" -ForegroundColor Yellow
-    Write-Host "  若任务或日志出现 WinError 10013，表示当前环境限制了套接字访问。"
-    Write-Host "  请关闭当前受限宿主环境，在普通 PowerShell 中从仓库根目录运行 code\start.ps1。"
-    Write-Host "  若普通 PowerShell 仍无法访问外部学术 API，请使用“打开离线演示”完成验收。"
+    Write-Host "网络/端口提示：" -ForegroundColor Yellow
+    if ($externalFailure) {
+        Write-Host "  日志更接近外部学术 API 连接失败；可能是 DNS、代理或系统网络策略限制。"
+        Write-Host "  可在普通 PowerShell 中重试，或使用“打开离线演示”完成离线验收。"
+    }
+    elseif ($localBindFailure) {
+        Write-Host "  日志更接近本地端口绑定失败；请检查 8000 端口占用和本机套接字权限。"
+    }
+    else {
+        Write-Host "  WinError 10013 既可能来自本地端口绑定权限，也可能来自外部网络策略，不能仅凭错误码判断。"
+        Write-Host "  请结合完整日志确认失败目标是 127.0.0.1:8000 还是外部学术 API。"
+    }
     Write-Host ""
-}
-
-function Test-BackendHealth {
-    param([int]$Port = 8000)
-    try {
-        $health = Invoke-RestMethod `
-            -Uri "http://127.0.0.1:$Port/api/health" `
-            -TimeoutSec 2
-        return $health.status -eq "ok"
-    }
-    catch {
-        return $false
-    }
 }
 
 function Assert-Command {
@@ -63,14 +64,20 @@ if ($needsDevServer -or $needsBuild) {
     $nodeModules = Join-Path $frontendDir "node_modules"
     if (-not (Test-Path -LiteralPath $nodeModules -PathType Container)) {
         if ($SkipInstall) {
-            throw "frontend/node_modules 不存在。请先运行 npm install，或去掉 -SkipInstall。"
+            throw "frontend/node_modules 不存在。请先运行 npm ci，或去掉 -SkipInstall。"
         }
         Write-Host "首次运行，正在安装前端依赖……"
         Push-Location $frontendDir
         try {
-            & $npm.Source install
+            $lockFile = Join-Path $frontendDir "package-lock.json"
+            if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
+                & $npm.Source ci
+            }
+            else {
+                & $npm.Source install
+            }
             if ($LASTEXITCODE -ne 0) {
-                throw "npm install 失败。"
+                throw "前端依赖安装失败。"
             }
         }
         finally {
@@ -106,7 +113,7 @@ if ($ServeBuilt) {
 }
 
 $backendWasRunning = $false
-$backendWasRunning = Test-BackendHealth -Port 8000
+$backendWasRunning = Test-WenmaiBackendHealth -Port 8000
 
 $backendProcess = $null
 if (-not $backendWasRunning) {
@@ -129,7 +136,7 @@ if (-not $backendWasRunning) {
 
     $backendReady = $false
     for ($attempt = 0; $attempt -lt 32; $attempt++) {
-        if (Test-BackendHealth -Port 8000) {
+        if (Test-WenmaiBackendHealth -Port 8000) {
             $backendReady = $true
             break
         }
@@ -148,14 +155,16 @@ if (-not $backendWasRunning) {
             $combinedLog += Get-Content -LiteralPath $backendErrorLog -Raw
         }
         $backendOutput = $combinedLog -join "`n"
-        if ($backendOutput -match "10013|access permissions") {
-            Show-NetworkGuidance
-        }
+        Show-NetworkGuidance -LogText $backendOutput
         if (-not $backendProcess.HasExited) {
             Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
         }
         throw "后端未能通过健康检查。请查看日志：$backendErrorLog"
     }
+    Set-Content `
+        -LiteralPath $backendPidFile `
+        -Value $backendProcess.Id `
+        -Encoding ascii
 }
 
 try {
@@ -178,6 +187,15 @@ try {
 }
 finally {
     if ($null -ne $backendProcess -and -not $backendProcess.HasExited) {
-        Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
+        if ($StopBackendOnExit) {
+            Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $backendPidFile -ErrorAction SilentlyContinue
+        }
+        else {
+            Write-Host ""
+            Write-Host "后端进程仍在运行，PID：$($backendProcess.Id)" -ForegroundColor Yellow
+            Write-Host "为避免中断后台任务，本脚本默认保留该进程。"
+            Write-Host "停止后端：Stop-Process -Id $($backendProcess.Id)"
+        }
     }
 }

@@ -61,6 +61,7 @@ def test_frontend_package_declares_the_batch_18_toolchain():
     assert "tailwindcss" in dev_dependencies
     assert "@tailwindcss/vite" in dev_dependencies
     assert scripts["typecheck"] == "tsc --noEmit"
+    assert scripts["test"] == "node --test tests/*.test.mjs"
     assert "vite build" in scripts["build"]
 
 
@@ -70,6 +71,8 @@ def test_vite_build_targets_fastapi_static_dist_and_proxies_api():
     assert "../web/static/dist" in config
     assert "127.0.0.1:8000" in config
     assert "/api" in config
+    assert "/docs" in config
+    assert "/openapi.json" in config
     assert "tailwindcss" in config
 
 

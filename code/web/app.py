@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +29,19 @@ def create_app(
     static_dir: Path | str | None = None,
 ) -> FastAPI:
     """Create an app with injectable jobs and static assets for tests."""
+    @asynccontextmanager
+    async def lifespan(active_app: FastAPI):
+        active_app.state.job_manager.start()
+        try:
+            yield
+        finally:
+            active_app.state.job_manager.shutdown(wait=False)
+
     app = FastAPI(
         title="文脉 Research Atlas API",
         version=API_VERSION,
         description="多源学术文献趋势分析与选题辅助 API",
+        lifespan=lifespan,
     )
     app.state.job_manager = job_manager or JobManager()
     app.state.static_dir = Path(STATIC_DIR if static_dir is None else static_dir)

@@ -6,6 +6,7 @@ import {
   buildTrendSeries,
   TREND_CATEGORY_LABELS,
   type TrendCategory,
+  type TrendSeriesPoint,
 } from "../../lib/analysis";
 import {
   formatGrowthRate,
@@ -35,7 +36,7 @@ const EVIDENCE_GROUPS: Array<{
   },
   {
     category: "declining",
-    description: "最新比较窗口出现负增长。",
+    description: "最新比较窗口负增长超过稳定带。",
   },
 ];
 
@@ -70,6 +71,7 @@ export function TrendsView({ result }: TrendsViewProps) {
         emptyMessage="当前结果缺少有效年份，系统不会把缺失年份当作 0。"
       >
         <TrendAreaChart data={series} />
+        <TrendYearTable data={series} />
       </ChartFrame>
 
       <section
@@ -145,6 +147,28 @@ export function TrendsView({ result }: TrendsViewProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+function TrendYearTable({ data }: { data: TrendSeriesPoint[] }) {
+  return (
+    <table className="sr-only">
+      <caption>年度论文数</caption>
+      <thead>
+        <tr>
+          <th scope="col">年份</th>
+          <th scope="col">论文数</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.map((item) => (
+          <tr key={item.year}>
+            <th scope="row">{item.year}</th>
+            <td>{item.paperCount ?? "缺失"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

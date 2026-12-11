@@ -67,7 +67,11 @@ export function RecentQueries({
                 type="button"
                 onClick={() => onSelect(entry)}
                 className="group flex w-full items-start justify-between gap-3 py-3 text-left outline-none transition-colors duration-150 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/45"
-                aria-label={`载入最近查询：${entry.topic}`}
+                aria-label={
+                  entry.jobId
+                    ? `恢复最近任务：${entry.topic}`
+                    : `载入最近查询：${entry.topic}`
+                }
               >
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-semibold text-ink group-hover:text-accent">
@@ -79,7 +83,7 @@ export function RecentQueries({
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-[11px] text-ink-faint">
                   <RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />
-                  {formatRelativeTime(entry.createdAt)}
+                  {entry.jobId ? "恢复" : formatRelativeTime(entry.createdAt)}
                 </span>
               </button>
             </li>

@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-18 的开发和基础验收已完成，最终统一审查待总调度员启动。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
+Batch 1-18 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
 
 当前能力：
 
@@ -14,6 +14,10 @@ Batch 1-18 的开发和基础验收已完成，最终统一审查待总调度员
 - Recharts 趋势/关键词/来源健康图，以及可键盘操作的轻量 SVG 网络；
 - 论文详情抽屉、DOI 外链、Markdown/CSV 报告；
 - 受限网络结构化错误 `network_restricted` 和前端恢复路径；
+- 导入 `web.app` 不修改任务状态；ASGI lifespan 启动时执行恢复、孤儿结果清理和任务保留策略；
+- 活跃 jobId 刷新恢复、新建检索前取消旧任务、最近查询恢复任务；
+- canonical `graphs` 结果契约、论文/关键词默认限量和明确总数；
+- 强制刷新、总超时、Semantic Scholar `include_references` 成本开关；
 - 1440×900、768×1024、390×844 关键页面响应式检查。
 
 ## 目录
@@ -22,6 +26,7 @@ Batch 1-18 的开发和基础验收已完成，最终统一审查待总调度员
 code/
 ├── start.ps1
 ├── start-backend.ps1
+├── scripts/health.ps1
 ├── app.py
 ├── requirements.txt
 ├── frontend/
@@ -68,10 +73,10 @@ cd code
 python -m pip install -r requirements.txt
 
 cd frontend
-npm install
+npm ci
 ```
 
-依赖由 `package-lock.json` 固定。当前验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
+依赖由 `package-lock.json` 固定。当前验证组合为 Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2、React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
 
 ## 开发运行
 
@@ -88,7 +93,8 @@ cd code
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
 - 等待 `/api/health` 通过后再启动 Vite；
 - 前台启动 `http://127.0.0.1:5173`；
-- 退出后停止由脚本启动的后端。
+- 健康检查必须同时满足 `status=ok` 和 `service=wenmai-api`；
+- 退出时默认保留由脚本启动的后端，避免强杀运行中的任务；使用 `-StopBackendOnExit` 可改为退出即停止。
 
 只启动后端：
 
@@ -144,7 +150,8 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
   "sources": ["crossref", "openalex", "semantic_scholar", "arxiv"],
   "limit_per_source": 20,
   "timeout_seconds": 30,
-  "force_refresh": false
+  "force_refresh": false,
+  "include_references": true
 }
 ```
 
@@ -153,6 +160,13 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 ```text
 queued / running / completed / partial / failed / cancelled / timed_out
 ```
+
+任务状态说明：
+
+- 来源失败或任一分析组件写入 `diagnostics.errors` 时，任务状态为 `partial`；
+- `web.app` 模块导入只创建 app，不恢复或改写任务；
+- ASGI lifespan 启动时把中断的活动任务标记失败、删除无终态记录引用的孤儿结果，并默认清理 30 天前或超过最近 100 条之外的终态任务；
+- 结果 JSON 只保留 canonical `graphs.keywords` / `graphs.citations`，不再输出顶层重复图字段。
 
 来源状态：
 
@@ -182,6 +196,8 @@ queued / running / success / empty / failed / cancelled / timed_out
 - `src/charts/`：Recharts 图表、共享 token 和轻量 SVG 网络；
 - `src/styles/index.css`：设计 token、焦点、安全区、网络图和响应式细节。
 
+工作台会在 `localStorage` 保存活跃 jobId，刷新后恢复任务；最近查询中的任务可直接恢复。提交新检索或点击“新建检索”前，会先结束当前任务，避免静默丢失后台状态。
+
 ## 离线演示与网络限制
 
 离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
@@ -192,6 +208,8 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 ```powershell
 cd code/frontend
+npm ci
+npm test
 npm run typecheck
 npm run build
 
@@ -206,19 +224,21 @@ git diff --check
 当前结果：
 
 ```text
+npm test -> 9 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 555 passed, 1 Starlette deprecation warning
+python -m pytest -> 567 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
-`tests/test_web_jobs.py` 和 `tests/test_web_api.py` 覆盖成功、部分失败、全失败、取消、超时、恢复、demo、报告、受限网络错误码和公共模块拆分。`tests/test_frontend_build.py` 覆盖前端入口、依赖、模块边界、文件规模和构建产物契约。
+`tests/test_web_jobs.py`、`tests/test_web_api.py` 和 `tests/test_final_repair.py` 覆盖成功、部分失败、分析组件错误、全失败、取消、超时、lifespan 恢复、导入无副作用、孤儿结果、任务保留、demo、报告、引用方向、单图契约和搜索选项。`frontend/tests/ui-contracts.test.mjs` 覆盖引用语义、诊断、搜索选项、趋势表、Tab ARIA、触控目标、自环、sticky 偏移和 localStorage 恢复。
 
 ## 已知限制
 
 - 外部学术 API 受网络策略、限流和字段漂移影响；当前环境仍出现 WinError 10013。
 - 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程存储锁。
 - 取消会结束应用层等待，底层 HTTP 请求可能运行到自身超时。
-- 最近查询只保存检索条件，不自动恢复已离开的旧任务。
+- `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。
+- 结果 JSON 默认只返回前 500 篇论文和前 200 个关键词；报告导出仍使用完整 PipelineResult。
 - 768px 的检索页和概览已有截图；停止额外视觉探索后，未补齐 768px 六类分析视图的逐页截图。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

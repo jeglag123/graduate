@@ -1,54 +1,7 @@
-import {
-  ArrowUpRight,
-  FileStack,
-  GitBranch,
-  Lightbulb,
-  Network,
-  TrendingUp,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 import type { AnalysisViewId } from "../../types/api";
-
-interface AnalysisViewDefinition {
-  id: Exclude<AnalysisViewId, "overview">;
-  label: string;
-  description: string;
-  icon: LucideIcon;
-}
-
-export const ANALYSIS_VIEWS: AnalysisViewDefinition[] = [
-  {
-    id: "trends",
-    label: "趋势与增长",
-    description: "年度论文量、新兴词与增长窗口",
-    icon: TrendingUp,
-  },
-  {
-    id: "keywords",
-    label: "关键词脉络",
-    description: "高频词、共现关系与代表论文",
-    icon: Network,
-  },
-  {
-    id: "citations",
-    label: "引用网络",
-    description: "核心节点、引用方向与覆盖诊断",
-    icon: GitBranch,
-  },
-  {
-    id: "topics",
-    label: "选题线索",
-    description: "明示指标支撑的候选研究方向",
-    icon: Lightbulb,
-  },
-  {
-    id: "papers",
-    label: "论文清单",
-    description: "完整元数据、摘要与详情抽屉",
-    icon: FileStack,
-  },
-];
+import { ANALYSIS_VIEWS } from "../../lib/viewRegistry";
 
 interface AnalysisNavigationProps {
   onSelect?: (view: Exclude<AnalysisViewId, "overview">) => void;
@@ -92,8 +45,8 @@ export function AnalysisNavigation({
                 ].join(" ")}
                 aria-label={
                   available
-                    ? `打开${view.label}`
-                    : `${view.label}暂不可用`
+                  ? `打开${view.navigationLabel}`
+                    : `${view.navigationLabel}暂不可用`
                 }
               >
                 <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border border-line bg-surface text-ink-muted transition-colors duration-150 group-hover:border-accent/20 group-hover:bg-accent-soft group-hover:text-accent">
@@ -102,7 +55,7 @@ export function AnalysisNavigation({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-3">
                     <span className="text-sm font-semibold text-ink">
-                      {view.label}
+                      {view.navigationLabel}
                     </span>
                     <ArrowUpRight
                       size={14}

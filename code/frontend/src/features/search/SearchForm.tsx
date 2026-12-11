@@ -14,6 +14,7 @@ import type {
   SourceId,
 } from "../../types/api";
 import { SourceSelector } from "./SourceSelector";
+import { SearchOptions } from "./SearchOptions";
 import {
   FieldMessage,
   INPUT_CLASS,
@@ -50,6 +51,7 @@ export function SearchForm({
   const startYearRef = useRef<HTMLInputElement>(null);
   const endYearRef = useRef<HTMLInputElement>(null);
   const limitRef = useRef<HTMLInputElement>(null);
+  const timeoutRef = useRef<HTMLInputElement>(null);
   const sourcesRef = useRef<HTMLFieldSetElement>(null);
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export function SearchForm({
         endYear: endYearRef,
         sources: sourcesRef,
         limit: limitRef,
+        timeout: timeoutRef,
       });
     }
   }, [serverFieldErrors]);
@@ -104,6 +107,7 @@ export function SearchForm({
         endYear: endYearRef,
         sources: sourcesRef,
         limit: limitRef,
+        timeout: timeoutRef,
       });
       return;
     }
@@ -114,8 +118,9 @@ export function SearchForm({
       end_year: Number(value.endYear),
       sources: value.sources,
       limit_per_source: Number(value.limitPerSource),
-      timeout_seconds: 30,
-      force_refresh: false,
+      timeout_seconds: Number(value.timeoutSeconds),
+      force_refresh: value.forceRefresh,
+      include_references: value.includeReferences,
     });
   }
 
@@ -123,6 +128,7 @@ export function SearchForm({
   const startYearId = `${baseId}-start-year`;
   const endYearId = `${baseId}-end-year`;
   const limitId = `${baseId}-limit`;
+  const timeoutId = `${baseId}-timeout`;
   const sourcesErrorId = `${baseId}-sources-error`;
   const errorSummary = Object.values(errors).filter(Boolean);
 
@@ -268,6 +274,22 @@ export function SearchForm({
               演示建议 20–50 篇；上限越高，外部 API 等待时间越长。
             </FieldMessage>
           </div>
+
+          <SearchOptions
+            value={value}
+            onChange={(next) => {
+              onChange(next);
+              if (next.timeoutSeconds !== value.timeoutSeconds) {
+                setErrors((current) => ({
+                  ...current,
+                  timeout: undefined,
+                }));
+              }
+            }}
+            timeoutId={timeoutId}
+            timeoutError={errors.timeout}
+            timeoutRef={timeoutRef}
+          />
         </fieldset>
 
         <div

@@ -59,7 +59,8 @@ code/
 
 | 层次 | 技术 |
 |---|---|
-| 界面 | Streamlit |
+| 主界面 | React + TypeScript + Vite + FastAPI |
+| legacy 界面 | Streamlit |
 | 数据处理 | pandas |
 | 图分析 | NetworkX |
 | 可视化 | Plotly |
@@ -187,7 +188,8 @@ export_report(result, format) -> file
 每次提交前必须完成：
 
 1. `pytest` 通过；
-2. Streamlit 能启动；
+2. `npm run typecheck`、`npm test` 和 `npm run build` 通过；
+3. `python -m pytest` 通过；Streamlit legacy 入口仅做必要烟测；
 3. 无未处理的空数据异常；
 4. 无明显性能问题；
 5. 无冗余功能；

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, isAbortError } from "../api/client";
+import {
+  clearActiveJob,
+  loadActiveJobId,
+  rememberActiveJob,
+} from "../lib/storage";
 import type {
   JobResponse,
   SearchRequestPayload,
@@ -26,6 +31,8 @@ export interface WorkspaceController {
   isResultLoading: boolean;
   submitSearch: (payload: SearchRequestPayload) => Promise<JobResponse | null>;
   startDemo: () => Promise<JobResponse | null>;
+  startNewSearch: () => Promise<void>;
+  restoreJob: (jobId: string) => Promise<boolean>;
   cancelCurrentJob: () => Promise<void>;
   retryPolling: () => void;
   clearWorkspace: () => void;
@@ -40,6 +47,7 @@ export function useWorkspace(): WorkspaceController {
   const [isStarting, setIsStarting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResultLoading, setIsResultLoading] = useState(false);
+  const [isRestoringJob, setIsRestoringJob] = useState(false);
   const [pollRetryKey, setPollRetryKey] = useState(0);
 
   const sessionToken = useRef(0);
@@ -76,6 +84,83 @@ export function useWorkspace(): WorkspaceController {
     },
     [],
   );
+
+  const restoreJob = useCallback(
+    async (jobId: string): Promise<boolean> => {
+      const previousJobId = activeJobId.current;
+      if (previousJobId && previousJobId !== jobId) {
+        try {
+          await api.cancelJob(previousJobId);
+        } catch (caught) {
+          if (!(caught instanceof ApiError && caught.status === 404)) {
+            setError(toWorkspaceError(caught, "切换任务失败"));
+            return false;
+          }
+        }
+        clearActiveJob();
+      }
+      const token = sessionToken.current + 1;
+      sessionToken.current = token;
+      activeJobId.current = jobId;
+      loadedResultJobId.current = null;
+      rememberActiveJob(jobId);
+      setIsRestoringJob(true);
+      setIsResultLoading(false);
+      setIsStarting(false);
+      setIsCancelling(false);
+      setJob(null);
+      setResult(null);
+      setError(null);
+      setPollNotice(null);
+      try {
+        const next = await api.getJob(jobId);
+        if (
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId
+        ) {
+          return false;
+        }
+        setJob(next);
+        if (TERMINAL_FAILURE_STATUSES.has(next.status)) {
+          setResult(null);
+          setError(jobFailureError(next));
+          clearActiveJob();
+        }
+        return true;
+      } catch (caught) {
+        if (
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId
+        ) {
+          return false;
+        }
+        if (
+          caught instanceof ApiError &&
+          caught.status !== 404 &&
+          caught.code !== "job_not_found"
+        ) {
+          setError(toWorkspaceError(caught, "上次任务恢复失败"));
+          return false;
+        }
+        activeJobId.current = null;
+        clearActiveJob();
+        setError(toWorkspaceError(caught, "上次任务恢复失败"));
+        return false;
+      } finally {
+        if (token === sessionToken.current) {
+          setIsRestoringJob(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const storedJobId = loadActiveJobId();
+    if (storedJobId) {
+      void restoreJob(storedJobId);
+    }
+  }, [restoreJob]);
 
   useEffect(() => {
     if (!job || !ACTIVE_JOB_STATUSES.has(job.status)) {
@@ -153,12 +238,14 @@ export function useWorkspace(): WorkspaceController {
     if (TERMINAL_FAILURE_STATUSES.has(job.status)) {
       setResult(null);
       setError(jobFailureError(job));
+      clearActiveJob();
     }
   }, [job?.job_id, job?.status, loadResult]);
 
   const startJob = useCallback(
     async (creator: () => Promise<JobResponse>): Promise<JobResponse | null> => {
       const token = sessionToken.current + 1;
+      const previousJobId = activeJobId.current;
       sessionToken.current = token;
       activeJobId.current = null;
       loadedResultJobId.current = null;
@@ -170,11 +257,25 @@ export function useWorkspace(): WorkspaceController {
       setError(null);
       setPollNotice(null);
       try {
+        if (previousJobId) {
+          try {
+            await api.cancelJob(previousJobId);
+          } catch (caught) {
+            if (!(caught instanceof ApiError && caught.status === 404)) {
+              throw caught;
+            }
+          }
+          if (token !== sessionToken.current) {
+            return null;
+          }
+          clearActiveJob();
+        }
         const created = await creator();
         if (token !== sessionToken.current) {
           return null;
         }
         activeJobId.current = created.job_id;
+        rememberActiveJob(created.job_id);
         setJob(created);
         return created;
       } catch (caught) {
@@ -215,6 +316,7 @@ export function useWorkspace(): WorkspaceController {
         return;
       }
       setJob(cancelled);
+      clearActiveJob();
     } catch (caught) {
       setError(toWorkspaceError(caught, "取消任务失败"));
     } finally {
@@ -239,7 +341,24 @@ export function useWorkspace(): WorkspaceController {
     setIsStarting(false);
     setIsCancelling(false);
     setIsResultLoading(false);
+    setIsRestoringJob(false);
+    clearActiveJob();
   }, []);
+
+  const startNewSearch = useCallback(async () => {
+    const currentJobId = activeJobId.current;
+    if (currentJobId) {
+      try {
+        await api.cancelJob(currentJobId);
+      } catch (caught) {
+        if (!(caught instanceof ApiError && caught.status === 404)) {
+          setError(toWorkspaceError(caught, "结束当前任务失败"));
+          return;
+        }
+      }
+    }
+    clearWorkspace();
+  }, [clearWorkspace]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -252,9 +371,11 @@ export function useWorkspace(): WorkspaceController {
     pollNotice,
     isStarting,
     isCancelling,
-    isResultLoading,
+    isResultLoading: isResultLoading || isRestoringJob,
     submitSearch,
     startDemo,
+    startNewSearch,
+    restoreJob,
     cancelCurrentJob,
     retryPolling,
     clearWorkspace,

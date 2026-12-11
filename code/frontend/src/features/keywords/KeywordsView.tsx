@@ -33,10 +33,10 @@ export function KeywordsView({ result }: KeywordsViewProps) {
     () =>
       buildKeywordMetrics(
         result.keywords,
-        result.keyword_graph,
+        result.graphs.keywords,
         result.trend,
       ),
-    [result.keywords, result.keyword_graph, result.trend],
+    [result.keywords, result.graphs.keywords, result.trend],
   );
   const filteredMetrics =
     category === "all"
@@ -45,7 +45,7 @@ export function KeywordsView({ result }: KeywordsViewProps) {
   const allowedTerms = new Set(
     filteredMetrics.map((metric) => metric.term),
   );
-  const graph = filterGraph(result.keyword_graph, {
+  const graph = filterGraph(result.graphs.keywords, {
     maxNodes,
     allowedTerms,
   });

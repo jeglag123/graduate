@@ -101,6 +101,7 @@ class JobRecord:
     limit_per_source: int
     timeout_seconds: float
     force_refresh: bool
+    include_references: bool
     is_demo: bool
     created_at: str
     started_at: str | None = None
@@ -127,6 +128,7 @@ class JobRecord:
             "limit_per_source": self.limit_per_source,
             "timeout_seconds": self.timeout_seconds,
             "force_refresh": self.force_refresh,
+            "include_references": self.include_references,
             "is_demo": self.is_demo,
             "created_at": self.created_at,
             "started_at": self.started_at,
@@ -160,6 +162,9 @@ class JobRecord:
                 data.get("timeout_seconds", DEFAULT_JOB_TIMEOUT_SECONDS)
             ),
             force_refresh=bool(data.get("force_refresh", False)),
+            include_references=bool(
+                data.get("include_references", True)
+            ),
             is_demo=bool(data.get("is_demo", False)),
             created_at=str(data.get("created_at", utc_now())),
             started_at=optional_str(data.get("started_at")),
@@ -194,6 +199,7 @@ class JobExecutionContext:
     limit_per_source: int
     timeout_seconds: float
     force_refresh: bool
+    include_references: bool
     is_demo: bool
     api_key: str | None
     report_dir: Path

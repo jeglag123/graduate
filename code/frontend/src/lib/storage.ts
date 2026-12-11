@@ -6,7 +6,9 @@ import {
 } from "../types/api";
 
 const STORAGE_KEY = "wenmai.recent-searches.v1";
+const ACTIVE_JOB_KEY = "wenmai.active-job.v1";
 const MAX_RECENT_SEARCHES = 6;
+const JOB_ID_PATTERN = /^[a-f0-9]{32}$/;
 
 export function loadRecentSearches(): RecentSearch[] {
   if (typeof window === "undefined") {
@@ -41,6 +43,9 @@ export function rememberSearch(
     endYear: Number(draft.endYear),
     sources: [...draft.sources],
     limitPerSource: Number(draft.limitPerSource),
+    timeoutSeconds: Number(draft.timeoutSeconds),
+    forceRefresh: draft.forceRefresh,
+    includeReferences: draft.includeReferences,
     createdAt: new Date().toISOString(),
     jobId,
   };
@@ -57,6 +62,9 @@ function sameQuery(left: RecentSearch, right: RecentSearch): boolean {
     left.startYear === right.startYear &&
     left.endYear === right.endYear &&
     left.limitPerSource === right.limitPerSource &&
+    left.timeoutSeconds === right.timeoutSeconds &&
+    left.forceRefresh === right.forceRefresh &&
+    left.includeReferences === right.includeReferences &&
     left.sources.length === right.sources.length &&
     left.sources.every((source) => right.sources.includes(source))
   );
@@ -80,7 +88,47 @@ export function recentSearchToDraft(entry: RecentSearch): SearchDraft {
     endYear: String(entry.endYear),
     sources: [...entry.sources],
     limitPerSource: String(entry.limitPerSource),
+    timeoutSeconds: String(entry.timeoutSeconds),
+    forceRefresh: entry.forceRefresh,
+    includeReferences: entry.includeReferences,
   };
+}
+
+export function loadActiveJobId(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const value = window.localStorage.getItem(ACTIVE_JOB_KEY)?.trim();
+    return value && JOB_ID_PATTERN.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberActiveJob(jobId: string): void {
+  if (
+    typeof window === "undefined" ||
+    !JOB_ID_PATTERN.test(jobId)
+  ) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(ACTIVE_JOB_KEY, jobId);
+  } catch {
+    // Persistence is optional when browser storage is restricted.
+  }
+}
+
+export function clearActiveJob(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.removeItem(ACTIVE_JOB_KEY);
+  } catch {
+    // Persistence is optional when browser storage is restricted.
+  }
 }
 
 function persistRecentSearches(entries: RecentSearch[]): void {
@@ -103,6 +151,15 @@ function readRecentSearch(value: unknown): RecentSearch | null {
   const startYear = Number(candidate.startYear);
   const endYear = Number(candidate.endYear);
   const limitPerSource = Number(candidate.limitPerSource);
+  const timeoutSeconds = Number(candidate.timeoutSeconds ?? 30);
+  const forceRefresh =
+    typeof candidate.forceRefresh === "boolean"
+      ? candidate.forceRefresh
+      : false;
+  const includeReferences =
+    typeof candidate.includeReferences === "boolean"
+      ? candidate.includeReferences
+      : true;
   const createdAt =
     typeof candidate.createdAt === "string"
       ? candidate.createdAt
@@ -116,6 +173,9 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     !Number.isInteger(startYear) ||
     !Number.isInteger(endYear) ||
     !Number.isInteger(limitPerSource) ||
+    !Number.isFinite(timeoutSeconds) ||
+    timeoutSeconds < 0.1 ||
+    timeoutSeconds > 300 ||
     sources.length === 0
   ) {
     return null;
@@ -131,6 +191,9 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     endYear,
     sources,
     limitPerSource,
+    timeoutSeconds,
+    forceRefresh,
+    includeReferences,
     createdAt,
     jobId:
       typeof candidate.jobId === "string" ? candidate.jobId : undefined,

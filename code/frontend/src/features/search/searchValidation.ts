@@ -7,12 +7,15 @@ export type FieldName =
   | "startYear"
   | "endYear"
   | "sources"
-  | "limit";
+  | "limit"
+  | "timeout";
 export type FormErrors = Partial<Record<FieldName, string>>;
 
 export const MIN_YEAR = 1900;
 export const MAX_YEAR = 2100;
 export const MAX_LIMIT = 1000;
+export const MIN_TIMEOUT = 0.1;
+export const MAX_TIMEOUT = 300;
 
 export function validateDraft(draft: SearchDraft): FormErrors {
   const errors: FormErrors = {};
@@ -20,6 +23,7 @@ export function validateDraft(draft: SearchDraft): FormErrors {
   const startYear = parseInteger(draft.startYear);
   const endYear = parseInteger(draft.endYear);
   const limit = parseInteger(draft.limitPerSource);
+  const timeout = parseNumber(draft.timeoutSeconds);
 
   if (!topic) {
     errors.topic = "请输入研究主题";
@@ -41,6 +45,13 @@ export function validateDraft(draft: SearchDraft): FormErrors {
   if (limit === null || limit < 1 || limit > MAX_LIMIT) {
     errors.limit = `每源上限必须是 1–${MAX_LIMIT} 的整数`;
   }
+  if (
+    timeout === null ||
+    timeout < MIN_TIMEOUT ||
+    timeout > MAX_TIMEOUT
+  ) {
+    errors.timeout = `总超时必须是 ${MIN_TIMEOUT}–${MAX_TIMEOUT} 秒`;
+  }
 
   return errors;
 }
@@ -48,12 +59,15 @@ export function validateDraft(draft: SearchDraft): FormErrors {
 export function fieldToErrorField(
   field: keyof SearchDraft,
 ): FieldName | null {
-  const map: Record<keyof SearchDraft, FieldName> = {
+  const map: Record<keyof SearchDraft, FieldName | null> = {
     topic: "topic",
     startYear: "startYear",
     endYear: "endYear",
     sources: "sources",
     limitPerSource: "limit",
+    timeoutSeconds: "timeout",
+    forceRefresh: null,
+    includeReferences: null,
   };
   return map[field] ?? null;
 }
@@ -67,6 +81,7 @@ export function mapServerErrors(
     endYear: serverFieldErrors.end_year,
     sources: serverFieldErrors.sources,
     limit: serverFieldErrors.limit_per_source,
+    timeout: serverFieldErrors.timeout_seconds,
   };
 }
 
@@ -77,6 +92,7 @@ export function getFirstError(errors: FormErrors): FieldName | null {
     "endYear",
     "sources",
     "limit",
+    "timeout",
   ];
   return order.find((field) => Boolean(errors[field])) ?? null;
 }
@@ -97,4 +113,12 @@ function parseInteger(value: string): number | null {
   }
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function parseNumber(value: string): number | null {
+  if (!value.trim()) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }

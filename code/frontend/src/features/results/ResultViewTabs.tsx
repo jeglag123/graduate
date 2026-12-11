@@ -1,30 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
-import {
-  FileStack,
-  GitBranch,
-  LayoutDashboard,
-  Lightbulb,
-  Network,
-  TrendingUp,
-  type LucideIcon,
-} from "lucide-react";
 
 import type { AnalysisViewId } from "../../types/api";
-
-interface ResultViewDefinition {
-  id: AnalysisViewId;
-  label: string;
-  icon: LucideIcon;
-}
-
-export const RESULT_VIEW_DEFINITIONS: ResultViewDefinition[] = [
-  { id: "overview", label: "概览", icon: LayoutDashboard },
-  { id: "trends", label: "趋势", icon: TrendingUp },
-  { id: "keywords", label: "关键词", icon: Network },
-  { id: "citations", label: "引用", icon: GitBranch },
-  { id: "topics", label: "选题", icon: Lightbulb },
-  { id: "papers", label: "论文", icon: FileStack },
-];
+import { RESULT_VIEW_DEFINITIONS } from "../../lib/viewRegistry";
 
 interface ResultViewTabsProps {
   activeView: AnalysisViewId;
@@ -81,7 +58,9 @@ export function ResultViewTabs({
             type="button"
             role="tab"
             aria-selected={selected}
-            aria-controls={`result-panel-${view.id}`}
+            aria-controls={
+              selected ? `result-panel-${view.id}` : undefined
+            }
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(view.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}

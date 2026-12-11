@@ -85,7 +85,7 @@ export function ResultsHeader({
 
         {job.status === "partial" ? (
           <div className="mt-4 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning-strong">
-            部分来源失败或超时。当前统计只基于成功返回的来源；来源健康面板和导出报告保留逐源状态。
+            部分来源失败、超时或分析组件异常。当前统计只基于成功返回的来源；来源健康面板和导出报告保留逐源状态与分析诊断。
           </div>
         ) : null}
       </div>

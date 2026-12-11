@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-18 的开发和基础验收已完成，最终统一审查由总调度员在本批完成后启动。
+Batch 1-18 和最终统一修复已完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -13,6 +13,10 @@ Batch 1-18 的开发和基础验收已完成，最终统一审查由总调度员
 - 离线 demo、最近查询、六类分析视图、论文详情抽屉和 Markdown/CSV 导出；
 - 受限网络结构化错误 `network_restricted`，前端提供普通 PowerShell 与离线 demo 恢复路径；
 - `web.jobs` 公共导入兼容，内部拆分为任务模型、持久化、执行器和生命周期编排；
+- ASGI lifespan 启动恢复、孤儿结果清理、30 天/100 条终态任务保留上限；
+- 刷新后恢复活跃任务，新建检索前取消旧任务，最近查询可恢复任务结果；
+- 单一 canonical `graphs` 结果字段，论文默认最多 500 条、关键词默认最多 200 条，并返回总数；
+- 强制刷新、可配置总超时和 Semantic Scholar 引用元数据成本开关；
 - 1440×900、768×1024、390×844 的关键页面与状态已做实际浏览器检查，记录见 `doc/FINAL_ACCEPTANCE.md`。
 
 ## 技术架构
@@ -71,7 +75,7 @@ FastAPI + 后台任务
 cd code
 python -m pip install -r requirements.txt
 cd frontend
-npm install
+npm ci
 cd ..
 ```
 
@@ -81,6 +85,8 @@ cd ..
 cd code
 .\start.ps1 -SkipInstall
 ```
+
+`start.ps1` 会校验 health 中的 `service=wenmai-api`。开发服务器退出时默认保留由脚本启动的后端进程，以免强杀仍在运行的后台任务；如需退出即停止后端，使用 `.\start.ps1 -StopBackendOnExit`。
 
 - 前端：`http://127.0.0.1:5173`
 - FastAPI：`http://127.0.0.1:8000`
@@ -125,6 +131,8 @@ network_restricted
 
 ```powershell
 cd code/frontend
+npm ci
+npm test
 npm run typecheck
 npm run build
 
@@ -136,7 +144,9 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：TypeScript 检查通过、生产构建通过、完整 pytest `555 passed`、编译通过。
+当前验证结果：`npm test` 9 passed、TypeScript 检查通过、生产构建通过、完整 pytest `567 passed`、编译通过。
+
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 ## 文档
 

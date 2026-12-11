@@ -6,26 +6,24 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
+. (Join-Path $codeRoot "scripts\health.ps1")
 
 function Show-NetworkGuidance {
+    param([string]$LogText = "")
+    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|semanticscholar|crossref|openalex|arxiv"
+    $localBindFailure = $LogText -match "bind|address already in use|10048|error while attempting to bind"
     Write-Host ""
-    Write-Host "网络提示：" -ForegroundColor Yellow
-    Write-Host "  若日志出现 WinError 10013，当前执行环境限制了套接字访问。"
-    Write-Host "  请在普通 PowerShell 中运行 code\start.ps1，或使用离线 demo。"
+    Write-Host "网络/端口提示：" -ForegroundColor Yellow
+    if ($externalFailure) {
+        Write-Host "  日志更接近外部学术 API 连接失败；请检查 DNS、代理或系统网络策略。"
+    }
+    elseif ($localBindFailure) {
+        Write-Host "  日志更接近本地端口绑定失败；请检查端口占用和套接字权限。"
+    }
+    else {
+        Write-Host "  WinError 10013 可能来自本地端口绑定，也可能来自外部网络策略；请结合日志判断。"
+    }
     Write-Host ""
-}
-
-function Test-BackendHealth {
-    param([int]$TargetPort)
-    try {
-        $health = Invoke-RestMethod `
-            -Uri "http://127.0.0.1:$TargetPort/api/health" `
-            -TimeoutSec 2
-        return $health.status -eq "ok"
-    }
-    catch {
-        return $false
-    }
 }
 
 $python = Get-Command python -ErrorAction SilentlyContinue
@@ -33,7 +31,7 @@ if ($null -eq $python) {
     throw "未找到 python。请安装 Python 3.11+ 并加入 PATH。"
 }
 
-if (Test-BackendHealth -TargetPort $Port) {
+if (Test-WenmaiBackendHealth -Port $Port) {
     Write-Host "端口 $Port 已有健康 FastAPI，无需重复启动。"
     return
 }
@@ -66,6 +64,6 @@ finally {
 }
 
 if ($exitCode -ne 0) {
-    Show-NetworkGuidance
+    Show-NetworkGuidance -LogText "$Error"
     exit $exitCode
 }

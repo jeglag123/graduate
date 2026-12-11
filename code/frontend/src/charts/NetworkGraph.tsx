@@ -72,6 +72,30 @@ export function NetworkGraph({
           if (!source || !target) {
             return null;
           }
+          if (source.id === target.id) {
+            const startX = source.x + 4;
+            const startY = source.y - source.radius;
+            const endX = source.x + source.radius;
+            const endY = source.y + 4;
+            return (
+              <path
+                key={`${edge.source}-${edge.target}-${index}`}
+                data-edge-kind="self-loop"
+                d={[
+                  `M ${startX} ${startY}`,
+                  `C ${source.x + source.radius + 26} ${source.y - 42},`,
+                  `${source.x + 42} ${source.y - 20},`,
+                  `${endX} ${endY}`,
+                ].join(" ")}
+                fill="none"
+                stroke={CHART_COLORS.lineStrong}
+                strokeWidth={1.4}
+                markerEnd={directed ? `url(#${markerId})` : undefined}
+              >
+                <title>自环引用</title>
+              </path>
+            );
+          }
           return (
             <line
               key={`${edge.source}-${edge.target}-${index}`}

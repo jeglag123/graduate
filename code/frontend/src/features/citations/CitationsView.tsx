@@ -36,7 +36,7 @@ export function CitationsView({ result }: CitationsViewProps) {
     () => indexPapers(result.papers),
     [result.papers],
   );
-  const graph = filterGraph(result.citation_graph, { maxNodes });
+  const graph = filterGraph(result.graphs.citations, { maxNodes });
   const selectedNode =
     graph.nodes.find((node) => graphNodeId(node) === selectedId) ?? null;
   const selectedPaper = selectedNode
@@ -99,7 +99,7 @@ export function CitationsView({ result }: CitationsViewProps) {
 
       <ChartFrame
         title="核心论文引用关系"
-        description="箭头从被引论文指向引用论文。节点按连接度优先展示，选择节点可核对论文元数据。"
+        description="箭头从引用论文指向被引论文。节点按连接度优先展示，选择节点可核对论文元数据。"
         action={
           <label className="inline-flex min-h-10 items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 text-xs text-ink-muted">
             <span>节点上限</span>
@@ -137,7 +137,7 @@ export function CitationsView({ result }: CitationsViewProps) {
       </ChartFrame>
 
       <CitationTable
-        edges={result.citation_graph.edges}
+        edges={result.graphs.citations.edges}
         papers={paperIndex}
       />
 
@@ -230,7 +230,7 @@ function CitationNodeDetail({
   );
 }
 
-function CitationTable({
+export function CitationTable({
   edges,
   papers,
 }: {
@@ -261,11 +261,11 @@ function CitationTable({
         <>
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-xs">
-              <caption className="sr-only">被引论文到引用论文的关系</caption>
+              <caption className="sr-only">引用论文到被引论文的关系</caption>
               <thead className="border-b border-line bg-surface-strong text-ink-muted">
                 <tr>
-                  <th className="px-5 py-2.5 font-medium sm:px-6">被引论文</th>
-                  <th className="px-3 py-2.5 font-medium">引用论文</th>
+                  <th className="px-5 py-2.5 font-medium sm:px-6">引用论文</th>
+                  <th className="px-3 py-2.5 font-medium">被引论文</th>
                   <th className="px-5 py-2.5 text-right font-medium sm:px-6">
                     权重
                   </th>
@@ -301,7 +301,7 @@ function CitationTable({
                   {paperDisplayTitle(edge.source, papers)}
                 </p>
                 <p className="mt-1 break-words text-ink-muted">
-                  引用 → {paperDisplayTitle(edge.target, papers)}
+                  引用 → 被引：{paperDisplayTitle(edge.target, papers)}
                 </p>
                 <p className="mt-1 text-[10px] text-ink-faint">
                   权重 {formatNumber(Number(edge.weight ?? 1))}

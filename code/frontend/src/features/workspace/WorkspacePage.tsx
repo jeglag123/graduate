@@ -71,10 +71,17 @@ export function WorkspacePage({
     await workspace.startDemo();
   }
 
-  function handleRecentSelect(entry: RecentSearch) {
-    workspace.clearWorkspace();
+  async function handleRecentSelect(entry: RecentSearch) {
     onViewChange("overview");
     setDraft(recentSearchToDraft(entry));
+    if (entry.jobId) {
+      const restored = await workspace.restoreJob(entry.jobId);
+      if (restored) {
+        return;
+      }
+    } else {
+      await workspace.startNewSearch();
+    }
     window.setTimeout(() => {
       document
         .querySelector<HTMLInputElement>('input[name="topic"]')
@@ -87,8 +94,8 @@ export function WorkspacePage({
     setRecent([]);
   }
 
-  function handleNewSearch() {
-    workspace.clearWorkspace();
+  async function handleNewSearch() {
+    await workspace.startNewSearch();
     onViewChange("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
@@ -103,7 +110,7 @@ export function WorkspacePage({
       workspace.retryPolling();
       return;
     }
-    workspace.clearWorkspace();
+    void workspace.startNewSearch();
     onViewChange("overview");
     window.setTimeout(() => {
       document
@@ -269,5 +276,8 @@ function defaultDraft(): SearchDraft {
     endYear: String(currentYear),
     sources: ["crossref", "openalex", "semantic_scholar", "arxiv"],
     limitPerSource: "20",
+    timeoutSeconds: "30",
+    forceRefresh: false,
+    includeReferences: true,
   };
 }

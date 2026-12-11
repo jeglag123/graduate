@@ -41,7 +41,7 @@ export function JobProgress({
 
   return (
     <div className="space-y-5">
-      <section className="workspace-panel overflow-hidden">
+      <section className="workspace-panel overflow-hidden scroll-mt-32">
         <div className="border-b border-line px-5 py-5 sm:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">

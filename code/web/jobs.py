@@ -37,7 +37,10 @@ from web.job_models import (
 from web.job_runner import DEFAULT_FETCHERS, PipelineRunner
 from web.job_store import DEFAULT_DATA_DIR, JobStore
 from web.schemas import SearchRequest
-from web.serializers import serialize_pipeline_result
+from web.serializers import (
+    normalize_result_payload,
+    serialize_pipeline_result,
+)
 
 
 __all__ = [
@@ -73,6 +76,8 @@ class JobManager:
         max_workers: int = 2,
         default_timeout_seconds: float = DEFAULT_JOB_TIMEOUT_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        retention_days: float | None = 30.0,
+        max_records: int = 100,
     ) -> None:
         self.store = JobStore(data_dir)
         self.data_dir = self.store.data_dir
@@ -80,15 +85,43 @@ class JobManager:
         self.default_timeout_seconds = validate_timeout(
             default_timeout_seconds
         )
+        if (
+            retention_days is not None
+            and (
+                isinstance(retention_days, bool)
+                or float(retention_days) < 0
+            )
+        ):
+            raise ValidationError("retention_days 必须是非负数或 None")
+        if isinstance(max_records, bool) or int(max_records) < 0:
+            raise ValidationError("max_records 必须是非负整数")
+        self.retention_days = (
+            None if retention_days is None else float(retention_days)
+        )
+        self.max_records = int(max_records)
         self._clock = clock
         self._lock = threading.RLock()
+        self._started = False
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, int(max_workers)),
             thread_name_prefix="web-job",
         )
-        self._recover_interrupted_jobs()
+
+    def start(self) -> None:
+        """Run explicit startup recovery and retention cleanup once."""
+        with self._lock:
+            if self._started:
+                return
+            self._recover_interrupted_jobs()
+            self.store.cleanup_orphaned_results()
+            self.store.cleanup_retention(
+                retention_days=self.retention_days,
+                max_records=self.max_records,
+            )
+            self._started = True
 
     def create_search(self, request: SearchRequest) -> JobRecord:
+        self.start()
         if not isinstance(request, SearchRequest):
             raise ValidationError("request 必须是 SearchRequest")
         timeout = (
@@ -104,6 +137,7 @@ class JobManager:
             limit_per_source=request.limit_per_source,
             timeout_seconds=timeout,
             force_refresh=request.force_refresh,
+            include_references=request.include_references,
             is_demo=False,
         )
         api_key = (
@@ -121,6 +155,7 @@ class JobManager:
         return record
 
     def create_demo(self) -> JobRecord:
+        self.start()
         record = self._new_record(
             topic="observability resilience security",
             start_year=2023,
@@ -129,6 +164,7 @@ class JobManager:
             limit_per_source=20,
             timeout_seconds=self.default_timeout_seconds,
             force_refresh=False,
+            include_references=False,
             is_demo=True,
         )
         with self._lock:
@@ -145,7 +181,12 @@ class JobManager:
             record = self._load_record(job_id)
             if record.status not in {"completed", "partial"}:
                 return None
-            return self.store.read_result(record)
+            payload = self.store.read_result(record)
+            return (
+                None
+                if payload is None
+                else normalize_result_payload(payload)
+            )
 
     def get_report(self, job_id: str, format_name: str) -> Path:
         normalized = format_name.strip().casefold()
@@ -193,6 +234,7 @@ class JobManager:
 
     def shutdown(self, wait: bool = True) -> None:
         self._executor.shutdown(wait=wait, cancel_futures=True)
+        self._started = False
 
     def _new_record(
         self,
@@ -204,6 +246,7 @@ class JobManager:
         limit_per_source: int,
         timeout_seconds: float,
         force_refresh: bool,
+        include_references: bool,
         is_demo: bool,
     ) -> JobRecord:
         return JobRecord(
@@ -221,6 +264,7 @@ class JobManager:
             limit_per_source=limit_per_source,
             timeout_seconds=timeout_seconds,
             force_refresh=force_refresh,
+            include_references=include_references,
             is_demo=is_demo,
             created_at=utc_now(),
         )
@@ -267,6 +311,7 @@ class JobManager:
             limit_per_source=record.limit_per_source,
             timeout_seconds=record.timeout_seconds,
             force_refresh=record.force_refresh,
+            include_references=record.include_references,
             is_demo=is_demo,
             api_key=api_key,
             report_dir=self.store.report_dir(record.job_id),
@@ -353,7 +398,21 @@ class JobManager:
                 )
                 return
 
-            status = "partial" if failed else "completed"
+            status = (
+                "partial"
+                if failed or result.errors
+                else "completed"
+            )
+            if result.errors:
+                for component, message in sorted(result.errors.items()):
+                    record.errors.append(
+                        {
+                            "code": f"analysis_{component}",
+                            "message": (
+                                f"分析组件 {component} 失败：{message}"
+                            ),
+                        }
+                    )
             result_payload = serialize_pipeline_result(
                 result,
                 job_id=job_id,

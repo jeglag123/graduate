@@ -236,6 +236,11 @@ def _invoke_fetcher(
     if source == "semantic_scholar" and context.api_key is not None:
         if _supports_keyword(fetcher, "api_key"):
             kwargs["api_key"] = context.api_key
+    if source == "semantic_scholar" and _supports_keyword(
+        fetcher,
+        "include_references",
+    ):
+        kwargs["include_references"] = context.include_references
     return fetcher(
         context.topic,
         context.start_year,

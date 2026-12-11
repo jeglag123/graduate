@@ -16,7 +16,7 @@
 cd code
 python -m pip install -r requirements.txt
 cd frontend
-npm install
+npm ci
 cd ..
 ```
 
@@ -132,6 +132,8 @@ git diff --check
 exit 0
 ```
 
+离线 smoke：`/api/health` 返回 `ok/wenmai-api`，生产入口 `/` 返回 200，demo 任务 `completed`，7 篇去重论文，canonical graphs 存在且无顶层重复图字段。
+
 唯一警告为 FastAPI/Starlette TestClient 的 `httpx` 迁移弃用提示，不影响本批功能。
 
 ## 代码清理
@@ -160,11 +162,57 @@ exit 0
 4. 单进程线程池执行器不支持多实例共享队列。
 5. 大规模真实语料实验尚未执行。
 
-## 最终审查入口
+## 最终统一修复验收
 
-总调度员应统一启动最多两个独立审查/测试智能体：
+**修复日期：** 2026-12-12
 
-1. 代码/数据审查：任务拆分兼容、结构化错误、持久化、测试覆盖；
-2. 端到端运行/视觉审查：三视口、六视图、抽屉、导出、demo、错误态和 768px 补齐。
+**修复基线：** `31e780861b02f20c36ed52a39bf2118e2e8a818d`
 
-本文档不代表最终审查已完成。
+最终代码/数据审查提出的 Critical 和 Important 项已完成，低风险 Minor 项同步修复。未创建 Reviewer 或子代理。
+
+### 已修复
+
+- 引用边语义统一为“引用论文 -> 被引论文”，UI 与序列化契约一致；
+- `web.app` 导入无任务恢复副作用，恢复移动到 ASGI lifespan / 显式启动；
+- 分析组件错误进入 `partial` 并在结果页显示诊断；
+- 启动时发现并清理无终态记录引用的孤儿结果；
+- 活跃 jobId 刷新恢复、最近查询恢复、新检索前结束旧任务；
+- canonical `graphs` 契约，论文/关键词默认 500/200 条并返回总数；
+- 强制刷新、总超时、引用元数据成本开关和 `include_references` 透传；
+- health 必须匹配 `service=wenmai-api`，10013 文案区分本地端口/外部网络；
+- 开发模式退出默认保留后端，避免中断后台任务；
+- `npm ci`、Trends 隐藏表、Tab ARIA、40px 触控目标、趋势文案、自环、统一视图注册表、Vite 文档代理和任务保留上限；
+- venue 平均引用改为只按已知引用值计算。
+
+### 验证
+
+```text
+cd code/frontend
+npm ci
+npm test
+9 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+567 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+### 未修复/保留限制
+
+- `Author.aliases` 未做跨来源别名归并，避免低风险范围内误合并作者；
+- 真实外部学术 API 仍受当前网络策略影响，需要非受限网络复验；
+- 任务执行器仍为单进程线程池，多实例部署需要共享队列和跨进程锁；
+- 768px 六类分析视图截图未补齐，本轮未新增视觉重构。

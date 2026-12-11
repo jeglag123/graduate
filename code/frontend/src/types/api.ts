@@ -31,6 +31,9 @@ export interface SearchDraft {
   endYear: string;
   sources: SourceId[];
   limitPerSource: string;
+  timeoutSeconds: string;
+  forceRefresh: boolean;
+  includeReferences: boolean;
 }
 
 export interface SearchRequestPayload {
@@ -41,6 +44,7 @@ export interface SearchRequestPayload {
   limit_per_source: number;
   timeout_seconds: number;
   force_refresh: boolean;
+  include_references: boolean;
 }
 
 export interface RecentSearch {
@@ -50,6 +54,9 @@ export interface RecentSearch {
   endYear: number;
   sources: SourceId[];
   limitPerSource: number;
+  timeoutSeconds: number;
+  forceRefresh: boolean;
+  includeReferences: boolean;
   createdAt: string;
   jobId?: string;
 }
@@ -86,6 +93,8 @@ export interface JobResponse {
   finished_at: string | null;
   duration_seconds: number | null;
   timeout_seconds: number;
+  force_refresh: boolean;
+  include_references: boolean;
   sources: SourceProgress[];
   errors: JobError[];
   report_formats: string[];
@@ -253,8 +262,14 @@ export interface SearchResult {
     keywords: GraphTable;
     citations: GraphTable;
   };
-  keyword_graph: GraphTable;
-  citation_graph: GraphTable;
+  limits: {
+    papers: number;
+    keywords: number;
+  };
+  totals: {
+    papers: number;
+    keywords: number;
+  };
   suggestions: Suggestion[];
   diagnostics: {
     errors: Record<string, string>;

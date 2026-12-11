@@ -25,6 +25,7 @@ class SearchRequest(BaseModel):
     limit_per_source: int = 20
     timeout_seconds: float | None = None
     force_refresh: bool = False
+    include_references: bool = True
     semantic_scholar_api_key: SecretStr | None = None
 
     @model_validator(mode="before")
@@ -111,6 +112,13 @@ class SearchRequest(BaseModel):
             raise ValueError("force_refresh 必须是布尔值")
         return value
 
+    @field_validator("include_references")
+    @classmethod
+    def validate_include_references(cls, value: bool) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError("include_references 必须是布尔值")
+        return value
+
     @model_validator(mode="after")
     def validate_year_order(self):
         if self.start_year > self.end_year:
@@ -127,6 +135,7 @@ class SearchRequest(BaseModel):
             "limit_per_source": self.limit_per_source,
             "timeout_seconds": self.timeout_seconds,
             "force_refresh": self.force_refresh,
+            "include_references": self.include_references,
         }
 
 
@@ -171,6 +180,8 @@ class JobResponse(BaseModel):
     finished_at: str | None = None
     duration_seconds: float | None = None
     timeout_seconds: float
+    force_refresh: bool
+    include_references: bool
     sources: list[SourceProgress] = Field(default_factory=list)
     errors: list[dict[str, str]] = Field(default_factory=list)
     report_formats: list[str] = Field(default_factory=list)
@@ -192,8 +203,8 @@ class ResultResponse(BaseModel):
     keywords: list[dict[str, Any]]
     trend: dict[str, Any]
     graphs: dict[str, Any]
-    keyword_graph: dict[str, Any]
-    citation_graph: dict[str, Any]
+    limits: dict[str, int]
+    totals: dict[str, int]
     suggestions: list[dict[str, Any]]
     diagnostics: dict[str, Any]
     generated_at: str

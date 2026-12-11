@@ -12,8 +12,8 @@ export default function App() {
   const [activeView, setActiveView] =
     useState<AnalysisViewId>("overview");
 
-  function startNewSearch() {
-    workspace.clearWorkspace();
+  async function startNewSearch() {
+    await workspace.startNewSearch();
     setActiveView("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {

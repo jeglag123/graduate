@@ -10,7 +10,7 @@
 4. 年度趋势分析；
 5. 关键词共现与引用网络分析；
 6. 可解释的选题建议生成；
-7. 漂亮、可用、可演示的 Streamlit 前端。
+7. React + FastAPI 主界面；Streamlit 仅作为 legacy 迁移入口。
 
 ## 2. 目录约定
 
@@ -78,7 +78,8 @@
 | 文献检索与综述 | `literature-review` |
 | 学术 API 查询 | `paper-lookup` |
 | 引文核对与元数据 | `citation-management` |
-| Streamlit 界面开发 | `developing-with-streamlit` |
+| React/FastAPI 主界面开发 | `test-driven-development`、`verification-before-completion` |
+| Streamlit legacy 维护 | `developing-with-streamlit` |
 | 图网络分析 | `networkx` |
 | 可视化设计 | `scientific-visualization` |
 | 完成前验证 | `verification-before-completion` |
@@ -117,7 +118,7 @@
 
 ### 阶段 3：前端与系统集成
 
-- 使用 Streamlit 构建界面；
+- 使用 React + FastAPI 构建主界面，Streamlit 只保留 legacy 兼容；
 - 支持主题检索、参数配置、图表展示、结果导出；
 - 保证界面美观、响应清晰、无布局错乱。
 

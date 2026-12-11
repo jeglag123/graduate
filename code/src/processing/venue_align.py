@@ -64,8 +64,8 @@ def align_venues(papers: list[Paper]) -> list[Venue]:
                 paper_ids=paper_ids,
                 paper_count=len(paper_ids),
                 average_citation_count=(
-                    sum(citation_counts) / len(paper_ids)
-                    if paper_ids
+                    sum(citation_counts) / len(citation_counts)
+                    if citation_counts
                     else 0.0
                 ),
                 source=_venue_sources(

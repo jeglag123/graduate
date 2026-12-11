@@ -81,7 +81,7 @@ export function CorePaperList({
                       <button
                         type="button"
                         onClick={() => onSelectPaper(paper)}
-                        className="text-left underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                        className="inline-flex min-h-10 items-center text-left underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                       >
                         {paper.title}
                       </button>
@@ -102,7 +102,7 @@ export function CorePaperList({
                       href={doiUrl(paper.doi)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium text-citation-strong underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-citation/45"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 py-0.5 text-[10px] font-medium text-citation-strong underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-citation/45"
                       aria-label={`在新窗口打开 DOI：${paper.doi}`}
                     >
                       DOI
@@ -135,7 +135,7 @@ export function CorePaperList({
           <button
             type="button"
             onClick={onViewAll}
-            className="inline-flex min-h-8 items-center gap-1 self-start rounded-[5px] text-xs font-medium text-accent-strong hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 sm:self-auto"
+            className="inline-flex min-h-10 items-center gap-1 self-start rounded-[5px] text-xs font-medium text-accent-strong hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 sm:self-auto"
           >
             查看全部论文
             <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
