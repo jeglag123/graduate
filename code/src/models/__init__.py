@@ -6,4 +6,6 @@ from .keyword import Keyword
 from .paper import Paper
 from .venue import Venue
 
-__all__ = ["Author", "Citation", "Keyword", "Paper", "Venue"]
+SUPPORTED_SOURCES = ("crossref", "openalex", "semantic_scholar", "arxiv")
+
+__all__ = ["SUPPORTED_SOURCES", "Author", "Citation", "Keyword", "Paper", "Venue"]

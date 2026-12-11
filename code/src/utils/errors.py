@@ -11,3 +11,15 @@ class ValidationError(AcademicPlatformError):
 
 class SerializationError(AcademicPlatformError):
     """Raised when a model cannot be serialized or deserialized."""
+
+
+class ApiRequestError(AcademicPlatformError):
+    """Raised when an academic API request fails."""
+
+
+class RateLimitError(ApiRequestError):
+    """Raised when an academic API remains rate-limited after retries."""
+
+
+class ApiTimeoutError(ApiRequestError):
+    """Raised when an academic API request times out after retries."""
