@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -28,6 +29,7 @@ DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 60.0
+_OPENALEX_WORK_ID_PATTERN = re.compile(r"W\d+")
 
 
 def fetch_openalex_papers(
@@ -121,17 +123,20 @@ def _fetch_pages(
         try:
             results = _parse_openalex_results(payload)
             page_papers = [_parse_openalex_item(item) for item in results[:remaining]]
+            next_cursor = _next_cursor(payload)
+            if not page_papers and next_cursor is not None:
+                raise SerializationError(
+                    "OpenAlex returned an empty page with another cursor"
+                )
+            if next_cursor is not None and next_cursor in seen_cursors:
+                raise SerializationError("OpenAlex returned a repeated pagination cursor")
         except Exception:
             response_cache.delete(cache_key)
             raise
 
         papers.extend(page_papers)
-        next_cursor = _next_cursor(payload)
         if next_cursor is None or len(papers) >= limit:
             break
-        if next_cursor in seen_cursors:
-            response_cache.delete(cache_key)
-            raise SerializationError("OpenAlex returned a repeated pagination cursor")
         seen_cursors.add(next_cursor)
         cursor = next_cursor
 
@@ -175,9 +180,13 @@ def _validate_arguments(
         raise ValidationError("limit must be a positive integer")
     if not _is_int(max_retries) or max_retries < 0:
         raise ValidationError("max_retries must be a non-negative integer")
-    if not isinstance(timeout, (int, float)) or timeout <= 0:
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise ValidationError("timeout must be a positive number")
-    if not isinstance(retry_delay, (int, float)) or retry_delay < 0:
+    if (
+        isinstance(retry_delay, bool)
+        or not isinstance(retry_delay, (int, float))
+        or retry_delay < 0
+    ):
         raise ValidationError("retry_delay must be a non-negative number")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
@@ -273,12 +282,18 @@ def _parse_openalex_results(payload: dict[str, Any]) -> list[Any]:
 def _next_cursor(payload: dict[str, Any]) -> str | None:
     meta = payload.get("meta")
     if not isinstance(meta, dict):
+        raise SerializationError("OpenAlex payload has no meta object")
+    if "next_cursor" not in meta:
         return None
     cursor = meta.get("next_cursor")
-    if not isinstance(cursor, str):
+    if cursor is None:
         return None
+    if not isinstance(cursor, str):
+        raise SerializationError("OpenAlex next_cursor must be a string or null")
     cleaned = cursor.strip()
-    return cleaned or None
+    if not cleaned:
+        raise SerializationError("OpenAlex next_cursor cannot be empty")
+    return cleaned
 
 
 def _parse_openalex_item(item: dict[str, Any]) -> Paper:
@@ -286,8 +301,11 @@ def _parse_openalex_item(item: dict[str, Any]) -> Paper:
         raise SerializationError("OpenAlex work must be a JSON object")
 
     doi = _parse_doi(item.get("doi"))
+    work_id = _parse_work_id(item.get("id"))
     paper_id = (
-        f"openalex:{doi}" if doi else f"openalex:{_stable_identity_hash(item)}"
+        f"openalex:{doi}"
+        if doi
+        else f"openalex:{work_id if work_id else _stable_identity_hash(item)}"
     )
     title = _clean_text(item.get("title")) or "Untitled OpenAlex record"
 
@@ -316,6 +334,19 @@ def _parse_doi(value: Any) -> str | None:
         doi = unquote(parsed.path).strip("/")
     cleaned = doi.strip().lower()
     return cleaned or None
+
+
+def _parse_work_id(value: Any) -> str | None:
+    work_id = _clean_text(value)
+    if work_id is None:
+        return None
+
+    parsed = urlparse(work_id)
+    if parsed.scheme in {"http", "https"} and parsed.netloc.lower() == "openalex.org":
+        work_id = unquote(parsed.path).strip("/")
+    if _OPENALEX_WORK_ID_PATTERN.fullmatch(work_id):
+        return work_id
+    return None
 
 
 def _stable_identity_hash(item: dict[str, Any]) -> str:
