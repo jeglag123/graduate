@@ -25,7 +25,7 @@
 | 6 | Semantic Scholar Adapter | DONE | `ff74f33` | `python -m pytest` → 221 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 7 | arXiv Adapter | DONE | `63d06bd` | `python -m pytest` → 286 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 8 | 关键词与趋势分析 | DONE | `936c128` | `python -m pytest` → 331 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 9 | 关键词图与引用网络 | PENDING | - | - |
+| 9 | 关键词图与引用网络 | DONE | `14c2844` | `python -m pytest` → 364 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 10 | 选题建议 | PENDING | - | - |
 | 11 | Streamlit 主界面 | PENDING | - | - |
 | 12 | 导出与全链路验收 | PENDING | - | - |
@@ -416,4 +416,63 @@ exit 0
 - Batch 8 测试全部为本地离线测试，不访问真实学术 API 或真实文献样本；中文分词是领域词典最长匹配，不是通用中文 NLP 分词，未登录词和部分歧义仍可能造成词项粒度偏差。
 - 关键词频次采用“论文是否包含该词”的文档频次，不统计同一论文内的原始重复出现次数；正式实验需用真实主题语料评估停用词与领域词典覆盖度。
 - 关键词共现图与引用网络属于 Batch 9；可解释选题建议属于 Batch 10，本批次未实现。
+
+
+### Batch 9：关键词共现图与引用网络
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `14c2844`：新增关键词共现图、论文引用图、图中心性指标与节点/边表导出，补充缺失引用 ID 容错、NetworkX/NumPy/SciPy 依赖和 33 个图相关离线测试。
+
+**实现：**
+
+- 新增 `build_keyword_graph(papers) -> nx.Graph`，复用 Batch 8 的稳定关键词抽取结果，返回无向加权图。
+- 关键词节点保存 `keyword_id`、规范化词项、关联论文、年度频次和增长率；共现边保存关系类型、权重、共享论文 ID 和两端关键词 ID。
+- 共现边权重定义为“同时包含两个关键词的去重论文数”。边由每篇论文内部的实际词项组合聚合，不对全局关键词做无条件两两比较。
+- 图构建关闭 `extract_keywords` 的默认 50 项截断，`top_n=None` 返回全部词项；`top_n` 原接口和默认行为保持不变。
+- 新增 `build_citation_graph(citations) -> nx.DiGraph`，按统一模型语义把引用边方向定义为“引用论文 -> 被引论文”，即 `target_paper_id -> source_paper_id`。
+- 引用边保留原始 `source_paper_id`、`target_paper_id`、引用 ID、来源 API 和重复记录权重；重复边聚合但不丢来源，自环保留，缺失任一端点 ID 的记录不建边。
+- `Citation` 的引用 ID 和两端论文 ID 允许为 `None`，`from_dict` 可容忍缺失引用 ID；来源 API 仍是必填 provenance，图构建器拒绝空来源。
+- 新增 `compute_graph_metrics(graph) -> GraphMetrics`，计算度中心性和 PageRank，并返回节点数、边数、是否有向及是否因非法权重降级为无权 PageRank。
+- PageRank 仅使用有限正权重。零值、负值、NaN、无穷和不可转换权重会确定性降级为无权 PageRank，并统一清理、归一化为有限值，避免零除和 NaN 输出。
+- 新增 `graph_to_node_table` 与 `graph_to_edge_table`，输出按节点 ID 或端点稳定排序的表格行；无权边默认权重为 1，无向边端点采用规范顺序，嵌套属性使用深拷贝避免调用方修改原图。
+- `src.analysis` 公开导出全部图接口；`requirements.txt` 增加 `networkx`、`numpy` 和 `scipy`，覆盖 PageRank 的运行依赖。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_graph.py tests/test_models.py tests/test_keywords.py -q
+70 passed
+
+python -m pytest
+364 passed in 1.13s
+
+python -m compileall src tests
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现：干净安装缺少 PageRank 所需的 NumPy/SciPy 依赖；正权重测试没有证明加权 PageRank 实际生效。
+- Reviewer B 发现：引用边方向与统一模型“source 为被引、target 为引用”的语义相反，PageRank 会偏向引用者；空来源 provenance 被静默接受；关键词图默认静默截断到 50 项；导出表浅拷贝会别名修改原图；无向边表方向依赖插入顺序。
+
+上述问题均先补失败测试再修复：补充 PageRank 运行依赖和加权排序断言；将引用边改为“引用论文 -> 被引论文”并保留原始端点属性；恢复来源必填；支持全量关键词构图并将共现聚合改为论文内组合；表格使用深拷贝；无向边导出采用规范端点顺序。修复后重新运行聚焦测试、完整测试、编译和差异检查。未开启第二次 Reviewer，无未处理 Review finding。
+
+**遗留项：**
+
+- Batch 9 的全部测试均为本地离线测试，不访问真实学术 API；Citation 的上游采集和归一化仍需由后续集成流程提供。
+- 关键词图返回全部抽取词项，真实大规模语料的节点/边规模与前端渲染性能尚未做基准；当前仅验证 2,001 节点大度数图和 60 词项完整性。
+- 图指标基于观测到的简单 `nx.Graph` / `nx.DiGraph`；`MultiGraph`、`MultiDiGraph` 和自定义图子类不在本批次契约内。
+- 真实引用数据中的引用方向解释、API 字段漂移和自引规模需在完整数据链路中验证。
+- 选题建议对图指标的消费属于 Batch 10；图可视化和完整图文件导出属于后续前端/导出批次，本批次未实现。
 
