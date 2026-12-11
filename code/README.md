@@ -51,7 +51,7 @@ Batch 1 已完成；后续开发必须严格按 `doc/DEVELOPMENT_BATCH_PLAN.md` 
 
 ## 安装与测试
 
-```bash
+```powershell
 cd code
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt

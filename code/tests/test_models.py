@@ -154,3 +154,20 @@ def test_from_dict_uses_safe_defaults_for_missing_fields():
         source=["arxiv"],
         raw={"id": "arxiv-3"},
     )
+
+
+def test_paper_from_dict_converts_null_citation_count_to_zero():
+    paper = Paper.from_dict(
+        {
+            "paper_id": "paper-4",
+            "title": "Paper with null citation count",
+            "citation_count": None,
+        }
+    )
+
+    assert paper.citation_count == 0
+
+
+def test_paper_requires_title():
+    with pytest.raises(TypeError):
+        Paper(paper_id="paper-5", doi=None)

@@ -23,8 +23,8 @@ class Paper:
     def __init__(
         self,
         paper_id: str,
-        doi: str | None = None,
-        title: str = "",
+        doi: str | None,
+        title: str,
         year: int | None = None,
         venue: str | None = None,
         authors: list[str] | None = None,
@@ -62,7 +62,7 @@ class Paper:
             authors=data.get("authors", []),
             keywords=data.get("keywords", []),
             abstract=data.get("abstract"),
-            citation_count=data.get("citation_count", 0),
+            citation_count=0 if data.get("citation_count") is None else data["citation_count"],
             source=data.get("source", []),
             raw=data.get("raw", {}),
         )
