@@ -23,7 +23,7 @@
 | 4 | 字段归一化与作者对齐 | DONE | `fc338ff` | `python -m pytest` → 125 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 5 | 论文去重 | DONE | `5e87ec9` | `python -m pytest` → 157 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 6 | Semantic Scholar Adapter | DONE | `ff74f33` | `python -m pytest` → 221 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 7 | arXiv Adapter | PENDING | - | - |
+| 7 | arXiv Adapter | DONE | `63d06bd` | `python -m pytest` → 286 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 8 | 关键词与趋势分析 | PENDING | - | - |
 | 9 | 关键词图与引用网络 | PENDING | - | - |
 | 10 | 选题建议 | PENDING | - | - |
@@ -305,4 +305,57 @@ exit 0
 - 64 个 Batch 6 单元测试全部使用 fake session 和本地临时缓存，不访问真实网络。
 - 真实 Semantic Scholar API 的完整分页、真实限流时序和大样本字段漂移验证未执行，留待总体验收阶段在具备 API Key 与网络条件时手动验证。
 - arXiv Adapter 属于 Batch 7，本批次未实现。
+
+
+### Batch 7：arXiv Adapter
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**实现：**
+
+- 新增可注入 `requests.Session` 的 arXiv Atom Adapter，使用 `xml.etree.ElementTree` 解析，不使用字符串切分。
+- 正确映射 `title`、`summary`、`authors`、`published`、`id`、`categories`，并在存在扩展字段时解析 DOI 和 `journal_ref`。
+- 无 DOI 记录保持 `doi=None`，复用统一归一化逻辑生成不带版本后缀的稳定 arXiv `paper_id`。
+- 请求参数包含主题、`submittedDate` 年份范围和 `max_results`；`limit` 定义为最终返回数量上限，解析后再次按闭区间年份过滤并截断。
+- 429、5xx 和超时使用有限指数退避重试；429 同时支持数值秒和 HTTP-date 形式的 `Retry-After`，并统一限制在 60 秒内。最终失败分别抛出 `RateLimitError`、`ApiRequestError` 和 `ApiTimeoutError`。
+- 成功 XML 先写缓存再解析；空 feed 可缓存。XML 错误、Atom 命名空间错误、错误根节点、畸形 entry、非法 arXiv ID、非 RFC3339 日期和预污染缓存均给出 `SerializationError`，并删除当前缓存以便下一次重新请求。
+- 每次解析记录 processed/retained/filtered 数量，避免空结果完全不可追溯。
+- 新增本地 Atom fixture 和 65 个离线 Adapter 测试；所有测试使用 fake session，不访问真实网络。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_arxiv.py -q
+65 passed
+
+python -m pytest
+286 passed
+
+python -m compileall src tests
+exit 0
+
+git diff --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现：ISO week/compact 日期可被日期解析器接受但后续无法提取年份，造成静默丢弃；任意非空 `id` 可形成无效 arXiv `paper_id`；空结果缺少查询与过滤计数；`Retry-After` 不支持 HTTP-date。
+- Reviewer B 独立发现：Atom 命名空间未严格校验，错误命名空间可被缓存为空结果；arXiv ID 和发布日期校验过宽。
+- 上述 Important 问题均已先补失败测试再修复，并重新运行聚焦测试、完整测试、编译和差异检查；未开启第二次 Reviewer。
+- Reviewer B 提出 `limit` 的“上限”与“目标数量”语义存在歧义，本批次按现有 Adapter 约定采用“最终返回数量上限”，未增加分页补齐逻辑。
+
+**提交：**
+
+- `63d06bd6f1a550fb3d15f555dc068cbf0f1d767d`：新增 arXiv Atom Adapter、本地 fixture、事务式缓存失败清理、严格 Atom/ID/日期校验、有限重试、HTTP-date `Retry-After`、解析计数日志和 65 个离线测试。
+
+**遗留项：**
+
+- Batch 7 单元测试全部使用 fake session 和本地 fixture，不访问真实网络；真实 arXiv API 连通性、真实限流时序和大样本字段漂移验证未执行。
+- 关键词与趋势分析属于 Batch 8，本批次未实现。
 
