@@ -2,17 +2,19 @@
 
 ## 当前状态
 
-Batch 1-14 已完成。当前系统支持：
+Batch 1-15 已完成。当前系统支持：
 
 1. Crossref、OpenAlex、Semantic Scholar 和 arXiv 四源检索；
 2. 统一论文模型、保守去重和来源追溯；
 3. 年度趋势、关键词抽取、关键词共现和论文引用网络；
 4. 基于明示指标的可解释选题线索；
-5. Streamlit 检索工作台、逐源失败状态和分析视图；
-6. Markdown 与 CSV 报告导出；
-7. 本地 fixture 的离线端到端演示。
+5. 不依赖 Streamlit 的 FastAPI JSON API、后台任务、逐源进度、取消与超时；
+6. 任务结果和报告落盘，服务重启后可按 `job_id` 恢复；
+7. 本地 fixture 的离线 demo，以及 Markdown/CSV 报告下载；
+8. 为 React SPA 预留的静态目录和 fallback。
 
-Batch 14 已补齐分页 Adapter、逐源 Pipeline 状态、作者/期刊主结果和引用口径诊断。
+Batch 15 的 Web API 不导入 Streamlit。`app.py` 是 Batch 11-14 的旧工作台，
+React 主界面将在 Batch 16 接入。
 
 ## 环境与运行
 
@@ -21,10 +23,93 @@ Batch 14 已补齐分页 Adapter、逐源 Pipeline 状态、作者/期刊主结�
 ```powershell
 cd code
 python -m pip install -r requirements.txt
+python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
+```
+
+健康检查：
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+```
+
+接口文档由 FastAPI 自动提供：
+
+- `http://127.0.0.1:8000/docs`
+- `http://127.0.0.1:8000/openapi.json`
+
+旧 Streamlit 工作台仍可在迁移期间单独运行：
+
+```powershell
 streamlit run app.py
 ```
 
-默认浏览器地址为 `http://localhost:8501`。
+默认地址为 `http://localhost:8501`。
+
+## Web API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/health` | 服务健康状态 |
+| `POST` | `/api/search` | 创建后台检索任务，返回 `202` 和 `job_id` |
+| `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时、状态和错误 |
+| `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务；终态任务幂等返回 |
+| `GET` | `/api/jobs/{job_id}/result` | 获取完成或部分失败任务的结构化结果 |
+| `POST` | `/api/demo` | 创建本地 fixture 离线演示任务 |
+| `GET` | `/api/jobs/{job_id}/report?format=md\|csv` | 下载报告 |
+
+检索请求示例：
+
+```json
+{
+  "topic": "microservice reliability",
+  "start_year": 2020,
+  "end_year": 2026,
+  "sources": ["crossref", "openalex", "semantic_scholar", "arxiv"],
+  "limit_per_source": 20,
+  "timeout_seconds": 30,
+  "force_refresh": false
+}
+```
+
+可选参数 `semantic_scholar_api_key` 或短名 `s2_api_key` 只用于当前任务。
+Key 不会进入任务 JSON、结果、报告或错误响应，也不会被记录到日志。
+未在请求中提供时，Semantic Scholar Adapter 只从 `S2_API_KEY` 环境变量读取。
+
+任务状态为 `queued`、`running`、`completed`、`partial`、`failed`、
+`cancelled` 或 `timed_out`。来源状态为 `queued`、`running`、`success`、
+`empty`、`failed`、`cancelled` 或 `timed_out`。`partial` 表示至少一个来源
+失败，但成功来源仍可生成结果。
+
+结果 JSON 的核心字段：
+
+```text
+job_id, status, is_demo, query, summary, sources, papers, citations,
+authors, venues, keywords, trend, graphs, suggestions, diagnostics,
+generated_at
+```
+
+`graphs.keywords` 和 `graphs.citations` 都使用 `nodes`、`edges`、
+`metadata` 表结构，不直接序列化 NetworkX 对象。`is_demo=true` 表示数据来自
+`tests/fixtures/sample_papers.json` 和 `sample_citations.json`，不是在线检索。
+
+输入校验失败返回 `422`，错误体包含中文字段定位：
+
+```json
+{
+  "detail": {
+    "code": "validation_error",
+    "message": "请求参数校验失败，请检查以下字段",
+    "errors": [{"field": "topic", "message": "研究主题不能为空"}]
+  }
+}
+```
+
+任务记录默认写入 `data/jobs/`，任务专属报告写入
+`data/jobs/{job_id}/reports/`。服务重启后，已完成任务可按原 `job_id`
+读取结果和报告；启动时发现的未完成任务会标记为失败并记录中断原因。
+
+`web/static/dist/` 是 React 构建产物的预留目录。存在 `index.html` 时，
+非 `/api` 路径会 fallback 到该文件；当前批次没有实现 React。
 
 界面可配置研究主题、起止年份、数据来源和每源返回上限。提交后，系统并行调用所选 Adapter，记录每个来源的成功、空结果或失败状态，再对成功返回的论文执行去重和分析。
 
@@ -50,12 +135,16 @@ python -m streamlit run app.py --server.port 8502
 ```powershell
 cd code
 python -m pytest
-python -m compileall src app.py
+python -m compileall src web app.py
 ```
 
 单元测试全部使用注入的 fake fetcher、临时缓存或本地 fixture，不访问真实网络。Streamlit 首屏、部分来源失败、全失败和视图切换使用内置 `streamlit.testing.v1.AppTest` 覆盖。
 
 Batch 12 的离线端到端流程由 `tests/test_pipeline.py` 和 `tests/test_export.py` 覆盖，固定输入为 `tests/fixtures/sample_papers.json` 与 `tests/fixtures/sample_citations.json`。
+
+Batch 15 的 API 与任务测试由 `tests/test_web_api.py` 和
+`tests/test_web_jobs.py` 覆盖，包括成功、部分失败、全失败、取消、超时、
+服务重启恢复、离线 demo、报告下载、中文校验和 SPA fallback。
 
 ## 报告导出
 
@@ -99,6 +188,11 @@ python -m pytest tests/test_pipeline.py tests/test_export.py
 code/
 ├── app.py
 ├── requirements.txt
+├── web/                  # FastAPI、后台任务、序列化与 SPA 静态目录
+│   ├── app.py
+│   ├── jobs.py
+│   ├── schemas.py
+│   └── serializers.py
 ├── src/
 │   ├── apis/             # 四源 Adapter 与多源 aggregator
 │   ├── models/           # Paper / Author / Venue / Keyword / Citation
@@ -126,7 +220,9 @@ Batch 12 对工作台做了压缩布局、单层表单容器、可自动换行�
 ## 已知限制
 
 - 引用边取决于来源响应是否包含可匹配的 `reference`、`references` 或 `referenced_works` 字段；Semantic Scholar 的 `references` 字段默认关闭，因为嵌套数据会增加请求成本。
-- 当前 UI 没有 Key 输入框；Semantic Scholar Key 通过服务端 `S2_API_KEY` 环境变量或 Adapter 参数提供。
+- React 前端尚未实现；Batch 16 将消费本批 JSON API 和静态 fallback。
+- 取消任务会立即停止 API 等待，但已经发出的底层 HTTP 请求可能运行到自身的超时边界；迟到结果不会覆盖取消状态。
+- 任务执行器是单进程线程池。多进程部署需要把任务队列和 `data/jobs/` 锁替换为共享队列/数据库方案。
 - 真实学术 API 的连通性、限流时序和大样本字段漂移仍需在具备网络条件时手动验证。
 - 当前统计和图分析面向单次交互式检索，尚未加入正式实验数据规模基准。
 - 三个研究方向已提供可复现入口，但未执行正式 500-2000 篇规模实验。

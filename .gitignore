@@ -23,6 +23,8 @@ data/output/*
 !data/output/.gitkeep
 code/data/cache/*
 !code/data/cache/.gitkeep
+code/data/jobs/*
+!code/data/jobs/.gitkeep
 code/data/output/*
 !code/data/output/.gitkeep
 data/experiments/
