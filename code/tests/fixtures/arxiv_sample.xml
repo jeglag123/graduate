@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>arXiv Query Results</title>
+  <entry>
+    <id>http://arxiv.org/abs/2401.00001v3</id>
+    <updated>2024-02-04T09:00:00Z</updated>
+    <published>2024-02-03T12:30:00Z</published>
+    <title>Reliable
+      Microservices</title>
+    <summary>A study of
+      reliable microservices.</summary>
+    <author>
+      <name>Alice Author</name>
+    </author>
+    <author>
+      <name>Bob Reviewer</name>
+    </author>
+    <category term="cs.SE" />
+    <category term="cs.DC" />
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/hep-th/9901001v2</id>
+    <updated>2023-06-02T08:00:00Z</updated>
+    <published>2023-06-01T10:15:00Z</published>
+    <title>An Older Identifier</title>
+    <summary>A second abstract.</summary>
+    <author>
+      <name>Carol Researcher</name>
+    </author>
+    <category term="hep-th" />
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1901.00003v1</id>
+    <updated>2019-01-03T08:00:00Z</updated>
+    <published>2019-01-02T09:00:00Z</published>
+    <title>Before The Range</title>
+    <summary>Outside the selected years.</summary>
+    <author>
+      <name>Outside Author</name>
+    </author>
+    <category term="cs.SE" />
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2501.00004v1</id>
+    <updated>2025-01-04T08:00:00Z</updated>
+    <published>2025-01-03T09:00:00Z</published>
+    <title>After The Range</title>
+    <summary>Also outside the selected years.</summary>
+    <author>
+      <name>Future Author</name>
+    </author>
+    <category term="cs.LG" />
+  </entry>
+</feed>
