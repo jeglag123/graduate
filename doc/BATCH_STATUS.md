@@ -29,6 +29,11 @@
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
+| 13 | 缓存、来源状态与趋势正确性 | PENDING | - | - |
+| 14 | Adapter、Pipeline 与引用口径 | PENDING | - | - |
+| 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
+| 16 | Web 工作台与设计系统 | PENDING | - | - |
+| 17 | 分析视图与最终验收 | PENDING | - | - |
 
 ## 执行日志
 
