@@ -1,0 +1,335 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ApiError, api, isAbortError } from "../api/client";
+import type {
+  JobResponse,
+  SearchRequestPayload,
+  SearchResult,
+  WorkspaceErrorState,
+} from "../types/api";
+
+const ACTIVE_JOB_STATUSES = new Set(["queued", "running"]);
+const RESULT_JOB_STATUSES = new Set(["completed", "partial"]);
+const TERMINAL_FAILURE_STATUSES = new Set([
+  "failed",
+  "cancelled",
+  "timed_out",
+]);
+
+export interface WorkspaceController {
+  job: JobResponse | null;
+  result: SearchResult | null;
+  error: WorkspaceErrorState | null;
+  pollNotice: string | null;
+  isStarting: boolean;
+  isCancelling: boolean;
+  isResultLoading: boolean;
+  submitSearch: (payload: SearchRequestPayload) => Promise<JobResponse | null>;
+  startDemo: () => Promise<JobResponse | null>;
+  cancelCurrentJob: () => Promise<void>;
+  retryPolling: () => void;
+  clearWorkspace: () => void;
+  clearError: () => void;
+}
+
+export function useWorkspace(): WorkspaceController {
+  const [job, setJob] = useState<JobResponse | null>(null);
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [error, setError] = useState<WorkspaceErrorState | null>(null);
+  const [pollNotice, setPollNotice] = useState<string | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [isResultLoading, setIsResultLoading] = useState(false);
+  const [pollRetryKey, setPollRetryKey] = useState(0);
+
+  const sessionToken = useRef(0);
+  const activeJobId = useRef<string | null>(null);
+  const loadedResultJobId = useRef<string | null>(null);
+
+  const loadResult = useCallback(
+    async (jobId: string, token: number) => {
+      setIsResultLoading(true);
+      try {
+        const next = await api.getResult(jobId);
+        if (
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId
+        ) {
+          return;
+        }
+        setResult(next);
+        setError(null);
+      } catch (caught) {
+        if (
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId
+        ) {
+          return;
+        }
+        setResult(null);
+        setError(toWorkspaceError(caught, "结果读取失败"));
+      } finally {
+        if (token === sessionToken.current) {
+          setIsResultLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!job || !ACTIVE_JOB_STATUSES.has(job.status)) {
+      return;
+    }
+
+    const jobId = job.job_id;
+    const token = sessionToken.current;
+    let disposed = false;
+    let timer: number | undefined;
+    let failures = 0;
+
+    async function poll() {
+      try {
+        const next = await api.getJob(jobId);
+        if (
+          disposed ||
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId
+        ) {
+          return;
+        }
+        failures = 0;
+        setPollNotice(null);
+        setJob(next);
+        if (ACTIVE_JOB_STATUSES.has(next.status)) {
+          timer = window.setTimeout(poll, 1_000);
+        }
+      } catch (caught) {
+        if (
+          disposed ||
+          token !== sessionToken.current ||
+          activeJobId.current !== jobId ||
+          isAbortError(caught)
+        ) {
+          return;
+        }
+        failures += 1;
+        if (failures >= 3) {
+          setPollNotice(null);
+          setError({
+            title: "任务进度暂时无法更新",
+            message:
+              "连续三次未收到任务状态。请检查本地 API 后重试，任务仍可能在后端继续执行。",
+            code: "poll_failed",
+            canRetry: true,
+          });
+          return;
+        }
+        setPollNotice(`连接波动，正在第 ${failures + 1} 次重试进度…`);
+        timer = window.setTimeout(poll, failures * 1_500);
+      }
+    }
+
+    timer = window.setTimeout(poll, 450);
+    return () => {
+      disposed = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [job?.job_id, job?.status, pollRetryKey]);
+
+  useEffect(() => {
+    if (!job || tokenForJobIsStale(job, activeJobId, sessionToken)) {
+      return;
+    }
+    if (RESULT_JOB_STATUSES.has(job.status)) {
+      if (loadedResultJobId.current !== job.job_id) {
+        loadedResultJobId.current = job.job_id;
+        void loadResult(job.job_id, sessionToken.current);
+      }
+      return;
+    }
+    if (TERMINAL_FAILURE_STATUSES.has(job.status)) {
+      setResult(null);
+      setError(jobFailureError(job));
+    }
+  }, [job?.job_id, job?.status, loadResult]);
+
+  const startJob = useCallback(
+    async (creator: () => Promise<JobResponse>): Promise<JobResponse | null> => {
+      const token = sessionToken.current + 1;
+      sessionToken.current = token;
+      activeJobId.current = null;
+      loadedResultJobId.current = null;
+      setIsStarting(true);
+      setIsResultLoading(false);
+      setIsCancelling(false);
+      setJob(null);
+      setResult(null);
+      setError(null);
+      setPollNotice(null);
+      try {
+        const created = await creator();
+        if (token !== sessionToken.current) {
+          return null;
+        }
+        activeJobId.current = created.job_id;
+        setJob(created);
+        return created;
+      } catch (caught) {
+        if (token !== sessionToken.current) {
+          return null;
+        }
+        setError(toWorkspaceError(caught, "任务创建失败"));
+        return null;
+      } finally {
+        if (token === sessionToken.current) {
+          setIsStarting(false);
+        }
+      }
+    },
+    [],
+  );
+
+  const submitSearch = useCallback(
+    (payload: SearchRequestPayload) =>
+      startJob(() => api.createSearch(payload)),
+    [startJob],
+  );
+
+  const startDemo = useCallback(
+    () => startJob(() => api.createDemo()),
+    [startJob],
+  );
+
+  const cancelCurrentJob = useCallback(async () => {
+    const currentJobId = activeJobId.current;
+    if (!currentJobId || !job || !ACTIVE_JOB_STATUSES.has(job.status)) {
+      return;
+    }
+    setIsCancelling(true);
+    try {
+      const cancelled = await api.cancelJob(currentJobId);
+      if (activeJobId.current !== currentJobId) {
+        return;
+      }
+      setJob(cancelled);
+    } catch (caught) {
+      setError(toWorkspaceError(caught, "取消任务失败"));
+    } finally {
+      setIsCancelling(false);
+    }
+  }, [job]);
+
+  const retryPolling = useCallback(() => {
+    setError(null);
+    setPollNotice(null);
+    setPollRetryKey((value) => value + 1);
+  }, []);
+
+  const clearWorkspace = useCallback(() => {
+    sessionToken.current += 1;
+    activeJobId.current = null;
+    loadedResultJobId.current = null;
+    setJob(null);
+    setResult(null);
+    setError(null);
+    setPollNotice(null);
+    setIsStarting(false);
+    setIsCancelling(false);
+    setIsResultLoading(false);
+  }, []);
+
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  return {
+    job,
+    result,
+    error,
+    pollNotice,
+    isStarting,
+    isCancelling,
+    isResultLoading,
+    submitSearch,
+    startDemo,
+    cancelCurrentJob,
+    retryPolling,
+    clearWorkspace,
+    clearError,
+  };
+}
+
+function toWorkspaceError(
+  caught: unknown,
+  fallbackTitle: string,
+): WorkspaceErrorState {
+  if (caught instanceof ApiError) {
+    return {
+      title: fallbackTitle,
+      message: caught.message,
+      code: caught.code,
+      fieldErrors: caught.fieldErrors,
+      canRetry: caught.isNetworkError,
+    };
+  }
+  return {
+    title: fallbackTitle,
+    message: caught instanceof Error ? caught.message : "发生未知错误",
+    canRetry: true,
+  };
+}
+
+function jobFailureError(job: JobResponse): WorkspaceErrorState {
+  const latest = job.errors[job.errors.length - 1];
+  const sourceErrors = job.sources
+    .map((source) => source.error ?? "")
+    .join(" ");
+  if (/10013|access permissions/i.test(sourceErrors)) {
+    return {
+      title: "网络环境限制了外部 API",
+      message:
+        "系统拒绝连接到外部学术 API（WinError 10013）。请在允许本地应用访问网络的非受限环境中运行；离线演示仍可正常使用。",
+      code: "network_restricted",
+      canRetry: true,
+    };
+  }
+  if (job.status === "cancelled") {
+    return {
+      title: "任务已取消",
+      message: "已停止等待本次检索。你可以调整条件后重新提交。",
+      code: "cancelled",
+    };
+  }
+  if (job.status === "timed_out") {
+    return {
+      title: "任务超过时间预算",
+      message:
+        latest?.message ??
+        "外部数据源响应较慢。可以减少来源或返回上限后重试。",
+      code: "timeout",
+      canRetry: true,
+    };
+  }
+  return {
+    title: "检索失败",
+    message:
+      latest?.message ??
+      "所有数据来源均未返回可用结果，请检查网络或稍后重试。",
+    code: latest?.code ?? "job_failed",
+    canRetry: true,
+  };
+}
+
+function tokenForJobIsStale(
+  job: JobResponse,
+  activeJobId: { current: string | null },
+  sessionToken: { current: number },
+): boolean {
+  return (
+    activeJobId.current !== job.job_id ||
+    sessionToken.current < 1
+  );
+}

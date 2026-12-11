@@ -1,0 +1,198 @@
+import { useId } from "react";
+import {
+  Ban,
+  CheckCircle2,
+  CircleDashed,
+  CircleX,
+  Clock3,
+  LoaderCircle,
+  MinusCircle,
+  RadioTower,
+} from "lucide-react";
+
+import { StatusBadge } from "../../components/ui/StatusBadge";
+import {
+  formatDuration,
+  sourceStatusLabel,
+  sourceStatusTone,
+} from "../../lib/format";
+import { getSourceDefinition } from "../../lib/sources";
+import type {
+  SourceId,
+  SourceProgress,
+  SourceStatus,
+} from "../../types/api";
+
+interface SourceHealthProps {
+  selectedSources: SourceId[];
+  progress: SourceProgress[];
+  isDemo?: boolean;
+  embedded?: boolean;
+}
+
+export function SourceHealth({
+  selectedSources,
+  progress,
+  isDemo = false,
+  embedded = false,
+}: SourceHealthProps) {
+  const headingId = useId();
+  const rows =
+    progress.length > 0
+      ? progress
+      : selectedSources.map<SourceProgress>((source) => ({
+          source,
+          status: "queued",
+          paper_count: 0,
+          elapsed_seconds: null,
+          error: null,
+        }));
+
+  return (
+    <section
+      className={embedded ? "min-w-0" : "workspace-side-section"}
+      aria-labelledby={headingId}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2
+            id={headingId}
+            className="text-sm font-semibold text-ink"
+          >
+            来源健康
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
+            {isDemo
+              ? "本地样例数据，不访问外部 API"
+              : progress.length > 0
+                ? "当前任务的逐源状态"
+                : "提交后逐个检测连接与返回"}
+          </p>
+        </div>
+        <RadioTower
+          size={16}
+          strokeWidth={1.8}
+          className="mt-0.5 text-ink-faint"
+          aria-hidden="true"
+        />
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="mt-4 rounded-[6px] border border-dashed border-line-strong px-3 py-3 text-xs leading-5 text-ink-muted">
+          尚未选择数据来源。
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line">
+          {rows.map((source) => {
+            const definition = getSourceDefinition(source.source);
+            return (
+              <li
+                key={source.source}
+                className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3"
+              >
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <SourceStatusIcon status={source.status} />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-ink">
+                      {definition.label}
+                    </p>
+                    <p
+                      className="mt-0.5 text-[11px] leading-4 text-ink-muted"
+                      title={source.error ?? undefined}
+                    >
+                      {source.status === "success" ||
+                      source.status === "empty"
+                        ? `${source.paper_count} 篇 · ${formatDuration(source.elapsed_seconds)}`
+                        : source.status === "running"
+                          ? "正在等待响应"
+                          : source.status === "queued"
+                            ? "等待任务调度"
+                            : friendlySourceError(source.error)}
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge
+                  label={sourceStatusLabel(source.status)}
+                  tone={sourceStatusTone(source.status)}
+                  className="self-start"
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function friendlySourceError(error: string | null): string {
+  if (!error) {
+    return "未返回可用结果";
+  }
+  if (/10013|access permissions/i.test(error)) {
+    return "外部网络连接被系统限制";
+  }
+  return error;
+}
+
+function SourceStatusIcon({ status }: { status: SourceStatus }) {
+  const common = {
+    size: 16,
+    strokeWidth: 1.9,
+    "aria-hidden": true,
+  } as const;
+  if (status === "running") {
+    return (
+      <LoaderCircle
+        {...common}
+        className="mt-0.5 shrink-0 animate-spin text-accent"
+      />
+    );
+  }
+  if (status === "success") {
+    return (
+      <CheckCircle2
+        {...common}
+        className="mt-0.5 shrink-0 text-growth-strong"
+      />
+    );
+  }
+  if (status === "empty") {
+    return (
+      <MinusCircle
+        {...common}
+        className="mt-0.5 shrink-0 text-warning-strong"
+      />
+    );
+  }
+  if (status === "failed" || status === "timed_out") {
+    return (
+      <CircleX
+        {...common}
+        className="mt-0.5 shrink-0 text-danger"
+      />
+    );
+  }
+  if (status === "cancelled") {
+    return (
+      <Ban
+        {...common}
+        className="mt-0.5 shrink-0 text-ink-faint"
+      />
+    );
+  }
+  if (status === "queued") {
+    return (
+      <CircleDashed
+        {...common}
+        className="mt-0.5 shrink-0 text-ink-faint"
+      />
+    );
+  }
+  return (
+    <Clock3
+      {...common}
+      className="mt-0.5 shrink-0 text-ink-faint"
+    />
+  );
+}

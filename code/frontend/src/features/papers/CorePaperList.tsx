@@ -1,0 +1,143 @@
+import { ExternalLink, FileText, Quote } from "lucide-react";
+
+import { formatNumber } from "../../lib/format";
+import { sourceShortLabel } from "../../lib/sources";
+import type { Paper } from "../../types/api";
+
+interface CorePaperListProps {
+  papers: Paper[];
+  limit?: number;
+}
+
+export function CorePaperList({
+  papers,
+  limit = 6,
+}: CorePaperListProps) {
+  const sorted = [...papers]
+    .sort(
+      (left, right) =>
+        right.citation_count - left.citation_count ||
+        left.title.localeCompare(right.title),
+    )
+    .slice(0, limit);
+
+  return (
+    <section
+      className="workspace-panel overflow-hidden"
+      aria-labelledby="core-papers-heading"
+    >
+      <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-6">
+        <div>
+          <h2
+            id="core-papers-heading"
+            className="text-[17px] font-semibold tracking-[-0.015em] text-ink"
+          >
+            核心论文
+          </h2>
+          <p className="mt-1 max-w-[62ch] text-sm leading-6 text-ink-muted">
+            按当前结果集内的被引次数排序，保留来源与 DOI 以便核查。
+          </p>
+        </div>
+        <span className="shrink-0 rounded-[6px] border border-line bg-surface-strong px-2 py-1 text-[11px] font-medium tabular-nums text-ink-muted">
+          {formatNumber(papers.length)} 篇
+        </span>
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="px-5 py-10 text-center sm:px-6">
+          <FileText
+            size={22}
+            strokeWidth={1.6}
+            className="mx-auto text-ink-faint"
+            aria-hidden="true"
+          />
+          <p className="mt-3 text-sm font-medium text-ink">没有可展示的论文</p>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
+            可以扩大年份范围或提高每源返回上限后重新检索。
+          </p>
+        </div>
+      ) : (
+        <ol className="divide-y divide-line">
+          {sorted.map((paper, index) => (
+            <li
+              key={paper.paper_id}
+              className="grid gap-3 px-5 py-4 transition-colors duration-150 hover:bg-surface-strong/65 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
+            >
+              <div className="min-w-0">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-surface-strong text-[11px] font-semibold tabular-nums text-ink-muted">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="break-words text-sm font-semibold leading-6 text-ink">
+                      {paper.title}
+                    </h3>
+                    <p className="mt-1 break-words text-xs leading-5 text-ink-muted">
+                      {formatAuthors(paper.authors)}
+                      {paper.venue ? ` · ${paper.venue}` : ""}
+                      {paper.year ? ` · ${paper.year}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-8">
+                  {paper.source.slice(0, 4).map((source) => (
+                    <span
+                      key={source}
+                      className="rounded-[5px] border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted"
+                    >
+                      {sourceShortLabel(source)}
+                    </span>
+                  ))}
+                  {paper.doi ? (
+                    <a
+                      href={doiUrl(paper.doi)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium text-citation-strong underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-citation/45"
+                      aria-label={`在新窗口打开 DOI：${paper.doi}`}
+                    >
+                      DOI
+                      <ExternalLink
+                        size={10}
+                        strokeWidth={1.9}
+                        aria-hidden="true"
+                      />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 self-start pl-8 text-xs text-ink-muted sm:pl-0">
+                <Quote size={13} strokeWidth={1.8} aria-hidden="true" />
+                <span className="tabular-nums">
+                  {formatNumber(paper.citation_count)} 次被引
+                </span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {papers.length > limit ? (
+        <p className="border-t border-line bg-surface-strong px-5 py-3 text-xs leading-5 text-ink-muted sm:px-6">
+          当前展示被引次数最高的 {limit} 篇，共 {formatNumber(papers.length)} 篇。
+          完整论文视图将在 Batch 17 接入。
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function formatAuthors(authors: string[]): string {
+  if (authors.length === 0) {
+    return "作者信息待补充";
+  }
+  if (authors.length <= 3) {
+    return authors.join("、");
+  }
+  return `${authors.slice(0, 3).join("、")} 等 ${authors.length} 人`;
+}
+
+function doiUrl(doi: string): string {
+  const normalized = doi.replace(/^https?:\/\/doi\.org\//i, "");
+  return `https://doi.org/${encodeURI(normalized)}`;
+}

@@ -1,63 +1,130 @@
-# 多源学术 API 文献趋势分析与选题辅助平台
+# 文脉 Research Atlas：代码与运行说明
 
 ## 当前状态
 
-Batch 1-15 已完成。当前系统支持：
+Batch 1-16 已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
 
-1. Crossref、OpenAlex、Semantic Scholar 和 arXiv 四源检索；
-2. 统一论文模型、保守去重和来源追溯；
-3. 年度趋势、关键词抽取、关键词共现和论文引用网络；
-4. 基于明示指标的可解释选题线索；
-5. 不依赖 Streamlit 的 FastAPI JSON API、后台任务、逐源进度、取消与超时；
-6. 任务结果和报告落盘，服务重启后可按 `job_id` 恢复；
-7. 本地 fixture 的离线 demo，以及 Markdown/CSV 报告下载；
-8. 为 React SPA 预留的静态目录和 fallback。
+当前前端支持：
 
-Batch 15 的 Web API 不导入 Streamlit。`app.py` 是 Batch 11-14 的旧工作台，
-React 主界面将在 Batch 16 接入。
+- 研究主题、起止年份、四源选择和每源上限；
+- 字段级中文校验与后端 422 字段错误回填；
+- 创建任务、轮询整体/逐源进度、耗时和当前阶段；
+- 取消、失败、超时、部分失败和结果恢复；
+- 本地 fixture 离线演示；
+- localStorage 最近查询；
+- 成功态摘要指标、来源健康、核心论文和分析视图占位；
+- 1440 / 768 / 390 响应式布局与键盘焦点；
+- Vite `/api` 代理和 FastAPI 生产 SPA fallback。
 
-## 环境与运行
+Batch 17 将消费现有结果 JSON，增加 Recharts 趋势、关键词、引用、选题视图、论文详情抽屉和导出界面。
 
-要求 Python 3.11+。
+## 目录
+
+```text
+code/
+├── start.ps1
+├── app.py
+├── requirements.txt
+├── frontend/
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── vite.config.ts
+│   ├── tsconfig.json
+│   ├── index.html
+│   └── src/
+│       ├── api/client.ts
+│       ├── components/
+│       ├── features/
+│       ├── hooks/
+│       ├── lib/
+│       ├── styles/
+│       └── types/
+├── web/
+│   ├── app.py
+│   ├── jobs.py
+│   ├── schemas.py
+│   ├── serializers.py
+│   └── static/dist/
+├── src/
+│   ├── apis/
+│   ├── models/
+│   ├── processing/
+│   ├── analysis/
+│   └── utils/
+└── tests/
+```
+
+## 安装
+
+要求 Python 3.11+、Node.js 22+ 和 npm。
 
 ```powershell
 cd code
 python -m pip install -r requirements.txt
+
+cd frontend
+npm install
+```
+
+依赖由 `package-lock.json` 固定。Batch 16 验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7 和 lucide-react 1.90。
+
+## 开发运行
+
+推荐使用启动脚本：
+
+```powershell
+cd code
+.\start.ps1
+```
+
+脚本行为：
+
+- 若 8000 端口已有健康 FastAPI，则直接复用；
+- 否则在隐藏进程中启动 Uvicorn，并把日志写入 `code/.runtime/`；
+- 前台启动 Vite，开发地址为 `http://127.0.0.1:5173`；
+- 退出 Vite 后停止由脚本启动的后端。
+
+两个终端方式：
+
+```powershell
+# 终端 1
+cd code
 python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
+
+# 终端 2
+cd code/frontend
+npm run dev
 ```
 
-健康检查：
+Vite 把 `/api` 代理到 `http://127.0.0.1:8000`。
+
+## 生产构建
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
+cd code/frontend
+npm run typecheck
+npm run build
+cd ..
+.\start.ps1 -ServeBuilt
 ```
 
-接口文档由 FastAPI 自动提供：
+构建输出固定为 `web/static/dist/`。存在 `index.html` 时，FastAPI 对非 `/api` 路径执行 SPA fallback；未知 API 仍返回 JSON 404。
 
-- `http://127.0.0.1:8000/docs`
-- `http://127.0.0.1:8000/openapi.json`
-
-旧 Streamlit 工作台仍可在迁移期间单独运行：
-
-```powershell
-streamlit run app.py
-```
-
-默认地址为 `http://localhost:8501`。
+构建产物被 `.gitignore` 排除，只提交 `.gitkeep` 和前端源码。部署或联调前必须执行一次 `npm run build`。
 
 ## Web API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态 |
+| `GET` | `/api/health` | 服务健康状态，Batch 16 版本为 `batch-16` |
 | `POST` | `/api/search` | 创建后台检索任务，返回 `202` 和 `job_id` |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时、状态和错误 |
-| `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务；终态任务幂等返回 |
+| `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
 | `GET` | `/api/jobs/{job_id}/result` | 获取完成或部分失败任务的结构化结果 |
 | `POST` | `/api/demo` | 创建本地 fixture 离线演示任务 |
 | `GET` | `/api/jobs/{job_id}/report?format=md\|csv` | 下载报告 |
 
-检索请求示例：
+检索请求：
 
 ```json
 {
@@ -71,159 +138,98 @@ streamlit run app.py
 }
 ```
 
-可选参数 `semantic_scholar_api_key` 或短名 `s2_api_key` 只用于当前任务。
-Key 不会进入任务 JSON、结果、报告或错误响应，也不会被记录到日志。
-未在请求中提供时，Semantic Scholar Adapter 只从 `S2_API_KEY` 环境变量读取。
-
-任务状态为 `queued`、`running`、`completed`、`partial`、`failed`、
-`cancelled` 或 `timed_out`。来源状态为 `queued`、`running`、`success`、
-`empty`、`failed`、`cancelled` 或 `timed_out`。`partial` 表示至少一个来源
-失败，但成功来源仍可生成结果。
-
-结果 JSON 的核心字段：
+任务状态：
 
 ```text
-job_id, status, is_demo, query, summary, sources, papers, citations,
-authors, venues, keywords, trend, graphs, suggestions, diagnostics,
-generated_at
+queued / running / completed / partial / failed / cancelled / timed_out
 ```
 
-`graphs.keywords` 和 `graphs.citations` 都使用 `nodes`、`edges`、
-`metadata` 表结构，不直接序列化 NetworkX 对象。`is_demo=true` 表示数据来自
-`tests/fixtures/sample_papers.json` 和 `sample_citations.json`，不是在线检索。
+来源状态：
 
-输入校验失败返回 `422`，错误体包含中文字段定位：
+```text
+queued / running / success / empty / failed / cancelled / timed_out
+```
+
+`partial` 表示至少一个来源失败，但其他来源仍生成了结果。结果/报告接口在任务未完成或没有可用结果时返回 `409`。
+
+输入校验失败返回 `422`，字段错误位于 `detail.errors`：
 
 ```json
 {
   "detail": {
     "code": "validation_error",
     "message": "请求参数校验失败，请检查以下字段",
-    "errors": [{"field": "topic", "message": "研究主题不能为空"}]
+    "errors": [
+      { "field": "topic", "message": "研究主题不能为空" }
+    ]
   }
 }
 ```
 
-任务记录默认写入 `data/jobs/`，任务专属报告写入
-`data/jobs/{job_id}/reports/`。服务重启后，已完成任务可按原 `job_id`
-读取结果和报告；启动时发现的未完成任务会标记为失败并记录中断原因。
+## 前端接口契约
 
-`web/static/dist/` 是 React 构建产物的预留目录。存在 `index.html` 时，
-非 `/api` 路径会 fallback 到该文件；当前批次没有实现 React。
+- `src/types/api.ts`：与 FastAPI 响应一致的 TypeScript 类型。
+- `src/api/client.ts`：JSON 请求、中文错误和字段错误解析。
+- `src/hooks/useWorkspace.ts`：创建任务、轮询、取消和结果加载状态机。
+- `src/features/search/`：检索表单、来源健康、最近查询。
+- `src/features/jobs/`：整体/逐源进度、耗时、骨架和取消。
+- `src/features/overview/`：成功态摘要与 Batch 17 分析入口。
+- `src/features/papers/`：响应式核心论文列表。
 
-界面可配置研究主题、起止年份、数据来源和每源返回上限。提交后，系统并行调用所选 Adapter，记录每个来源的成功、空结果或失败状态，再对成功返回的论文执行去重和分析。
+Batch 17 不需要改变后端路由，可直接从 `SearchResult` 消费：
 
-Semantic Scholar 可选使用服务端 API Key。Key 只从进程环境读取或由调用方显式传入，不写入缓存和报告：
-
-```powershell
-$env:S2_API_KEY = "your-key"
-streamlit run app.py
+```text
+summary / sources / papers / keywords / trend / graphs /
+keyword_graph / citation_graph / suggestions / diagnostics
 ```
 
-Semantic Scholar 使用相关度优先检索，最多返回前 1,000 条，再在结果内按引用数排序。默认不请求嵌套 `references`；如直接调用 Adapter，可使用 `include_references=True` 开启。该选项会增加响应体积和请求成本，普通主题检索不建议默认开启。
+`AnalysisNavigation` 已导出稳定的 `AnalysisViewId` 和 `onSelect`/`available` 扩展点。
 
-Crossref 按 1,000 条一页分页抓取，每页独立缓存；达到请求上限或 Crossref 报告的总量后停止，不会把单页上限当作完整结果。
+## 离线演示与网络限制
 
-如果本机已有其他服务占用 8501，可显式指定端口：
+离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
 
-```powershell
-python -m streamlit run app.py --server.port 8502
-```
+若外部请求出现 `WinError 10013`，说明当前环境拒绝套接字访问。需要把应用放在允许本地应用访问网络的非受限环境；这不影响已启动应用中的离线演示。
+
+`start.ps1` 在检测到启动日志包含 `10013` 时会输出中文提示。
 
 ## 测试
 
 ```powershell
-cd code
+cd code/frontend
+npm run typecheck
+npm run build
+
+cd ..
 python -m pytest
 python -m compileall src web app.py
 ```
 
-单元测试全部使用注入的 fake fetcher、临时缓存或本地 fixture，不访问真实网络。Streamlit 首屏、部分来源失败、全失败和视图切换使用内置 `streamlit.testing.v1.AppTest` 覆盖。
+`tests/test_frontend_build.py` 验证：
 
-Batch 12 的离线端到端流程由 `tests/test_pipeline.py` 和 `tests/test_export.py` 覆盖，固定输入为 `tests/fixtures/sample_papers.json` 与 `tests/fixtures/sample_citations.json`。
+- 必需前端文件与锁文件存在；
+- React、Tailwind、Vite 和 lucide-react 依赖存在；
+- 未提前引入 Recharts；
+- Vite 输出到 FastAPI 静态目录；
+- dev proxy 指向 `127.0.0.1:8000`；
+- 构建完成后 SPA 入口包含 `#root` 和产品名。
 
-Batch 15 的 API 与任务测试由 `tests/test_web_api.py` 和
-`tests/test_web_jobs.py` 覆盖，包括成功、部分失败、全失败、取消、超时、
-服务重启恢复、离线 demo、报告下载、中文校验和 SPA fallback。
+现有 `tests/test_web_api.py` 和 `tests/test_web_jobs.py` 覆盖成功、部分失败、全失败、取消、超时、恢复、demo、报告和 SPA fallback。
 
-## 报告导出
+## 旧 Streamlit 入口
 
-检索成功后，工作台提供“导出 Markdown”和“导出 CSV”按钮。两种格式都来自同一个 `PipelineResult`，统计口径一致。
-
-代码接口：
-
-```python
-from src.pipeline import run_pipeline
-from src.utils.export import export_report
-
-result = run_pipeline(...)
-markdown_path = export_report(result, "markdown")
-csv_path = export_report(result, "csv")
-```
-
-不支持其他格式时，`export_report` 会抛出明确的 `ValidationError`，提示仅支持 Markdown 和 CSV。
-
-## 研究方向演示
-
-以下三个方向可直接在 Streamlit 工作台中复现：
-
-1. `software testing`
-2. `microservice reliability`
-3. `cloud native security`
-
-每个方向建议使用 2018-2026 年、四源启用、每源 20 条以内的小样本配置；如需扩大规模，可逐步提高每源上限并观察来源失败状态。Batch 12 未执行 3 个方向的正式大规模采集，真实 API 的限流、503 和超时仍可能影响单次结果。
-
-离线复现命令：
+迁移期仍可运行：
 
 ```powershell
-cd code
-python -m pytest tests/test_pipeline.py tests/test_export.py
+streamlit run app.py
 ```
 
-该命令使用本地 fixture 完成一次端到端流程，并验证 Markdown/CSV 报告可重新读取且统计一致。
-
-## 目录
-
-```text
-code/
-├── app.py
-├── requirements.txt
-├── web/                  # FastAPI、后台任务、序列化与 SPA 静态目录
-│   ├── app.py
-│   ├── jobs.py
-│   ├── schemas.py
-│   └── serializers.py
-├── src/
-│   ├── apis/             # 四源 Adapter 与多源 aggregator
-│   ├── models/           # Paper / Author / Venue / Keyword / Citation
-│   ├── processing/       # 归一化、作者对齐、去重
-│   ├── analysis/         # 关键词、趋势、图分析和选题建议
-│   └── visualization/    # 图表、稳定 rerun 分析状态
-└── tests/
-```
-
-## 数据与失败处理
-
-- 各 Adapter 先缓存成功响应，再解析为统一 `Paper`。
-- `fetch_papers` 保留逐源返回数量、空结果和失败异常，不把失败当成空结果。
-- 部分来源失败时，统计明确标注只基于成功来源；全部失败时返回可查询的失败结果。
-- 年度趋势不把缺失年份补成 0。
-- 关键词图只展示连接度和覆盖度较高的一部分节点；悬停可查看完整指标。
-- 关键词图复用一次关键词抽取，每篇最多使用 10 个词项，并要求共现边至少覆盖 2 篇论文；实际规模记录在 `keyword_graph_stats`。
-- 引用图方向为“引用论文 -> 被引论文”，仅展示能够匹配到当前结果集论文 ID 的引用边。
-- “引用记录数”和“引用图唯一边数”分开统计；未匹配记录及原因进入 `PipelineResult` 和导出报告。
-
-## 前端验收说明
-
-Batch 12 对工作台做了压缩布局、单层表单容器、可自动换行的指标行与导出按钮组，并优化移动端间距。复核方式为 `AppTest`、DOM 可见性和 Batch 11 已有桌面/移动截图。当前会话的截图二进制无法稳定落盘，因此未生成新的 Batch 12 截图文件，未伪造截图证据。
+它不再是主交付界面。新功能和验收以 React 工作台为准。
 
 ## 已知限制
 
-- 引用边取决于来源响应是否包含可匹配的 `reference`、`references` 或 `referenced_works` 字段；Semantic Scholar 的 `references` 字段默认关闭，因为嵌套数据会增加请求成本。
-- React 前端尚未实现；Batch 16 将消费本批 JSON API 和静态 fallback。
-- 取消任务会立即停止 API 等待，但已经发出的底层 HTTP 请求可能运行到自身的超时边界；迟到结果不会覆盖取消状态。
-- 任务执行器是单进程线程池。多进程部署需要把任务队列和 `data/jobs/` 锁替换为共享队列/数据库方案。
-- 真实学术 API 的连通性、限流时序和大样本字段漂移仍需在具备网络条件时手动验证。
-- 当前统计和图分析面向单次交互式检索，尚未加入正式实验数据规模基准。
-- 三个研究方向已提供可复现入口，但未执行正式 500-2000 篇规模实验。
-- Batch 12 新增截图未落盘，前端复核依赖 AppTest、DOM 可见性与 Batch 11 既有截图。
+- 外部学术 API 受网络策略、限流和字段漂移影响；当前环境出现 WinError 10013，真实在线检索未能成功完成。
+- 任务执行器是单进程线程池，多进程部署需要共享队列与跨进程存储锁。
+- Batch 16 不展示图表或论文详情抽屉；这些属于 Batch 17。
+- 最近查询只保存检索条件，不自动恢复已离开的旧任务。
+- 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

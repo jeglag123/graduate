@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+
+CODE_DIR = Path(__file__).resolve().parents[1]
+FRONTEND_DIR = CODE_DIR / "frontend"
+ROOT_DIR = CODE_DIR.parent
+
+
+def test_frontend_project_has_required_entry_files():
+    required_paths = [
+        FRONTEND_DIR / "package.json",
+        FRONTEND_DIR / "package-lock.json",
+        FRONTEND_DIR / "vite.config.ts",
+        FRONTEND_DIR / "tsconfig.json",
+        FRONTEND_DIR / "index.html",
+        FRONTEND_DIR / "src" / "main.tsx",
+        FRONTEND_DIR / "src" / "App.tsx",
+        FRONTEND_DIR / "src" / "styles" / "index.css",
+        FRONTEND_DIR / "src" / "api" / "client.ts",
+        FRONTEND_DIR / "src" / "features" / "search" / "SearchForm.tsx",
+        FRONTEND_DIR / "src" / "features" / "jobs" / "JobProgress.tsx",
+        FRONTEND_DIR / "src" / "features" / "overview" / "ResultsOverview.tsx",
+        CODE_DIR / "start.ps1",
+        ROOT_DIR / "DESIGN.md",
+    ]
+
+    missing = [str(path.relative_to(ROOT_DIR)) for path in required_paths if not path.exists()]
+    assert not missing, "Missing Batch 16 frontend files: " + ", ".join(missing)
+
+
+def test_frontend_package_declares_the_batch_16_toolchain():
+    package = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
+    dependencies = package["dependencies"]
+    dev_dependencies = package["devDependencies"]
+    scripts = package["scripts"]
+
+    assert "react" in dependencies
+    assert "react-dom" in dependencies
+    assert "lucide-react" in dependencies
+    assert "recharts" not in dependencies
+    assert "vite" in dev_dependencies
+    assert "typescript" in dev_dependencies
+    assert "tailwindcss" in dev_dependencies
+    assert "@tailwindcss/vite" in dev_dependencies
+    assert scripts["typecheck"] == "tsc --noEmit"
+    assert "vite build" in scripts["build"]
+
+
+def test_vite_build_targets_fastapi_static_dist_and_proxies_api():
+    config = (FRONTEND_DIR / "vite.config.ts").read_text(encoding="utf-8")
+
+    assert "../web/static/dist" in config
+    assert "127.0.0.1:8000" in config
+    assert "/api" in config
+    assert "tailwindcss" in config
+
+
+def test_frontend_source_is_split_into_focused_features():
+    required_sources = [
+        "src/components/layout/AppShell.tsx",
+        "src/features/analysis/AnalysisNavigation.tsx",
+        "src/features/papers/CorePaperList.tsx",
+        "src/features/search/RecentQueries.tsx",
+        "src/features/search/SourceHealth.tsx",
+        "src/hooks/useWorkspace.ts",
+        "src/lib/storage.ts",
+        "src/types/api.ts",
+    ]
+
+    missing = [
+        relative
+        for relative in required_sources
+        if not (FRONTEND_DIR / relative).exists()
+    ]
+    assert not missing, "Missing focused frontend modules: " + ", ".join(missing)
+
+
+def test_built_spa_entry_is_available_when_build_has_run():
+    index_path = CODE_DIR / "web" / "static" / "dist" / "index.html"
+    if not index_path.exists():
+        pytest.skip("Frontend build has not run in this checkout")
+
+    index = index_path.read_text(encoding="utf-8")
+    assert 'id="root"' in index
+    assert "文脉" in index

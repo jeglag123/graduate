@@ -1,101 +1,135 @@
-# 多源学术 API 文献趋势分析与选题辅助平台
+# 文脉 / Research Atlas
 
-## 项目定位
+基于多源学术 API 的文献趋势分析与选题辅助平台。系统从 Crossref、OpenAlex、Semantic Scholar 和 arXiv 获取论文，统一去重和分析，并用可追溯证据展示来源状态、年度趋势、关键词、引用关系、核心论文与候选选题线索。
 
-本项目要做一个基于 Crossref、OpenAlex、Semantic Scholar、arXiv 等开放学术 API 的文献趋势分析与选题辅助平台。系统目标是把分散的论文、作者、期刊、关键词和引用关系统一建模，再输出：
+## 当前状态
 
-1. 年度论文趋势；
-2. 热门关键词；
-3. 关键词共现图；
-4. 引用网络；
-5. 核心论文；
-6. 可解释的选题建议。
+Batch 1-16 已完成：
 
-## 目录结构
+- 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
+- 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
+- FastAPI JSON API、后台任务、逐源进度、取消、超时、结果恢复和报告下载；
+- React + TypeScript + Vite + Tailwind CSS 主工作台；
+- 字段级中文校验、任务轮询、离线演示、最近查询和响应式概览；
+- Vite 构建产物由 FastAPI SPA fallback 直接服务。
+
+Batch 17 将接入 Recharts 分析视图、论文详情抽屉和完整导出界面。
+
+## 技术架构
+
+```text
+React 工作台
+    │  /api
+    ▼
+FastAPI + 后台任务
+    │
+    ▼
+四源 Adapter → 归一化 → 去重 → 分析 → JSON / 报告
+```
+
+- Python 3.11+
+- FastAPI + Uvicorn
+- React 19 + TypeScript
+- Vite 8 + Tailwind CSS 4
+- lucide-react
+- 暂不引入图表库；Batch 17 使用 Recharts
+
+## 目录
 
 ```text
 云端api选题/
 ├── AGENT.md
+├── PRODUCT.md
+├── DESIGN.md
 ├── README.md
 ├── doc/
-│   ├── AGENT.md
-│   ├── PLAN.md
-│   ├── IMPLEMENTATION_PLAN.md
-│   ├── DATA_MODEL_AND_INTERFACE_SPEC.md
-│   ├── SKILL_EXECUTION_GUIDE.md
-│   ├── DEVELOPMENT_WORKFLOW.md
-│   ├── 01_开题方案_简版.md
-│   ├── 02_执行计划与实施流程.md
-│   └── 03_论文框架与参考文献方向.md
-├── code/
-│   ├── AGENT.md
-│   ├── README.md
-│   ├── requirements.txt
-│   ├── app.py
-│   ├── src/
-│   └── tests/
-└── 文档/
+│   ├── WEB_REDESIGN_BATCH_PLAN.md
+│   ├── REVIEW_FINDINGS_2026-12-11.md
+│   └── BATCH_STATUS.md
+└── code/
+    ├── start.ps1
+    ├── app.py                 # 旧 Streamlit 入口，迁移期保留
+    ├── requirements.txt
+    ├── frontend/              # React + TypeScript + Vite + Tailwind
+    ├── web/                   # FastAPI、任务、序列化和 SPA 静态目录
+    ├── src/                   # Adapter、模型、处理和分析引擎
+    └── tests/
 ```
 
-## 交接说明
+## 快速启动
 
-如果你要在另一个分支里执行开发，请按以下顺序读：
-
-1. `AGENT.md`
-2. `doc/AGENT.md`
-3. `code/AGENT.md`
-4. `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`
-5. `doc/SKILL_EXECUTION_GUIDE.md`
-6. `doc/DEVELOPMENT_WORKFLOW.md`
-7. `doc/IMPLEMENTATION_PLAN.md`
-
-然后从 `doc/IMPLEMENTATION_PLAN.md` 的任务 1 开始实施。
-
-## 当前状态
-
-- Batch 1-12 已完成
-- 四源学术 API 检索、统一建模、去重和分析已实现
-- Streamlit 工作台、图表、选题线索和报告导出已实现
-- Markdown 与 CSV 导出支持离线端到端复现
-- 本地测试、编译、health smoke 和双子 Reviewer 已完成
-- Git 仓库与 GitHub 远端已配置；本批不执行 push
-
-## 开发批次
-
-详细执行顺序和验收标准见：
-
-- [`doc/DEVELOPMENT_BATCH_PLAN.md`](doc/DEVELOPMENT_BATCH_PLAN.md)
-- [`doc/BATCH_STATUS.md`](doc/BATCH_STATUS.md)
-
-项目按 Batch 1 至 Batch 12 顺序推进，每个 Batch 使用独立开发对话、独立提交和完整验证。
-
-## 使用入口
-
-要求 Python 3.11+。
+首次安装：
 
 ```powershell
 cd code
 python -m pip install -r requirements.txt
-python -m streamlit run app.py
+cd frontend
+npm install
+cd ..
 ```
 
-常用验证：
+开发模式同时启动 FastAPI 与 Vite：
 
 ```powershell
 cd code
-python -m pytest
-python -m compileall src app.py
+.\start.ps1
 ```
 
-研究方向演示入口：
+- 前端：`http://127.0.0.1:5173`
+- FastAPI：`http://127.0.0.1:8000`
+- API 文档：`http://127.0.0.1:8000/docs`
 
-1. `software testing`
-2. `microservice reliability`
-3. `cloud native security`
+也可以使用两个终端：
 
-Batch 12 已提供本地 fixture 离线端到端复现命令，详见 [`code/README.md`](code/README.md)。
+```powershell
+# 终端 1
+cd code
+python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
-## 代码仓库
+# 终端 2
+cd code/frontend
+npm run dev
+```
 
-- GitHub: <https://github.com/jeglag123/graduate>
-- 默认分支: `main`
+生产构建由 FastAPI 直接服务：
+
+```powershell
+cd code/frontend
+npm run build
+cd ..
+.\start.ps1 -ServeBuilt
+```
+
+打开 `http://127.0.0.1:8000`。
+
+## 离线演示
+
+工作台右侧“打开离线演示”调用 `POST /api/demo`，使用仓库内 fixture 完成完整分析，不访问外部学术 API。适用于断网演示、答辩彩排和接口回归。
+
+## WinError 10013
+
+如果日志出现 `WinError 10013`，说明当前环境限制了套接字访问。请把应用放在允许本地应用访问网络的非受限环境中运行。应用启动后，离线演示始终可用；在线来源仍取决于外部 API 与当前网络策略。
+
+## 验证
+
+```powershell
+cd code/frontend
+npm run typecheck
+npm run build
+
+cd ..
+python -m pytest
+python -m compileall src web app.py
+```
+
+前端构建输出到 `code/web/static/dist`。构建产物默认不提交，部署前执行 `npm run build`。
+
+## 文档
+
+- [Web 重构批次计划](doc/WEB_REDESIGN_BATCH_PLAN.md)
+- [Batch 执行状态](doc/BATCH_STATUS.md)
+- [产品定义](PRODUCT.md)
+- [设计系统](DESIGN.md)
+- [代码与 API 说明](code/README.md)
+
+仓库：<https://github.com/jeglag123/graduate>

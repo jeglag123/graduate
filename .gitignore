@@ -33,6 +33,14 @@ data/experiments/
 .vscode/
 *.swp
 *.swo
+*.tsbuildinfo
+
+code/frontend/node_modules/
+code/frontend/.vite/
+code/frontend/npm-debug.log*
+code/web/static/dist/*
+!code/web/static/dist/.gitkeep
+code/.runtime/
 
 Thumbs.db
 .DS_Store

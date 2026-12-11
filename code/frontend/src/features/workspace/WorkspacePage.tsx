@@ -1,0 +1,249 @@
+import { useState } from "react";
+import {
+  DatabaseBackup,
+  FlaskConical,
+  LoaderCircle,
+  ShieldCheck,
+} from "lucide-react";
+
+import { Button } from "../../components/ui/Button";
+import { WorkspaceErrorPanel } from "../../components/feedback/WorkspaceErrorPanel";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import {
+  clearRecentSearches,
+  loadRecentSearches,
+  recentSearchToDraft,
+  rememberSearch,
+} from "../../lib/storage";
+import type {
+  RecentSearch,
+  SearchDraft,
+  SearchRequestPayload,
+} from "../../types/api";
+import { JobProgress } from "../jobs/JobProgress";
+import { ResultsOverview } from "../overview/ResultsOverview";
+import { ResultsSkeleton } from "../overview/ResultsSkeleton";
+import { RecentQueries } from "../search/RecentQueries";
+import { SearchForm } from "../search/SearchForm";
+import { SourceHealth } from "../search/SourceHealth";
+
+export function WorkspacePage() {
+  const workspace = useWorkspace();
+  const [draft, setDraft] = useState<SearchDraft>(() => defaultDraft());
+  const [recent, setRecent] = useState<RecentSearch[]>(() =>
+    loadRecentSearches(),
+  );
+
+  const jobIsActive =
+    workspace.job?.status === "queued" ||
+    workspace.job?.status === "running";
+  const hasResult = Boolean(workspace.result);
+  const showPollingError =
+    workspace.error?.code === "poll_failed" && jobIsActive;
+
+  async function handleSubmit(payload: SearchRequestPayload) {
+    const created = await workspace.submitSearch(payload);
+    if (created) {
+      setRecent(rememberSearch(draft, created.job_id));
+    }
+  }
+
+  async function handleDemo() {
+    await workspace.startDemo();
+  }
+
+  function handleRecentSelect(entry: RecentSearch) {
+    workspace.clearWorkspace();
+    setDraft(recentSearchToDraft(entry));
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLInputElement>('input[name="topic"]')
+        ?.focus();
+    }, 0);
+  }
+
+  function handleClearRecent() {
+    clearRecentSearches();
+    setRecent([]);
+  }
+
+  function handleNewSearch() {
+    workspace.clearWorkspace();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLInputElement>('input[name="topic"]')
+        ?.focus();
+    }, 0);
+  }
+
+  function handleErrorRetry() {
+    if (workspace.error?.code === "poll_failed") {
+      workspace.retryPolling();
+      return;
+    }
+    workspace.clearWorkspace();
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLInputElement>('input[name="topic"]')
+        ?.focus();
+    }, 0);
+  }
+
+  return (
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
+      <p className="sr-only" role="status" aria-live="polite">
+        {workspace.result
+          ? `检索完成，已加载 ${workspace.result.summary.unique_count} 篇去重论文。`
+          : ""}
+      </p>
+      <div className="min-w-0 space-y-5">
+        {!jobIsActive && !hasResult && !workspace.isResultLoading ? (
+          <header className="max-w-[76ch]">
+            <h1 className="text-[30px] font-semibold leading-[1.12] tracking-[-0.035em] text-ink sm:text-[38px]">
+              检索研究方向
+            </h1>
+            <p className="mt-3 max-w-[66ch] text-sm leading-6 text-ink-muted sm:text-[15px]">
+              把分散在 Crossref、OpenAlex、Semantic Scholar 和 arXiv
+              的论文整理成一组可核查的研究脉络。
+            </p>
+          </header>
+        ) : null}
+
+        {workspace.error ? (
+          <WorkspaceErrorPanel
+            error={workspace.error}
+            onRetry={
+              workspace.error.canRetry || showPollingError
+                ? handleErrorRetry
+                : undefined
+            }
+            onDismiss={
+              showPollingError ? undefined : workspace.clearError
+            }
+          />
+        ) : null}
+
+        {jobIsActive && workspace.job ? (
+          <JobProgress
+            job={workspace.job}
+            isCancelling={workspace.isCancelling}
+            pollNotice={workspace.pollNotice}
+            onCancel={() => void workspace.cancelCurrentJob()}
+          />
+        ) : null}
+
+        {!jobIsActive && workspace.isResultLoading ? (
+          <ResultsSkeleton />
+        ) : null}
+
+        {!jobIsActive &&
+        !workspace.isResultLoading &&
+        workspace.result &&
+        workspace.job ? (
+          <ResultsOverview
+            result={workspace.result}
+            job={workspace.job}
+            onNewSearch={handleNewSearch}
+          />
+        ) : null}
+
+        {!jobIsActive &&
+        !workspace.isResultLoading &&
+        !workspace.result ? (
+          <SearchForm
+            value={draft}
+            onChange={setDraft}
+            onSubmit={handleSubmit}
+            isSubmitting={workspace.isStarting}
+            serverFieldErrors={workspace.error?.fieldErrors}
+          />
+        ) : null}
+      </div>
+
+      <aside className="min-w-0 space-y-5 xl:pt-[58px]">
+        <SourceHealth
+          selectedSources={draft.sources}
+          progress={workspace.job?.sources ?? []}
+          isDemo={workspace.job?.is_demo}
+        />
+
+        <section
+          className="workspace-side-section"
+          aria-labelledby="demo-heading"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border border-citation/20 bg-citation-soft text-citation-strong">
+              <DatabaseBackup
+                size={16}
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+            </span>
+            <div>
+              <h2
+                id="demo-heading"
+                className="text-sm font-semibold text-ink"
+              >
+                离线演示
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-ink-muted">
+                使用仓库内 fixture 完成去重、趋势、图谱与选题分析，不访问外部学术 API。
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="secondary"
+            className="mt-4 w-full"
+            onClick={() => void handleDemo()}
+            disabled={workspace.isStarting || jobIsActive}
+            leadingIcon={
+              workspace.isStarting ? (
+                <LoaderCircle
+                  className="animate-spin"
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              ) : (
+                <FlaskConical
+                  size={15}
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+              )
+            }
+          >
+            {workspace.isStarting ? "正在载入" : "打开离线演示"}
+          </Button>
+          <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-ink-faint">
+            <ShieldCheck
+              size={13}
+              strokeWidth={1.8}
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
+            应用可启动时始终可用；外部 API 断开也能完成演示。
+          </p>
+        </section>
+
+        <RecentQueries
+          entries={recent}
+          onSelect={handleRecentSelect}
+          onClear={handleClearRecent}
+        />
+      </aside>
+    </div>
+  );
+}
+
+function defaultDraft(): SearchDraft {
+  const currentYear = new Date().getFullYear();
+  return {
+    topic: "",
+    startYear: String(currentYear - 5),
+    endYear: String(currentYear),
+    sources: ["crossref", "openalex", "semantic_scholar", "arxiv"],
+    limitPerSource: "20",
+  };
+}
