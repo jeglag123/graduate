@@ -1,5 +1,6 @@
 import math
 from copy import deepcopy
+from typing import get_type_hints
 
 import networkx as nx
 import pytest
@@ -95,6 +96,45 @@ def symmetric_inputs(terms):
     trend_report = analyze_trends(papers, keywords)
     keyword_graph = build_keyword_graph(papers)
     return trend_report, keyword_graph, nx.DiGraph(), papers
+
+
+def metric_inputs(
+    frequencies,
+    growth_rates,
+    *,
+    citation_counts=None,
+    graph=None,
+):
+    terms = ["alpha", "beta", "gamma"]
+    citation_counts = citation_counts or {}
+    papers = []
+    for term in terms:
+        for year in (2023, 2024):
+            papers.append(
+                make_paper(
+                    f"{term}-{year}",
+                    year=year,
+                    keywords=[term],
+                    citation_count=citation_counts.get(term, 0),
+                )
+            )
+    if graph is None:
+        graph = nx.Graph()
+        for term in terms:
+            graph.add_node(
+                term,
+                term=term,
+                paper_ids=[f"{term}-2023", f"{term}-2024"],
+            )
+    report = TrendReport(
+        papers_by_year={2023: 3, 2024: 3},
+        keyword_frequency_by_year=frequencies,
+        rising_keywords=[],
+        stable_keywords=[],
+        declining_keywords=[],
+        growth_rates=growth_rates,
+    )
+    return report, graph, nx.DiGraph(), papers
 
 
 def test_sufficient_data_builds_explainable_suggestions():
@@ -288,6 +328,64 @@ def test_inconsistent_report_cannot_bypass_missing_paper_years():
     assert all("数据满足" not in message for message in messages)
 
 
+@pytest.mark.parametrize(
+    ("frequency_by_year", "growth_rate"),
+    [
+        ({2024: 2}, 1.0),
+        ({2030: 1, 2031: 2}, 1.0),
+        ({2023: 2, 2024: 2}, 3.0),
+    ],
+)
+def test_inconsistent_or_single_year_trend_is_not_used_as_evidence(
+    frequency_by_year,
+    growth_rate,
+):
+    from src.analysis.topic_suggestion import (
+        explain_suggestion_readiness,
+        recommend_topics,
+    )
+
+    papers = [
+        make_paper(
+            f"paper-{year}-{index}",
+            year=year,
+            keywords=["alpha", "beta", "gamma"],
+        )
+        for year in (2023, 2024)
+        for index in (1, 2)
+    ]
+    graph = build_keyword_graph(papers)
+    report = TrendReport(
+        papers_by_year={2023: 2, 2024: 2},
+        keyword_frequency_by_year={
+            term: frequency_by_year
+            for term in ("alpha", "beta", "gamma")
+        },
+        rising_keywords=["alpha", "beta", "gamma"],
+        stable_keywords=[],
+        declining_keywords=[],
+        growth_rates={
+            term: growth_rate
+            for term in ("alpha", "beta", "gamma")
+        },
+    )
+
+    assert recommend_topics(
+        report,
+        graph,
+        nx.DiGraph(),
+        papers,
+    ) == []
+    messages = explain_suggestion_readiness(
+        report,
+        graph,
+        nx.DiGraph(),
+        papers,
+    )
+    assert any("趋势" in message for message in messages)
+    assert all("数据满足" not in message for message in messages)
+
+
 def test_missing_representative_papers_are_not_used_as_evidence():
     from src.analysis.topic_suggestion import (
         explain_suggestion_readiness,
@@ -333,6 +431,7 @@ def test_invalid_top_n_returns_no_suggestions_and_explains_why(top_n):
     assert recommend_topics(*inputs, top_n=top_n) == []
     messages = explain_suggestion_readiness(*inputs, top_n=top_n)
     assert any("top_n" in message for message in messages)
+    assert all("数据满足" not in message for message in messages)
 
 
 def test_equal_scores_are_ordered_by_normalized_keyword():
@@ -418,6 +517,112 @@ def test_confidence_is_bounded_by_explicit_metrics():
     )
 
 
+def test_frequency_changes_confidence_when_other_metrics_match():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    suggestions = recommend_topics(
+        *metric_inputs(
+            {
+                "alpha": {2023: 1, 2024: 1},
+                "beta": {2023: 2, 2024: 2},
+                "gamma": {2023: 2, 2024: 2},
+            },
+            {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
+        )
+    )
+    by_term = {item.keywords[0]: item for item in suggestions}
+
+    assert by_term["beta"].confidence > by_term["alpha"].confidence
+
+
+def test_growth_changes_confidence_when_frequency_total_matches():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    suggestions = recommend_topics(
+        *metric_inputs(
+            {
+                "alpha": {2023: 1, 2024: 3},
+                "beta": {2023: 2, 2024: 2},
+                "gamma": {2023: 2, 2024: 2},
+            },
+            {"alpha": 2.0, "beta": 0.0, "gamma": 0.0},
+        )
+    )
+    by_term = {item.keywords[0]: item for item in suggestions}
+
+    assert by_term["alpha"].confidence > by_term["beta"].confidence
+
+
+def test_centrality_changes_confidence_when_other_metrics_match():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    graph = nx.Graph()
+    for term in ("alpha", "beta", "gamma"):
+        graph.add_node(
+            term,
+            term=term,
+            paper_ids=[f"{term}-2023", f"{term}-2024"],
+        )
+    graph.add_edge("alpha", "beta")
+    graph.add_edge("alpha", "gamma")
+    suggestions = recommend_topics(
+        *metric_inputs(
+            {
+                "alpha": {2023: 1, 2024: 2},
+                "beta": {2023: 1, 2024: 2},
+                "gamma": {2023: 1, 2024: 2},
+            },
+            {"alpha": 1.0, "beta": 1.0, "gamma": 1.0},
+            graph=graph,
+        )
+    )
+    by_term = {item.keywords[0]: item for item in suggestions}
+
+    assert by_term["alpha"].confidence > by_term["beta"].confidence
+
+
+def test_citation_support_changes_confidence_when_other_metrics_match():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    suggestions = recommend_topics(
+        *metric_inputs(
+            {
+                "alpha": {2023: 1, 2024: 2},
+                "beta": {2023: 1, 2024: 2},
+                "gamma": {2023: 1, 2024: 2},
+            },
+            {"alpha": 1.0, "beta": 1.0, "gamma": 1.0},
+            citation_counts={"alpha": 100, "beta": 1, "gamma": 1},
+        )
+    )
+    by_term = {item.keywords[0]: item for item in suggestions}
+
+    assert by_term["alpha"].confidence > by_term["beta"].confidence
+
+
+def test_extreme_integer_metrics_are_clamped_without_overflow():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    huge = 10**400
+    suggestions = recommend_topics(
+        *metric_inputs(
+            {
+                "alpha": {2023: huge, 2024: huge * 2},
+                "beta": {2023: huge, 2024: huge * 2},
+                "gamma": {2023: huge, 2024: huge * 2},
+            },
+            {"alpha": 1.0, "beta": 1.0, "gamma": 1.0},
+        )
+    )
+
+    assert len(suggestions) == 3
+    assert all(
+        math.isfinite(item.confidence)
+        and 0.0 <= item.confidence <= 1.0
+        for item in suggestions
+    )
+
+
 def test_duplicate_graph_terms_and_papers_do_not_create_duplicate_suggestions():
     from src.analysis.topic_suggestion import recommend_topics
 
@@ -451,6 +656,36 @@ def test_duplicate_graph_terms_and_papers_do_not_create_duplicate_suggestions():
     ]
     assert len(suggestions) == 3
     assert all(len(set(item.representative_paper_ids)) == 3 for item in suggestions)
+
+
+def test_conflicting_duplicate_records_do_not_depend_on_input_order():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    report, _graph, citation_graph, papers = sufficient_inputs()
+    graph = nx.Graph()
+    for term in ("alpha", "beta", "gamma"):
+        graph.add_node(term, term=term)
+    graph.add_edge("alpha", "beta")
+    conflict = deepcopy(papers[0])
+    conflict.keywords = ["zeta"]
+    forward_papers = papers + [conflict]
+    reverse_papers = list(reversed(papers + [conflict]))
+
+    forward = recommend_topics(
+        report,
+        graph,
+        citation_graph,
+        forward_papers,
+    )
+    reverse = recommend_topics(
+        report,
+        graph,
+        citation_graph,
+        reverse_papers,
+    )
+
+    assert forward == reverse
+    assert all(item.representative_paper_ids for item in forward)
 
 
 @pytest.mark.parametrize(
@@ -489,6 +724,31 @@ def test_uninterpretable_inputs_return_no_suggestions(
     )
     assert messages
     assert any("无法解析" in message for message in messages)
+
+
+@pytest.mark.parametrize("citation_graph", [None, {}, nx.Graph()])
+def test_malformed_or_undirected_citation_graph_fails_closed(citation_graph):
+    from src.analysis.topic_suggestion import (
+        explain_suggestion_readiness,
+        recommend_topics,
+    )
+
+    report, graph, _citation_graph, papers = sufficient_inputs()
+
+    assert recommend_topics(
+        report,
+        graph,
+        citation_graph,
+        papers,
+    ) == []
+    messages = explain_suggestion_readiness(
+        report,
+        graph,
+        citation_graph,
+        papers,
+    )
+    assert any("引用图" in message for message in messages)
+    assert all("数据满足" not in message for message in messages)
 
 
 def test_malformed_term_metadata_is_uninterpretable_not_a_crash():
@@ -580,9 +840,14 @@ def test_ready_readiness_and_public_exports_are_available():
 
     inputs = symmetric_inputs(["alpha", "beta", "gamma"])
     messages = explain_suggestion_readiness(*inputs)
+    suggestions = recommend_topics(*inputs)
+    hints = get_type_hints(recommend_topics)
 
     assert messages
     assert any("满足" in message for message in messages)
+    assert hints["citation_graph"] is nx.DiGraph
+    assert all("图度中心性原值=" in item.reason for item in suggestions)
+    assert all("引用支持=" in item.reason for item in suggestions)
     assert ExportedTopicSuggestion is TopicSuggestion
     assert exported_readiness is explain_suggestion_readiness
     assert exported_recommend_topics is recommend_topics

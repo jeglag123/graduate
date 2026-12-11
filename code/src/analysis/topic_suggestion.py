@@ -67,7 +67,7 @@ class _PreparedInputs:
 def recommend_topics(
     trend_report: TrendReport,
     keyword_graph: nx.Graph,
-    citation_graph: nx.Graph,
+    citation_graph: nx.DiGraph,
     papers: list[Paper],
     top_n: int = 5,
 ) -> list[TopicSuggestion]:
@@ -144,9 +144,15 @@ def recommend_topics(
                 f"{candidate.growth_rate:.2%}。"
             ),
             reason=(
-                f"趋势频次、增长率、关键词图中心性、代表论文"
-                f"（{representative_ids}）的引用支持共同形成"
-                f"置信度 {confidence:.3f}；该结果仅作为趋势线索，"
+                f"频次信号={frequency_signal:.3f}，"
+                f"增长率={candidate.growth_rate:.2%}，"
+                f"图度中心性原值={candidate.centrality:.6f}"
+                f"（信号={centrality_signal:.3f}），"
+                f"引用支持={candidate.citation_support}；"
+                f"代表论文（{representative_ids}）。"
+                "置信度=0.35×频次信号+0.25×增长率信号"
+                "+0.20×中心性信号+0.20×引用信号，"
+                f"当前为 {confidence:.3f}；该结果仅作为趋势线索，"
                 "不替代人工文献判断。"
             ),
             confidence=confidence,
@@ -169,7 +175,7 @@ def recommend_topics(
 def explain_suggestion_readiness(
     trend_report: TrendReport,
     keyword_graph: nx.Graph,
-    citation_graph: nx.Graph,
+    citation_graph: nx.DiGraph,
     papers: list[Paper],
     top_n: int = 5,
 ) -> list[str]:
@@ -212,6 +218,13 @@ def _prepare_inputs(
         )
         critical_error = True
 
+    if not isinstance(citation_graph, nx.DiGraph):
+        messages.append(
+            "引用图无法解析：citation_graph 必须是 NetworkX DiGraph；"
+            "空 DiGraph 可表示无引用数据。"
+        )
+        critical_error = True
+
     if not isinstance(papers, list) or any(
         not isinstance(paper, Paper)
         for paper in papers
@@ -222,10 +235,6 @@ def _prepare_inputs(
         critical_error = True
 
     if critical_error:
-        if not isinstance(citation_graph, nx.Graph):
-            messages.append(
-                "引用图无法解析：引用支持指标将按 0 处理。"
-            )
         return _PreparedInputs((), tuple(_deduplicate_messages(messages)))
 
     paper_index = _build_paper_index(papers)
@@ -257,7 +266,16 @@ def _prepare_inputs(
             "关键词图不可用：图为空，无法提供共现或中心性依据。"
         )
 
-    trend_records = _build_trend_records(trend_report)
+    trend_records, rejected_trends = _build_trend_records(
+        trend_report,
+        set(known_years.values()),
+    )
+    if rejected_trends:
+        messages.append(
+            "趋势数据不可解释："
+            f"{rejected_trends} 个关键词的观测年份、基期频次或增长率"
+            "与输入论文不一致，已排除。"
+        )
     if not trend_records:
         messages.append(
             "趋势数据不足：没有关键词具备两个可比较观测年份的频次。"
@@ -353,6 +371,10 @@ def _prepare_inputs(
             f"{len(candidates)} 个关键词同时具备趋势、关键词图节点和"
             "代表论文，至少需要 3 个。"
         )
+    elif not _valid_top_n(top_n):
+        messages.append(
+            "输出被阻止：top_n 无效，候选数据虽存在但不会生成建议。"
+        )
     else:
         messages.append(
             "数据满足选题线索生成条件："
@@ -367,7 +389,11 @@ def _prepare_inputs(
     return _PreparedInputs(
         tuple(candidates),
         tuple(_deduplicate_messages(messages)),
-        is_ready=fundamental_data_ready and len(candidates) >= 3,
+        is_ready=(
+            fundamental_data_ready
+            and len(candidates) >= 3
+            and _valid_top_n(top_n)
+        ),
     )
 
 
@@ -396,19 +422,23 @@ def _build_paper_index(papers: list[Paper]) -> dict[str, Paper]:
     }
 
 
-def _paper_quality(paper: Paper) -> tuple[int, int, str, str]:
+def _paper_quality(
+    paper: Paper,
+) -> tuple[int, int, str, str, tuple[str, ...]]:
     year = _coerce_year(paper.year)
     return (
         1 if year is not None else 0,
         _coerce_non_negative_int(paper.citation_count),
         str(paper.title).casefold(),
         str(paper.title),
+        tuple(sorted(_paper_terms(paper))),
     )
 
 
 def _build_trend_records(
     trend_report: TrendReport,
-) -> dict[str, _TrendRecord]:
+    allowed_years: set[int],
+) -> tuple[dict[str, _TrendRecord], int]:
     frequency_by_term: dict[str, dict[int, int]] = {}
     raw_frequency_mapping = getattr(
         trend_report,
@@ -428,7 +458,7 @@ def _build_trend_records(
         ) > _frequency_rank(existing):
             frequency_by_term[term] = frequency
 
-    growth_by_term: dict[str, float | None] = {}
+    growth_by_term: dict[str, list[float | None]] = {}
     raw_growth_mapping = getattr(trend_report, "growth_rates", {})
     if not isinstance(raw_growth_mapping, Mapping):
         raw_growth_mapping = {}
@@ -437,12 +467,7 @@ def _build_trend_records(
         if term is None:
             continue
         growth = _coerce_growth(raw_growth)
-        existing = growth_by_term.get(term)
-        if existing is None or (
-            growth is not None
-            and (not math.isfinite(existing) or growth > existing)
-        ):
-            growth_by_term[term] = growth
+        growth_by_term.setdefault(term, []).append(growth)
 
     raw_declining = getattr(trend_report, "declining_keywords", [])
     if not isinstance(raw_declining, (list, tuple, set, frozenset)):
@@ -458,16 +483,31 @@ def _build_trend_records(
     )
 
     records: dict[str, _TrendRecord] = {}
+    rejected = 0
     for term in sorted(frequency_by_term):
         frequency = frequency_by_term[term]
-        growth = growth_by_term.get(term)
-        if growth is None and not _explicit_growth_is_none(
-            trend_report,
-            term,
-        ):
-            growth = calculate_growth_rate(frequency)
-        if growth is None or not math.isfinite(growth):
+        if len(frequency) < 2 or not set(frequency).issubset(allowed_years):
+            rejected += 1
             continue
+        derived_growth = calculate_growth_rate(frequency)
+        if derived_growth is None:
+            rejected += 1
+            continue
+        explicit_growth = growth_by_term.get(term)
+        if explicit_growth is not None:
+            if any(
+                growth is None
+                or not math.isclose(
+                    growth,
+                    derived_growth,
+                    rel_tol=1e-9,
+                    abs_tol=1e-12,
+                )
+                for growth in explicit_growth
+            ):
+                rejected += 1
+                continue
+        growth = derived_growth
         if term in declining or growth < -stable_band:
             continue
         records[term] = _TrendRecord(
@@ -476,20 +516,7 @@ def _build_trend_records(
             growth_rate=growth,
             total_frequency=sum(frequency.values()),
         )
-    return records
-
-
-def _explicit_growth_is_none(
-    trend_report: TrendReport,
-    normalized_term: str,
-) -> bool:
-    growth_mapping = getattr(trend_report, "growth_rates", {})
-    if not isinstance(growth_mapping, Mapping):
-        return False
-    for raw_term, raw_growth in growth_mapping.items():
-        if _normalize_term(raw_term) == normalized_term:
-            return raw_growth is None
-    return False
+    return records, rejected
 
 
 def _build_graph_records(
@@ -539,32 +566,22 @@ def _build_graph_records(
 
 def _build_citation_support(
     paper_index: dict[str, Paper],
-    citation_graph: Any,
+    citation_graph: nx.DiGraph,
     messages: list[str],
 ) -> dict[str, int]:
     graph_links: dict[str, int] = {}
-    if isinstance(citation_graph, nx.Graph):
-        for paper_id in paper_index:
-            if paper_id not in citation_graph:
-                graph_links[paper_id] = 0
-                continue
-            try:
-                degree = (
-                    citation_graph.in_degree(paper_id)
-                    if citation_graph.is_directed()
-                    else citation_graph.degree(paper_id)
-                )
-            except (KeyError, TypeError, nx.NetworkXError):
-                degree = 0
-            graph_links[paper_id] = _coerce_non_negative_int(degree)
-        if citation_graph.number_of_nodes() == 0:
-            messages.append(
-                "引用图为空：引用支持指标按 0 计算，不影响其他明示指标。"
-            )
-    else:
-        graph_links = {paper_id: 0 for paper_id in paper_index}
+    for paper_id in paper_index:
+        if paper_id not in citation_graph:
+            graph_links[paper_id] = 0
+            continue
+        try:
+            degree = citation_graph.in_degree(paper_id)
+        except (KeyError, TypeError, nx.NetworkXError):
+            degree = 0
+        graph_links[paper_id] = _coerce_non_negative_int(degree)
+    if citation_graph.number_of_nodes() == 0:
         messages.append(
-            "引用图无法解析：引用支持指标将按 0 计算。"
+            "引用图为空：引用支持指标按 0 计算，不影响其他明示指标。"
         )
 
     return {
@@ -716,7 +733,7 @@ def _finite_non_negative(value: Any) -> float:
 def _normalize_signal(value: float, maximum: float) -> float:
     if maximum <= 0:
         return 0.0
-    return min(1.0, max(0.0, float(value) / float(maximum)))
+    return min(1.0, max(0.0, value / maximum))
 
 
 def _clean_id(value: Any) -> str | None:
