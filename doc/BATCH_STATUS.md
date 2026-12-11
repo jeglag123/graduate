@@ -26,7 +26,7 @@
 | 7 | arXiv Adapter | DONE | `63d06bd` | `python -m pytest` → 286 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 8 | 关键词与趋势分析 | DONE | `936c128` | `python -m pytest` → 331 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 9 | 关键词图与引用网络 | DONE | `14c2844` | `python -m pytest` → 364 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 10 | 选题建议 | PENDING | - | - |
+| 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | PENDING | - | - |
 | 12 | 导出与全链路验收 | PENDING | - | - |
 
@@ -475,4 +475,63 @@ exit 0
 - 图指标基于观测到的简单 `nx.Graph` / `nx.DiGraph`；`MultiGraph`、`MultiDiGraph` 和自定义图子类不在本批次契约内。
 - 真实引用数据中的引用方向解释、API 字段漂移和自引规模需在完整数据链路中验证。
 - 选题建议对图指标的消费属于 Batch 10；图可视化和完整图文件导出属于后续前端/导出批次，本批次未实现。
+
+
+### Batch 10：可解释选题建议
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `a56d8aa16767ef6384d38af54fb2cbcd30359c74`：新增趋势、关键词图、引用图和代表论文驱动的可解释选题建议、数据就绪度说明、明示指标置信度、稳定排序和 23 个离线测试。
+- `033f0cd242d62e0126d4fd20b8ea99c7aa11943e`：修复双子代理 Reviewer 发现的引用图失败关闭、趋势窗口与增长率矛盾、重复论文顺序依赖、无效 `top_n` 就绪文案、极端整数溢出和置信度指标审计问题，并补充回归测试。
+
+**实现：**
+
+- 新增 `recommend_topics(trend_report, keyword_graph, citation_graph, papers, top_n=5) -> list[TopicSuggestion]`。
+- 新增 `explain_suggestion_readiness(...) -> list[str]`，明确说明论文数量、有效年份、关键词图、趋势窗口、代表论文、引用图、候选数量和 `top_n` 条件。
+- `TopicSuggestion` 包含 `title`、`keywords`、`representative_paper_ids`、`trend_evidence`、`reason` 和 `confidence`，并由 `src.analysis` 公开导出。
+- 数据充分时默认输出至少 3 条线索；论文不足、单篇论文、缺少年份、关键词图为空、趋势窗口不足、代表论文缺失或输入无法解释时返回空列表。
+- 关键词趋势必须至少包含两个已观测年份，观测年份必须是输入论文年份的子集，基期频次必须为正，并与趋势报告中的增长率保持一致；单年、零基期、冲突年份和矛盾增长率不会生成建议。
+- 引用图必须是 `networkx.DiGraph`；空 `DiGraph` 表示暂无引用关系并按零引用支持计算，错误类型或无向图会失败关闭并返回空列表。
+- 关键词图使用 `compute_graph_metrics` 的度中心性；代表论文按引用图入度、论文引用数、年份和稳定 ID 选择。重复论文 ID 使用包含关键词签名的稳定决胜规则，不受输入顺序影响。
+- 置信度被限制在 `[0, 1]`，只使用趋势总频次、报告增长率、关键词图度中心性和代表论文引用支持四项明示指标。当前权重为 `0.35 / 0.25 / 0.20 / 0.20`，并在理由文本中给出信号值、中心性原值和引用支持。
+- 同一等价输入使用规范化词项、完整分数决胜和稳定论文 ID 排序；无效或并列分数不会造成随机输出。
+- 不输出“自动发现研究空白”等结论，所有建议文本均定位为趋势线索和人工文献判断的辅助。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_topic_suggestion.py -q
+35 passed
+
+python -m pytest
+399 passed in 1.16s
+
+python -m compileall src tests
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次按要求只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
+
+- Reviewer A 发现：错误类型或无向引用图仍可生成建议；重复论文质量并列时代表论文受输入顺序影响；无效 `top_n` 的就绪文案与空返回矛盾；单年份频次可凭显式增长率生成趋势；超大整数指标可能溢出。
+- Reviewer B 发现：趋势窗口和增长率必须由观测频次验证并与论文年份一致；畸形引用图必须独立测试失败关闭；置信度测试需证明四项指标分别贡献；理由文本需显示中心性和引用支持值；公开注解应为 `nx.DiGraph`；冲突重复论文需稳定决胜；无效 `top_n` 不得同时报告“数据满足”。
+- 上述 Important 与 Minor 问题均先补失败测试再修复，覆盖引用图失败关闭、单年/冲突年份/矛盾增长率、重复记录重排、无效 `top_n`、超大整数、四项置信度指标单独贡献、公开类型注解和数值理由审计。
+- 修复后重新运行聚焦测试、完整测试、编译和差异检查；未开启第二次 Reviewer，无未处理 Review finding。
+
+**遗留项：**
+
+- Batch 10 全部测试为本地合成数据测试，不访问真实学术 API；真实主题语料上的建议质量、置信度区分度和稳定性尚未做基准评估。
+- 置信度是透明的启发式排序分数，不是统计概率，也未完成真实用户或专家标注校准；后续实验阶段应结合人工选题判断评估。
+- 当前每条建议以单一规范化关键词为锚点，关键词图只用于中心性和代表论文支撑，不生成多词主题聚类。
+- 选题建议的前端展示、报告导出和实时交互属于后续前端/导出批次，本批次未实现。
+- 代表论文和引用支持依赖上游去重后的 `Paper` 数据与有效 `Citation` 图；上游字段漂移和真实引用覆盖率仍需在完整链路中验证。
 
