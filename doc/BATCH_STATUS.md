@@ -11,7 +11,7 @@
 - `PENDING`：尚未开始
 - `IN_PROGRESS`：当前独立对话正在执行
 - `BLOCKED`：外部条件阻断，已记录原因
-- `DONE`：验证、Reviewer、提交和清理均完成
+- `DONE`：批次实现、验证、自查、提交和清理均完成；Reviewer 按最终统一审查策略执行
 
 ## 总览
 
@@ -30,7 +30,7 @@
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
 | 13 | 缓存、来源状态与趋势正确性 | DONE | `d0db576`, `5086f56` + 状态收尾提交 | `python -m pytest` → 492 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 14 | Adapter、Pipeline 与引用口径 | IN_PROGRESS | `690f593` | 待收尾与统一最终审查 |
+| 14 | Adapter、Pipeline 与引用口径 | DONE | `690f593`, `eec1bb5` + 状态收尾提交 | `python -m pytest` → 517 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；按计划不单独启动 Reviewer，留待 Batch 18 统一审查 |
 | 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
 | 16 | React 工作台与设计系统 | PENDING | - | - |
 | 17 | Recharts 分析视图与导出 | PENDING | - | - |
@@ -742,28 +742,36 @@ exit 0
 
 ### Batch 14：Adapter、Pipeline 与引用口径
 
-**状态：** IN_PROGRESS
+**状态：** DONE
 
 **开始时间：** 2026-12-12
 
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `690f593`：实现 Semantic Scholar 相关度检索与 API Key、Crossref 分页、四源统一归一化、引用记录/唯一边数分离、未匹配诊断、pipeline 逐源状态、Author/Venue 主结果和关键词图规模统计。
+- `eec1bb5`：收尾审查修复 Crossref 非 `ok` 响应误接受、Semantic Scholar 相关度分页越界请求、四源请求年份范围不一致，以及合并论文作者只取代表来源导致漏作者的问题。
+- Batch 14 状态收尾提交：写入最终验证结果、统一审查策略和 Batch 15 交接信息。
+
 **实现：**
 
-- Semantic Scholar 改用 relevance search，先按服务端主题相关度取回结果，再在结果内按引用数和稳定论文 ID 排序；相关度检索上限为 1,000 条，超过上限会在联网前明确失败。
+- Semantic Scholar 改用 relevance search，先按服务端主题相关度取回结果，再在结果内按引用数和稳定论文 ID 排序；相关度检索上限为 1,000 条，超过上限会在联网前明确失败，分页也不会越过相关度接口的 1,000 条窗口。
 - Semantic Scholar 支持调用参数或服务端 `S2_API_KEY`，Key 不进入缓存键和请求参数；默认不请求嵌套 `references`，`include_references=True` 时才增加 `references.title`、`references.year`、`references.externalIds`，并在 README 中记录额外请求成本。
-- Crossref 按单页最多 1,000 条使用 `offset` 分页，每页独立缓存；校验 `rows`、`total-results`、空页、跨页总量变化和异常状态，达到请求上限或来源总量后停止。
-- 四个 Adapter 统一通过 `normalize_paper_for_year_range` 过滤缺失、无效或越界年份，并保持关键词小写、来源列表和原始响应口径一致。
+- Crossref 按单页最多 1,000 条使用 `offset` 分页，每页独立缓存；校验顶层 `status=ok`、`rows`、`total-results`、空页和跨页总量变化，达到请求上限或来源总量后停止。
+- 四个 Adapter 统一通过 `normalize_paper_for_year_range` 过滤缺失、无效或越界年份，并在联网前统一拒绝不在 1-9999 范围内的请求年份；关键词小写、来源列表和原始响应口径保持一致。
 - Citation 提取新增 `CitationExtractionResult`，记录候选引用数、未匹配数和原因；`PipelineResult` 分开记录引用记录数、引用图唯一边数和未匹配原因。
 - `run_pipeline` 接受 `source_results` 和外部未匹配引用原因，逐组件隔离分析异常；`PipelineResult` 保留来源 success/empty/failed、错误、作者、期刊和引用诊断。
-- 新增保守的 `align_venues`，仅按标准化后完全一致的 venue 名称合并；作者对齐继续沿用原有保守策略。
+- 新增保守的 `align_venues`，仅按标准化后完全一致的 venue 名称合并；作者对齐继续沿用原有保守策略，并用去重论文的作者并集补全代表来源 `raw` 中缺失的姓名。
 - 关键词图支持复用已抽取关键词，默认每条边至少覆盖 2 篇论文，每篇最多使用 10 个词项，并在 `graph.graph` / `keyword_graph_stats` 中记录候选边、截断和实际规模。
 - Markdown/CSV 导出新增作者、期刊、引用覆盖原因和关键词图规模。
 
-**Reviewer 前验证：**
+**验证命令与结果：**
 
 ```text
 cd code
 python -m pytest
-506 passed in 8.83s
+517 passed in 5.80s
 
 python -m compileall src app.py
 exit 0
@@ -772,7 +780,16 @@ git diff --check
 exit 0
 ```
 
-**Reviewer 记录：** 待最终双子代理 Reviewer。
+**统一审查策略：**
 
-**遗留项：** 待 Reviewer 结束和最终验证后确认。
+- 按 `54bbe6c` 更新后的 Web 重构计划，Batch 13-18 分模块阶段不单独开启 Reviewer，也不创建子代理。
+- 本批次由收尾开发智能体逐项审查 Adapter 契约、引用口径、Pipeline 状态、Author/Venue 和关键词图规模，并以失败测试先行修复确认问题。
+- 全部模块完成并通过 Batch 18 后，由总调度员统一启动最多两个独立智能体，分别进行代码/数据审查和端到端运行/视觉测试；统一修复后再做最终提交。
+- 本记录不声称 Batch 14 已完成最终独立审查。
+
+**遗留项：**
+
+- 本批次测试全部使用 fake session、临时缓存或本地 fixture，未访问真实外部 API；真实 Crossref 深分页、Semantic Scholar 限流和四源字段漂移仍需在最终验收阶段联网验证。
+- Semantic Scholar 只使用前 1,000 条相关度窗口；若年份过滤或规范化去重消耗了窗口内记录，可能返回少于请求上限的结果，这是接口上限下的预期行为。
+- 最终独立代码/数据审查和端到端运行/视觉测试统一留待 Batch 18，不在本批次提前启动。
 
