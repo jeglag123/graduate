@@ -111,7 +111,16 @@ def _render_result_header(result: MultiSourceFetchResult) -> None:
     )
 
 
-def _render_metrics(result: MultiSourceFetchResult) -> None:
+def _render_metrics(
+    result: MultiSourceFetchResult,
+    bundle: AnalysisBundle | None = None,
+) -> None:
+    citation_edge_count = (
+        bundle.citation_graph.number_of_edges()
+        if _is_analysis_bundle(bundle)
+        and bundle.citation_graph is not None
+        else 0
+    )
     with st.container(horizontal=True, gap="small"):
         st.metric(
             "去重后论文",
@@ -131,6 +140,16 @@ def _render_metrics(result: MultiSourceFetchResult) -> None:
         st.metric(
             "引用记录",
             f"{result.citation_count:,}",
+            border=True,
+        )
+        st.metric(
+            "引用图唯一边",
+            f"{citation_edge_count:,}",
+            border=True,
+        )
+        st.metric(
+            "未匹配引用",
+            f"{result.unmatched_citation_count:,}",
             border=True,
         )
     st.caption(
@@ -377,7 +396,30 @@ def _render_citations(
     if bundle.citation_graph is None:
         st.error("引用图未生成，请查看上方组件提示。")
         return
-    if result.citation_count == 0:
+    edge_count = bundle.citation_graph.number_of_edges()
+    st.caption(
+        f"候选引用记录 {result.candidate_reference_count:,} · "
+        f"匹配引用记录 {result.citation_count:,} · "
+        f"引用图唯一边 {edge_count:,} · "
+        f"未匹配 {result.unmatched_citation_count:,}"
+    )
+    if result.unmatched_citation_reasons:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "未匹配原因": reason,
+                        "记录数": count,
+                    }
+                    for reason, count in sorted(
+                        result.unmatched_citation_reasons.items()
+                    )
+                ]
+            ),
+            hide_index=True,
+            key="citation_unmatched_reason_table",
+        )
+    if edge_count == 0:
         st.info(
             "当前来源响应未提供可匹配到结果集的引用记录。",
             icon=":material/info:",
@@ -799,7 +841,7 @@ else:
             _render_source_table(result)
 
         if result.has_papers:
-            _render_metrics(result)
+            _render_metrics(result, bundle)
             _render_export_buttons(result, bundle)
             _render_pipeline_errors(bundle)
             view = st.segmented_control(

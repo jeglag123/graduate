@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from src.models import Paper, Venue
+from src.processing.normalize import normalize_paper
 from src.utils.errors import ValidationError
 
 
@@ -22,12 +23,10 @@ def align_venues(papers: list[Paper]) -> list[Venue]:
 
     by_name: dict[str, dict[str, Paper]] = {}
     for paper in papers:
-        name = _clean_venue(paper.venue)
-        if name is None:
+        venue_record = _paper_venue(paper)
+        if venue_record is None:
             continue
-        normalized = " ".join(
-            unicodedata.normalize("NFKC", name).casefold().split()
-        )
+        name, normalized, venue_sources = venue_record
         paper_id = str(paper.paper_id)
         existing = by_name.setdefault(normalized, {}).get(paper_id)
         if existing is None or _paper_quality(paper) > _paper_quality(existing):
@@ -72,7 +71,11 @@ def align_venues(papers: list[Paper]) -> list[Venue]:
                 source=_venue_sources(
                     source
                     for paper in ordered
-                    for source in paper.source
+                    for source in (
+                        _paper_venue(paper)[2]
+                        if _paper_venue(paper) is not None
+                        else []
+                    )
                 ),
             )
         )
@@ -124,6 +127,77 @@ def _venue_sources(values: Iterable[Any]) -> list[str]:
         if normalized and normalized not in sources:
             sources.append(normalized)
     return sorted(sources)
+
+
+def _paper_venue(paper: Paper) -> tuple[str, str, list[str]] | None:
+    mentions: list[tuple[str, str, list[str]]] = []
+    for record in paper.source_records:
+        if not isinstance(record, dict):
+            continue
+        raw = record.get("raw")
+        if not isinstance(raw, dict):
+            continue
+        sources = _record_sources(record)
+        if not sources:
+            continue
+        for source in sources:
+            try:
+                venue = normalize_paper(raw, source).venue
+            except ValidationError:
+                continue
+            name = _clean_venue(venue)
+            if name is not None:
+                mentions.append(
+                    (name, _normalize_venue(name), sources)
+                )
+                break
+
+    if not mentions and paper.venue is not None:
+        name = _clean_venue(paper.venue)
+        if name is not None:
+            mentions.append(
+                (name, _normalize_venue(name), _paper_sources(paper))
+            )
+    if not mentions:
+        return None
+
+    paper_name = _clean_venue(paper.venue)
+    target = (
+        _normalize_venue(paper_name)
+        if paper_name is not None
+        else min(item[1] for item in mentions)
+    )
+    matching = [item for item in mentions if item[1] == target]
+    if not matching:
+        return None
+    names = sorted(
+        {item[0] for item in matching},
+        key=lambda value: (value.casefold(), value),
+    )
+    sources = _venue_sources(
+        source
+        for item in matching
+        for source in item[2]
+    )
+    return names[0], target, sources
+
+
+def _record_sources(record: dict[str, Any]) -> list[str]:
+    return _venue_sources(
+        [record.get("source")]
+        if isinstance(record.get("source"), str)
+        else record.get("source", [])
+    )
+
+
+def _paper_sources(paper: Paper) -> list[str]:
+    return _venue_sources(paper.source)
+
+
+def _normalize_venue(name: str) -> str:
+    return " ".join(
+        unicodedata.normalize("NFKC", name).casefold().split()
+    )
 
 
 def _clean_venue(value: Any) -> str | None:

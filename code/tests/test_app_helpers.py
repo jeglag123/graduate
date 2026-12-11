@@ -705,6 +705,68 @@ def test_source_status_table_only_shows_errors_for_failed_sources(
     assert "请求失败" not in errors.values()
 
 
+def test_citation_view_shows_record_edge_and_unmatched_diagnostics(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    paper = make_paper(
+        "crossref:10.1000/citation-diagnostics",
+        doi="10.1000/citation-diagnostics",
+        title="Citation diagnostics paper",
+        source=["crossref"],
+        raw={
+            "DOI": "10.1000/citation-diagnostics",
+            "title": ["Citation diagnostics paper"],
+            "issued": {"date-parts": [[2024]]},
+            "reference": [{"DOI": "10.1000/missing"}],
+        },
+    )
+    fetchers, _calls = fetch_by_source(crossref=[paper])
+    ui_result = fetch_papers(
+        "citation diagnostics",
+        2024,
+        2024,
+        ["crossref"],
+        1,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("citation diagnostics")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["引用记录"] == "0"
+    assert metrics["引用图唯一边"] == "0"
+    assert metrics["未匹配引用"] == "1"
+
+    app.segmented_control[0].set_value("引用")
+    app.run(timeout=10)
+
+    reason_table = next(
+        frame.value
+        for frame in app.dataframe
+        if "未匹配原因" in frame.value.columns
+    )
+    assert reason_table.to_dict("records") == [
+        {
+            "未匹配原因": "reference_not_in_result_set",
+            "记录数": 1,
+        }
+    ]
+
+
 def test_streamlit_app_renders_all_failed_state(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
@@ -1209,6 +1271,147 @@ def test_pipeline_result_from_ui_includes_empty_sources_in_source_counts():
         "crossref": 1,
         "arxiv": 0,
     }
+
+
+def test_ui_pipeline_path_preserves_cross_source_entities_and_citation_diagnostics(
+    tmp_path,
+):
+    import csv
+
+    from src.models import Paper
+    from src.utils.export import export_report
+    from src.visualization.app_helpers import (
+        build_analysis_bundle,
+        build_pipeline_result_from_fetch_result,
+    )
+
+    cited = Paper(
+        paper_id="crossref:10.1000/cited",
+        doi="10.1000/cited",
+        title="Cited systems paper",
+        year=2023,
+        venue="Journal of Reliable Systems",
+        authors=["Carol Lee"],
+        source=["crossref"],
+        raw={
+            "DOI": "10.1000/cited",
+            "title": ["Cited systems paper"],
+            "issued": {"date-parts": [[2023]]},
+            "container-title": ["Journal of Reliable Systems"],
+            "author": [{"given": "Carol", "family": "Lee"}],
+        },
+    )
+    citing_crossref = Paper(
+        paper_id="crossref:10.1000/citing",
+        doi="10.1000/citing",
+        title="Citing systems paper",
+        year=2024,
+        venue="Journal of Reliable Systems",
+        authors=["Alice Smith"],
+        source=["crossref"],
+        raw={
+            "DOI": "10.1000/citing",
+            "title": ["Citing systems paper"],
+            "issued": {"date-parts": [[2024]]},
+            "container-title": ["Journal of Reliable Systems"],
+            "author": [
+                {
+                    "given": "Alice",
+                    "family": "Smith",
+                    "affiliation": [{"name": "Cross University"}],
+                }
+            ],
+            "reference": [
+                {"DOI": "10.1000/cited"},
+                {"DOI": "10.1000/missing"},
+            ],
+        },
+    )
+    citing_openalex = Paper(
+        paper_id="openalex:10.1000/citing",
+        doi="10.1000/citing",
+        title="Citing systems paper",
+        year=2024,
+        venue=None,
+        authors=["Bob Jones"],
+        source=["openalex"],
+        raw={
+            "id": "https://openalex.org/W2",
+            "doi": "https://doi.org/10.1000/citing",
+            "title": "Citing systems paper",
+            "publication_year": 2024,
+            "authorships": [
+                {
+                    "author": {"display_name": "Bob Jones"},
+                    "institutions": [{"display_name": "Open University"}],
+                }
+            ],
+        },
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[cited, citing_crossref],
+        openalex=[citing_openalex],
+        arxiv=RateLimitError("rate limited"),
+    )
+    result = fetch_papers(
+        "reliable systems",
+        2023,
+        2024,
+        ["crossref", "openalex", "arxiv"],
+        5,
+        fetchers=fetchers,
+    )
+
+    bundle = build_analysis_bundle(result)
+    pipeline_result = build_pipeline_result_from_fetch_result(
+        result,
+        bundle,
+    )
+
+    authors = {author.name: author for author in pipeline_result.authors}
+    assert set(authors) == {"Alice Smith", "Bob Jones", "Carol Lee"}
+    assert authors["Alice Smith"].affiliation == "Cross University"
+    assert authors["Alice Smith"].source == ["crossref"]
+    assert authors["Bob Jones"].affiliation == "Open University"
+    assert authors["Bob Jones"].source == ["openalex"]
+    assert all(
+        venue.source == ["crossref"]
+        for venue in pipeline_result.venues
+    )
+    assert pipeline_result.candidate_reference_count == 2
+    assert pipeline_result.citation_record_count == 1
+    assert pipeline_result.citation_edge_count == 1
+    assert pipeline_result.unmatched_citation_reasons == {
+        "reference_not_in_result_set": 1
+    }
+    assert pipeline_result.source_statuses == {
+        "arxiv": "failed",
+        "crossref": "success",
+        "openalex": "success",
+    }
+
+    csv_path = export_report(
+        pipeline_result,
+        "csv",
+        output_dir=tmp_path,
+    )
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    summary = {
+        row["item"]: row["value"]
+        for row in rows
+        if row["section"] == "统计摘要"
+    }
+    assert summary["候选引用记录"] == "2"
+    assert summary["引用记录数"] == "1"
+    assert summary["引用图唯一边数"] == "1"
+    assert summary["未匹配引用记录"] == "1"
+    markdown_path = export_report(
+        pipeline_result,
+        "markdown",
+        output_dir=tmp_path,
+    )
+    assert "候选引用记录" in markdown_path.read_text(encoding="utf-8")
 
 
 def test_analysis_bundle_helper_isolates_one_component_failure(monkeypatch):

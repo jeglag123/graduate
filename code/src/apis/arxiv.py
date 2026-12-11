@@ -112,7 +112,7 @@ def fetch_arxiv_papers(
             limit,
         )
     except Exception:
-        response_cache.delete(cache_key)
+        response_cache.delete_if_payload(cache_key, xml_text)
         raise
 
 

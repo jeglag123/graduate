@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from typing import Any
@@ -104,7 +105,8 @@ def _fetch_pages(
     seen_paper_ids: set[str] = set()
     seen_items = 0
     expected_total: int | None = None
-    offset = 0
+    cursor = "*"
+    seen_cursors = {cursor}
 
     while len(papers) < limit:
         rows = min(CROSSREF_MAX_PER_PAGE, limit - len(papers))
@@ -113,7 +115,7 @@ def _fetch_pages(
             start_year,
             end_year,
             rows,
-            offset,
+            cursor,
         )
         cache_key = build_cache_key(
             "crossref",
@@ -135,7 +137,10 @@ def _fetch_pages(
         )
 
         try:
-            items, total = _parse_crossref_page(payload, rows)
+            items, total, next_cursor = _parse_crossref_page(
+                payload,
+                rows,
+            )
             if expected_total is None:
                 expected_total = total
             elif total != expected_total:
@@ -146,7 +151,7 @@ def _fetch_pages(
                 raise SerializationError(
                     "Crossref returned more items than its reported total"
                 )
-            if not items and seen_items < min(limit, total):
+            if not items and seen_items < total:
                 raise SerializationError(
                     "Crossref returned an empty page before the reported total"
                 )
@@ -164,15 +169,31 @@ def _fetch_pages(
                 if len(papers) >= limit:
                     break
         except Exception:
-            response_cache.delete(cache_key)
+            response_cache.delete_if_payload(cache_key, payload)
             raise
 
         seen_items += len(items)
-        offset += len(items)
-        if not items or offset >= total:
+        if seen_items >= total or len(papers) >= limit:
             break
+        if not items:
+            raise SerializationError(
+                "Crossref returned an empty page before the reported total"
+            )
+        if next_cursor is None:
+            raise SerializationError(
+                "Crossref reached the final page before the reported total"
+            )
+        if next_cursor in seen_cursors:
+            raise SerializationError(
+                "Crossref returned a repeated pagination cursor"
+            )
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
 
-    return papers[:limit]
+    return sorted(
+        papers,
+        key=_paper_stable_order,
+    )[:limit]
 
 
 def _page_params(
@@ -180,7 +201,7 @@ def _page_params(
     start_year: int,
     end_year: int,
     rows: int,
-    offset: int,
+    cursor: str,
 ) -> dict[str, Any]:
     return {
         "query": topic.strip(),
@@ -189,7 +210,9 @@ def _page_params(
             f"until-pub-date:{end_year}-12-31"
         ),
         "rows": rows,
-        "offset": offset,
+        "cursor": cursor,
+        "sort": "score",
+        "order": "desc",
     }
 
 
@@ -298,7 +321,7 @@ def _fetch_json_with_retries(
 def _parse_crossref_page(
     payload: dict[str, Any],
     requested_rows: int,
-) -> tuple[list[dict[str, Any]], int]:
+) -> tuple[list[dict[str, Any]], int, str | None]:
     if not isinstance(payload, dict):
         raise SerializationError("Crossref payload must be a JSON object")
     if payload.get("status") != "ok":
@@ -325,7 +348,14 @@ def _parse_crossref_page(
             raise SerializationError(
                 "Crossref item must be a JSON object"
             )
-    return items, total
+    next_cursor = message.get("next-cursor")
+    if next_cursor is not None:
+        if not isinstance(next_cursor, str) or not next_cursor.strip():
+            raise SerializationError(
+                "Crossref next-cursor must be a non-empty string or null"
+            )
+        next_cursor = next_cursor.strip()
+    return items, total, next_cursor
 
 
 def _retry_delay(
@@ -365,6 +395,20 @@ def _parse_crossref_item(
         )
     except ValidationError as exc:
         raise SerializationError("Invalid Crossref item") from exc
+
+
+def _paper_stable_order(paper: Paper) -> tuple[float, str, str]:
+    score = 0.0
+    if isinstance(paper.raw, dict):
+        raw_score = paper.raw.get("score")
+        if (
+            not isinstance(raw_score, bool)
+            and isinstance(raw_score, (int, float))
+        ):
+            candidate = float(raw_score)
+            if math.isfinite(candidate):
+                score = candidate
+    return (-score, paper.paper_id.casefold(), paper.paper_id)
 
 
 def _is_empty_crossref_payload(payload: Any) -> bool:

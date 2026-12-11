@@ -1,5 +1,5 @@
 import json
-from threading import Event, Thread
+from threading import Barrier, BrokenBarrierError, Event, Thread
 
 import pytest
 
@@ -191,6 +191,58 @@ def test_get_or_fetch_force_refresh_replaces_a_valid_cache_entry(tmp_path):
 
     assert fetched == fresh
     assert cache.get(key) == fresh
+
+
+def test_get_or_fetch_single_flights_the_same_key_across_cache_instances(
+    tmp_path,
+):
+    first_cache = ResponseCache(tmp_path)
+    second_cache = ResponseCache(tmp_path)
+    key = build_cache_key("crossref", "single-flight", {})
+    start_barrier = Barrier(2)
+    fetch_barrier = Barrier(2)
+    call_count = [0]
+    results = []
+
+    def fetch():
+        call_count[0] += 1
+        try:
+            fetch_barrier.wait(timeout=1)
+        except BrokenBarrierError:
+            pass
+        return {"value": "shared"}
+
+    def worker(cache):
+        start_barrier.wait(timeout=2)
+        results.append(cache.get_or_fetch(key, fetch))
+
+    threads = [
+        Thread(target=worker, args=(first_cache,)),
+        Thread(target=worker, args=(second_cache,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=3)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert call_count == [1]
+    assert sorted(result["value"] for result in results) == [
+        "shared",
+        "shared",
+    ]
+
+
+def test_delete_if_payload_does_not_remove_a_newer_valid_entry(tmp_path):
+    cache = ResponseCache(tmp_path)
+    key = build_cache_key("semantic_scholar", "generation", {})
+    newer = {"total": 0, "offset": 0, "next": None, "data": []}
+    stale = {"total": 0, "offset": 0, "next": None, "data": ["stale"]}
+    cache.set(key, newer)
+
+    cache.delete_if_payload(key, stale)
+
+    assert cache.get(key) == newer
 
 
 def test_empty_payloads_use_the_short_ttl(tmp_path):

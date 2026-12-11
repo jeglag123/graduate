@@ -4,6 +4,7 @@ import requests
 from src.apis import (
     fetch_semantic_scholar_papers as exported_fetch_semantic_scholar_papers,
 )
+from src.apis.aggregator import extract_citations_with_diagnostics
 from src.apis.semantic_scholar import (
     SEMANTIC_SCHOLAR_ENDPOINT,
     SEMANTIC_SCHOLAR_FIELDS,
@@ -302,6 +303,35 @@ def test_references_are_opt_in_because_they_cost_extra_request_budget(
     assert "references.title" in fields
     assert "references.year" in fields
     assert "references.externalIds" in fields
+
+
+def test_nested_reference_paper_id_can_match_result_set(tmp_path):
+    cited = semantic_scholar_item()
+    cited["paperId"] = "S2-CITED"
+    cited.pop("externalIds")
+    citing = semantic_scholar_item()
+    citing["paperId"] = "S2-CITING"
+    citing.pop("externalIds")
+    citing["references"] = [{"paperId": "S2-CITED"}]
+    payload = semantic_scholar_payload([cited, citing], total=2)
+    session = FakeSession([FakeResponse(200, payload)])
+
+    papers = fetch_papers_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        limit=2,
+        include_references=True,
+    )
+    extraction = extract_citations_with_diagnostics(papers)
+
+    assert "references.paperId" in session.calls[0]["params"]["fields"]
+    assert len(extraction.citations) == 1
+    assert extraction.citations[0].source_paper_id == (
+        "semantic_scholar:S2-CITED"
+    )
+    assert extraction.citations[0].target_paper_id == (
+        "semantic_scholar:S2-CITING"
+    )
 
 
 @pytest.mark.parametrize(

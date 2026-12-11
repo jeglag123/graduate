@@ -145,7 +145,7 @@ def _fetch_pages(
             if next_cursor is not None and next_cursor in seen_cursors:
                 raise SerializationError("OpenAlex returned a repeated pagination cursor")
         except Exception:
-            response_cache.delete(cache_key)
+            response_cache.delete_if_payload(cache_key, payload)
             raise
 
         papers.extend(page_papers)

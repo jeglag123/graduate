@@ -29,7 +29,8 @@ SEMANTIC_SCHOLAR_FIELDS = (
     "abstract,citationCount,externalIds,publicationVenue,journal"
 )
 SEMANTIC_SCHOLAR_REFERENCE_FIELDS = (
-    "references.title,references.year,references.externalIds"
+    "references.paperId,references.title,references.year,"
+    "references.externalIds"
 )
 SEMANTIC_SCHOLAR_MAX_RESULTS = 1000
 SEMANTIC_SCHOLAR_MAX_PER_PAGE = 100
@@ -225,7 +226,7 @@ def _fetch_pages(
                 if len(papers) >= limit:
                     break
         except Exception:
-            response_cache.delete(cache_key)
+            response_cache.delete_if_payload(cache_key, payload)
             raise
 
         seen_items += len(items)

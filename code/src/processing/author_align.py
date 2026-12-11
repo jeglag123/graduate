@@ -31,6 +31,7 @@ class _AuthorCandidate:
 class _AuthorMention:
     name: str
     affiliation: str | None
+    sources: tuple[str, ...] = ()
 
 
 def align_authors(
@@ -50,7 +51,7 @@ def align_authors(
     for paper in papers:
         if not isinstance(paper, Paper):
             raise ValidationError("papers must contain Paper instances")
-        sources = _paper_sources(paper)
+        paper_sources = _paper_sources(paper)
         missing_affiliation_counts: dict[tuple[str, str], int] = {}
         for mention in _paper_author_mentions(paper):
             normalized_affiliation = _normalize_affiliation(mention.affiliation)
@@ -82,7 +83,7 @@ def align_authors(
                 candidate.affiliation = mention.affiliation
                 candidate.affiliation_paper_id = paper.paper_id
             _append_unique(candidate.paper_ids, paper.paper_id)
-            for source in sources:
+            for source in (mention.sources or tuple(paper_sources)):
                 _append_unique(candidate.source, source)
 
     ordered = sorted(
@@ -121,25 +122,17 @@ def _paper_sources(paper: Paper) -> list[str]:
 
 
 def _paper_author_mentions(paper: Paper) -> list[_AuthorMention]:
-    sources = _paper_sources(paper)
-    source = sources[0] if sources else None
-    raw = paper.raw if isinstance(paper.raw, dict) else {}
-
     mentions: list[_AuthorMention] = []
-    if source == "crossref":
-        mentions = _crossref_mentions(raw.get("author"))
-    elif source == "openalex":
-        mentions = _openalex_mentions(raw.get("authorships"))
-        if not mentions:
-            mentions = _generic_mentions(raw.get("authors"))
-    elif source == "semantic_scholar":
-        mentions = _generic_mentions(raw.get("authors"))
-    elif source == "arxiv":
-        mentions = _generic_mentions(raw.get("authors"))
+    for raw, sources in _paper_source_records(paper):
+        mentions.extend(_mentions_from_raw(raw, sources))
 
     if not mentions:
         mentions = [
-            _AuthorMention(name=_clean_text(name), affiliation=None)
+            _AuthorMention(
+                name=_clean_text(name),
+                affiliation=None,
+                sources=tuple(_paper_sources(paper)),
+            )
             for name in paper.authors
             if _clean_text(name) is not None
         ]
@@ -150,7 +143,13 @@ def _paper_author_mentions(paper: Paper) -> list[_AuthorMention]:
         if name is None:
             continue
         affiliation = _clean_affiliation_list(mention.affiliation)
-        cleaned_mentions.append(_AuthorMention(name, affiliation))
+        sources = tuple(
+            _normalize_sources(mention.sources)
+            or tuple(_paper_sources(paper))
+        )
+        cleaned_mentions.append(
+            _AuthorMention(name, affiliation, sources)
+        )
 
     known_names = {
         _author_name_key(mention.name)
@@ -163,9 +162,93 @@ def _paper_author_mentions(paper: Paper) -> list[_AuthorMention]:
         name_key = _author_name_key(name)
         if name_key in known_names:
             continue
-        cleaned_mentions.append(_AuthorMention(name, None))
+        cleaned_mentions.append(
+            _AuthorMention(
+                name,
+                None,
+                tuple(_paper_sources(paper)),
+            )
+        )
         known_names.add(name_key)
     return cleaned_mentions
+
+
+def _paper_source_records(
+    paper: Paper,
+) -> list[tuple[dict[str, Any], tuple[str, ...]]]:
+    paper_sources = tuple(_paper_sources(paper))
+    records: list[tuple[dict[str, Any], tuple[str, ...]]] = []
+    for record in paper.source_records:
+        if not isinstance(record, dict):
+            continue
+        raw = record.get("raw")
+        if not isinstance(raw, dict):
+            continue
+        sources = _normalize_sources(record.get("source"))
+        if not sources:
+            sources = tuple(
+                _source_from_paper_id(record.get("paper_id"))
+            )
+        records.append((raw, tuple(sources or paper_sources)))
+    if not records:
+        raw = paper.raw if isinstance(paper.raw, dict) else {}
+        records.append((raw, paper_sources))
+    return records
+
+
+def _mentions_from_raw(
+    raw: dict[str, Any],
+    sources: tuple[str, ...],
+) -> list[_AuthorMention]:
+    source = sources[0] if sources else None
+    if source == "crossref":
+        mentions = _crossref_mentions(raw.get("author"))
+    elif source == "openalex":
+        mentions = _openalex_mentions(raw.get("authorships"))
+        if not mentions:
+            mentions = _generic_mentions(raw.get("authors"))
+    elif source in {"semantic_scholar", "arxiv"}:
+        mentions = _generic_mentions(raw.get("authors"))
+    else:
+        mentions = []
+    return [
+        _AuthorMention(
+            mention.name,
+            mention.affiliation,
+            sources,
+        )
+        for mention in mentions
+    ]
+
+
+def _normalize_sources(value: Any) -> list[str]:
+    if isinstance(value, str):
+        values = [value]
+    elif isinstance(value, (list, tuple)):
+        values = list(value)
+    else:
+        return []
+    sources: list[str] = []
+    for source in values:
+        normalized = _normalize_source(source)
+        if normalized is not None:
+            _append_unique(sources, normalized)
+    return sources
+
+
+def _source_from_paper_id(value: Any) -> list[str]:
+    if not isinstance(value, str):
+        return []
+    prefix = value.partition(":")[0]
+    normalized = _normalize_source(prefix)
+    return [] if normalized is None else [normalized]
+
+
+def _normalize_source(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = re.sub(r"[\s-]+", "_", value.strip().casefold())
+    return normalized or None
 
 
 def _crossref_mentions(value: Any) -> list[_AuthorMention]:

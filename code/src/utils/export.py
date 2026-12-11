@@ -257,6 +257,11 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
         ),
         _row(
             "统计摘要",
+            "候选引用记录",
+            str(result.candidate_reference_count),
+        ),
+        _row(
+            "统计摘要",
             "引用记录数",
             str(result.citation_record_count),
         ),
@@ -274,6 +279,14 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
                 str(result.unmatched_citation_count),
             )
         )
+    rows.append(
+        _row(
+            "引用覆盖",
+            "候选引用记录",
+            str(result.candidate_reference_count),
+            "来源响应中的原始引用记录数",
+        )
+    )
     rows.append(
         _row(
             "引用覆盖",
@@ -486,9 +499,18 @@ def _markdown_cell(value: Any) -> str:
 
 
 def _detail_value(details: str, label: str) -> str:
-    for part in details.split(";"):
-        if part.startswith(f"{label}="):
-            return part.split("=", 1)[1]
+    fields = list(
+        re.finditer(r"(?:^|;)([^;=]+)=", details)
+    )
+    for index, match in enumerate(fields):
+        if match.group(1).strip() != label:
+            continue
+        end = (
+            fields[index + 1].start()
+            if index + 1 < len(fields)
+            else len(details)
+        )
+        return details[match.end():end].strip()
     return ""
 
 

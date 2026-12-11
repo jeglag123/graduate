@@ -55,6 +55,7 @@ class PipelineResult:
     venues: list[Venue] = field(default_factory=list)
     citation_record_count: int = 0
     citation_edge_count: int = 0
+    candidate_reference_count: int = 0
     unmatched_citation_reasons: dict[str, int] = field(
         default_factory=dict
     )
@@ -64,6 +65,11 @@ class PipelineResult:
     def __post_init__(self) -> None:
         if self.citation_record_count == 0 and self.citations:
             self.citation_record_count = len(self.citations)
+        if self.candidate_reference_count == 0:
+            self.candidate_reference_count = (
+                self.citation_record_count
+                + self.unmatched_citation_count
+            )
         if (
             self.citation_edge_count == 0
             and self.citation_graph is not None
@@ -107,6 +113,7 @@ def run_pipeline(
     top_n: int = 5,
     source_results: list[SourceFetchResult] | None = None,
     citation_unmatched_reasons: Mapping[str, int] | None = None,
+    candidate_reference_count: int | None = None,
 ) -> PipelineResult:
     """Deduplicate and analyze a bounded collection without hiding failures."""
     normalized_topic = _validate_topic(topic)
@@ -117,6 +124,10 @@ def run_pipeline(
     validated_sources = _validate_source_results(source_results)
     external_unmatched = _validate_reason_counts(
         citation_unmatched_reasons
+    )
+    candidate_count = _validate_optional_non_negative_int(
+        candidate_reference_count,
+        "candidate_reference_count",
     )
     if not _is_positive_int(top_n):
         raise ValidationError("top_n must be a positive integer")
@@ -131,6 +142,10 @@ def run_pipeline(
         local_unmatched,
         external_unmatched,
     )
+    if candidate_count is None:
+        candidate_count = len(remapped_citations) + sum(
+            unmatched_reasons.values()
+        )
 
     errors: dict[str, str] = {}
     authors = _run_component(
@@ -244,6 +259,7 @@ def run_pipeline(
         venues=venues,
         citation_record_count=len(remapped_citations),
         citation_edge_count=citation_graph.number_of_edges(),
+        candidate_reference_count=candidate_count,
         unmatched_citation_reasons=unmatched_reasons,
         keyword_graph_stats=dict(keyword_graph.graph),
         source_results=list(validated_sources),
@@ -334,6 +350,19 @@ def _validate_reason_counts(
         if count:
             result[reason.strip()] = count
     return dict(sorted(result.items()))
+
+
+def _validate_optional_non_negative_int(
+    value: int | None,
+    name: str,
+) -> int | None:
+    if value is None:
+        return None
+    if not _is_int(value) or value < 0:
+        raise ValidationError(
+            f"{name} must be a non-negative integer or None"
+        )
+    return value
 
 
 def _remap_citations(

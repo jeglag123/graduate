@@ -22,6 +22,7 @@ from src.utils.errors import SerializationError, ValidationError
 _DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 _CACHE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _CACHE_LOCK = threading.RLock()
+_KEY_LOCKS: dict[str, threading.RLock] = {}
 CACHE_SCHEMA = "academic-api-response"
 CACHE_VERSION = 2
 DEFAULT_CACHE_TTL_SECONDS = 6 * 60 * 60
@@ -156,26 +157,37 @@ class ResponseCache:
                 "cache payload is not JSON serializable"
             ) from exc
 
-        descriptor, temporary_name = tempfile.mkstemp(
-            dir=path.parent,
-            prefix=f".{key}.",
-            suffix=".tmp",
-        )
-        temporary_path = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as temporary_file:
-                temporary_file.write(serialized)
-                temporary_file.flush()
-                os.fsync(temporary_file.fileno())
-            with _CACHE_LOCK:
-                os.replace(temporary_path, path)
-        except BaseException:
-            temporary_path.unlink(missing_ok=True)
-            raise
+        with self._lock_for(path):
+            descriptor, temporary_name = tempfile.mkstemp(
+                dir=path.parent,
+                prefix=f".{key}.",
+                suffix=".tmp",
+            )
+            temporary_path = Path(temporary_name)
+            try:
+                with os.fdopen(descriptor, "wb") as temporary_file:
+                    temporary_file.write(serialized)
+                    temporary_file.flush()
+                    os.fsync(temporary_file.fileno())
+                with _CACHE_LOCK:
+                    os.replace(temporary_path, path)
+            except BaseException:
+                temporary_path.unlink(missing_ok=True)
+                raise
 
     def delete(self, key: str) -> None:
         """Remove a cached payload; a missing key is not an error."""
-        self._path_for(key).unlink(missing_ok=True)
+        path = self._path_for(key)
+        with self._lock_for(path):
+            path.unlink(missing_ok=True)
+
+    def delete_if_payload(self, key: str, payload: Any) -> None:
+        """Delete only when the current cache payload still equals ``payload``."""
+        path = self._path_for(key)
+        with self._lock_for(path):
+            entry = self.get_entry(key)
+            if entry is not None and entry.payload == payload:
+                path.unlink(missing_ok=True)
 
     def get_or_fetch(
         self,
@@ -192,25 +204,30 @@ class ResponseCache:
             raise ValidationError("force_refresh must be a boolean")
         if is_empty is not None and not callable(is_empty):
             raise ValidationError("is_empty must be callable or None")
-        if not force_refresh:
-            cached = self.get(key)
-            if cached is not None:
-                return cached
+        path = self._path_for(key)
+        with self._lock_for(path):
+            if not force_refresh:
+                cached = self.get(key)
+                if cached is not None:
+                    return cached
 
-        payload = fetch()
-        effective_ttl = (
-            self.ttl_seconds
-            if ttl_seconds is None
-            else _validate_ttl(ttl_seconds, "ttl_seconds")
-        )
-        if is_empty is not None and is_empty(payload):
+            payload = fetch()
             effective_ttl = (
-                self.empty_ttl_seconds
-                if empty_ttl_seconds is None
-                else _validate_ttl(empty_ttl_seconds, "empty_ttl_seconds")
+                self.ttl_seconds
+                if ttl_seconds is None
+                else _validate_ttl(ttl_seconds, "ttl_seconds")
             )
-        self.set(key, payload, ttl_seconds=effective_ttl)
-        return payload
+            if is_empty is not None and is_empty(payload):
+                effective_ttl = (
+                    self.empty_ttl_seconds
+                    if empty_ttl_seconds is None
+                    else _validate_ttl(
+                        empty_ttl_seconds,
+                        "empty_ttl_seconds",
+                    )
+                )
+            self.set(key, payload, ttl_seconds=effective_ttl)
+            return payload
 
     def _entry_from_stored(self, stored: Any) -> CacheEntry | None:
         if not isinstance(stored, dict):
@@ -269,6 +286,14 @@ class ResponseCache:
         if not _CACHE_KEY_PATTERN.fullmatch(key):
             raise ValidationError("cache key must contain only safe filename characters")
         return self.directory / f"{key}.json"
+
+    def _lock_for(self, path: Path) -> threading.RLock:
+        lock_key = str(path.resolve())
+        with _CACHE_LOCK:
+            return _KEY_LOCKS.setdefault(
+                lock_key,
+                threading.RLock(),
+            )
 
 
 def _validate_ttl(value: Any, name: str) -> float:

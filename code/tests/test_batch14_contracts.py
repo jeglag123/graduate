@@ -274,7 +274,13 @@ def test_crossref_paginates_each_page_and_replays_from_cache(tmp_path):
     ]
     session = FakeSession(
         [
-            FakeResponse(payload=crossref_payload(first_items, 1002)),
+            FakeResponse(
+                payload=crossref_payload(
+                    first_items,
+                    1002,
+                    next_cursor="cursor-2",
+                )
+            ),
             FakeResponse(payload=crossref_payload(second_items, 1002)),
         ]
     )
@@ -291,10 +297,12 @@ def test_crossref_paginates_each_page_and_replays_from_cache(tmp_path):
     )
 
     assert len(papers) == 1002
-    assert papers[0].paper_id == "crossref:10.5555/crossref-0"
-    assert papers[-1].paper_id == "crossref:10.5555/crossref-1001"
+    assert len({paper.paper_id for paper in papers}) == 1002
     assert [call["params"]["rows"] for call in session.calls] == [1000, 2]
-    assert [call["params"]["offset"] for call in session.calls] == [0, 1000]
+    assert [call["params"]["cursor"] for call in session.calls] == [
+        "*",
+        "cursor-2",
+    ]
 
     replay_session = FakeSession([])
     replayed = fetch_crossref_papers(
@@ -317,7 +325,13 @@ def test_crossref_rejects_an_empty_page_before_the_reported_total(tmp_path):
     first_items = [crossref_item(index) for index in range(1000)]
     session = FakeSession(
         [
-            FakeResponse(payload=crossref_payload(first_items, 1001)),
+            FakeResponse(
+                payload=crossref_payload(
+                    first_items,
+                    1001,
+                    next_cursor="cursor-2",
+                )
+            ),
             FakeResponse(payload=crossref_payload([], 1001)),
         ]
     )
@@ -344,7 +358,9 @@ def test_crossref_rejects_an_empty_page_before_the_reported_total(tmp_path):
                 "until-pub-date:2024-12-31"
             ),
             "rows": 1000,
-            "offset": 0,
+            "cursor": "*",
+            "sort": "score",
+            "order": "desc",
         },
     )
     failed_key = build_cache_key(
@@ -357,7 +373,9 @@ def test_crossref_rejects_an_empty_page_before_the_reported_total(tmp_path):
                 "until-pub-date:2024-12-31"
             ),
             "rows": 1,
-            "offset": 1000,
+            "cursor": "cursor-2",
+            "sort": "score",
+            "order": "desc",
         },
     )
     assert cache.get(first_key) is not None
@@ -371,7 +389,13 @@ def test_crossref_stops_at_the_reported_total_when_limit_is_larger(
     second_items = [crossref_item(1000), crossref_item(1001)]
     session = FakeSession(
         [
-            FakeResponse(payload=crossref_payload(first_items, 1002)),
+            FakeResponse(
+                payload=crossref_payload(
+                    first_items,
+                    1002,
+                    next_cursor="cursor-2",
+                )
+            ),
             FakeResponse(payload=crossref_payload(second_items, 1002)),
         ]
     )
@@ -387,14 +411,23 @@ def test_crossref_stops_at_the_reported_total_when_limit_is_larger(
     )
 
     assert len(papers) == 1002
-    assert [call["params"]["offset"] for call in session.calls] == [0, 1000]
+    assert [call["params"]["cursor"] for call in session.calls] == [
+        "*",
+        "cursor-2",
+    ]
 
 
 def test_crossref_rejects_total_changes_between_pages(tmp_path):
     first_items = [crossref_item(index) for index in range(1000)]
     session = FakeSession(
         [
-            FakeResponse(payload=crossref_payload(first_items, 1002)),
+            FakeResponse(
+                payload=crossref_payload(
+                    first_items,
+                    1002,
+                    next_cursor="cursor-2",
+                )
+            ),
             FakeResponse(
                 payload=crossref_payload(
                     [crossref_item(1000)],

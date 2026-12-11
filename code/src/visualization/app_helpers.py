@@ -143,6 +143,7 @@ def build_pipeline_result_from_fetch_result(
         authors=authors,
         venues=venues,
         citation_record_count=len(result.citations),
+        candidate_reference_count=result.candidate_reference_count,
         citation_edge_count=(
             citation_graph.number_of_edges()
             if citation_graph is not None

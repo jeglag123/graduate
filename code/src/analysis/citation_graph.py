@@ -14,9 +14,11 @@ from src.utils.errors import ValidationError
 def build_citation_graph(citations: list[Citation]) -> nx.DiGraph:
     """Build a directed graph from explicit citation records.
 
-    An edge points from ``source_paper_id`` to ``target_paper_id`` exactly as
-    represented by the unified model. Records missing either endpoint are
-    skipped instead of being connected to a placeholder or zero node.
+    The unified citation model stores the cited paper in
+    ``source_paper_id`` and the citing paper in ``target_paper_id``. For graph
+    traversal, an edge points from the citing paper to the cited paper.
+    Records missing either endpoint are skipped instead of being connected
+    to a placeholder or zero node.
     """
     _validate_citations(citations)
     graph = nx.DiGraph(

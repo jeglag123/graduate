@@ -16,7 +16,9 @@ CROSSREF_PARAMS = {
     "query": "microservice reliability",
     "filter": "from-pub-date:2020-01-01,until-pub-date:2024-12-31",
     "rows": 5,
-    "offset": 0,
+    "cursor": "*",
+    "sort": "score",
+    "order": "desc",
 }
 CACHE_KEY = build_cache_key("crossref", CROSSREF_ENDPOINT, CROSSREF_PARAMS)
 
@@ -62,7 +64,12 @@ def crossref_item():
     }
 
 
-def crossref_payload(items=None, total_results=None):
+def crossref_payload(
+    items=None,
+    total_results=None,
+    *,
+    next_cursor=None,
+):
     resolved_items = [crossref_item()] if items is None else items
     return {
         "status": "ok",
@@ -72,6 +79,7 @@ def crossref_payload(items=None, total_results=None):
                 if total_results is None
                 else total_results
             ),
+            "next-cursor": next_cursor,
             "items": resolved_items,
         },
     }

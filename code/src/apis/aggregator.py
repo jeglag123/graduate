@@ -53,6 +53,7 @@ class MultiSourceFetchResult:
     papers: list[Paper]
     citations: list[Citation]
     deduplicate_result: DeduplicateResult
+    candidate_reference_count: int = 0
     citation_record_count: int = 0
     unmatched_citation_count: int = 0
     unmatched_citation_reasons: dict[str, int] = field(
@@ -204,6 +205,9 @@ def fetch_papers(
         papers=deduplicate_result.unique_papers,
         citations=citation_extraction.citations,
         deduplicate_result=deduplicate_result,
+        candidate_reference_count=(
+            citation_extraction.candidate_reference_count
+        ),
         citation_record_count=len(citation_extraction.citations),
         unmatched_citation_count=(
             citation_extraction.unmatched_citation_count
@@ -387,17 +391,11 @@ def extract_citations_with_diagnostics(
                         "ambiguous_reference",
                     )
                     continue
-                if cited_ids == {paper.paper_id}:
-                    _increment_reason(
-                        unmatched_reasons,
-                        "self_citation",
-                    )
-                    continue
                 for cited_id in sorted(
                     cited_ids,
                     key=lambda value: (value.casefold(), value),
                 ):
-                    if cited_id == paper.paper_id or cited_id not in by_id:
+                    if cited_id not in by_id:
                         continue
                     citation_id = (
                         f"{record_source}:{cited_id}->{paper.paper_id}"

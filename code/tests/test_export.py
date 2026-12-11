@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from src.models import Keyword
+from src.models import Author, Keyword
 from src.pipeline import run_pipeline
 from src.utils.errors import ValidationError
 from src.utils.export import export_report
@@ -174,6 +174,29 @@ def test_export_report_describes_emerging_keywords_and_comparison_windows(
     assert "| 关键词 | 年度总频次 | 趋势分类 | 比较窗口 |" in markdown
     assert "CAGR" in markdown
     assert "零基期" in markdown
+
+
+def test_markdown_export_preserves_multi_affiliation_authors(tmp_path):
+    result = build_result()
+    result.authors.append(
+        Author(
+            author_id="author:multi",
+            name="Multi Affiliation Author",
+            affiliation="University A; University B",
+            paper_ids=["paper-1"],
+            source=["crossref", "openalex"],
+        )
+    )
+
+    markdown_path = export_report(
+        result,
+        "markdown",
+        output_dir=tmp_path,
+    )
+    markdown = markdown_path.read_text(encoding="utf-8")
+
+    assert "Multi Affiliation Author" in markdown
+    assert "University A; University B" in markdown
 
 
 def test_export_report_rejects_unsupported_formats_with_a_clear_message(tmp_path):
