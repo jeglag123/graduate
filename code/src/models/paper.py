@@ -1,5 +1,6 @@
 """Unified paper model."""
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -19,6 +20,8 @@ class Paper:
     citation_count: int
     source: list[str]
     raw: dict[str, Any]
+    merged_paper_ids: list[str]
+    source_records: list[dict[str, Any]]
 
     def __init__(
         self,
@@ -33,6 +36,8 @@ class Paper:
         citation_count: int = 0,
         source: list[str] | None = None,
         raw: dict[str, Any] | None = None,
+        merged_paper_ids: list[str] | None = None,
+        source_records: list[dict[str, Any]] | None = None,
     ) -> None:
         self.paper_id = paper_id
         self.doi = doi
@@ -45,6 +50,14 @@ class Paper:
         self.citation_count = citation_count
         self.source = [] if source is None else list(source)
         self.raw = {} if raw is None else dict(raw)
+        self.merged_paper_ids = (
+            [] if merged_paper_ids is None else list(merged_paper_ids)
+        )
+        self.source_records = (
+            []
+            if source_records is None
+            else deepcopy(source_records)
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dictionary."""
@@ -65,4 +78,6 @@ class Paper:
             citation_count=0 if data.get("citation_count") is None else data["citation_count"],
             source=data.get("source", []),
             raw=data.get("raw", {}),
+            merged_paper_ids=data.get("merged_paper_ids", []),
+            source_records=data.get("source_records", []),
         )
