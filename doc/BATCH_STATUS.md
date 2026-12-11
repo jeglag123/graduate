@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | 1 | 工程骨架与统一模型 | DONE | `2cb1d77`, `9ff1fa3` | `python -m pytest` → 13 passed |
 | 2 | Crossref Adapter 与缓存 | DONE | `5492172`, `b9e8458` | `python -m pytest` → 43 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
-| 3 | OpenAlex Adapter | PENDING | - | - |
+| 3 | OpenAlex Adapter | DONE | `012ccb7`, `58d4e56` | `python -m pytest` → 82 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 4 | 字段归一化与作者对齐 | PENDING | - | - |
 | 5 | 论文去重 | PENDING | - | - |
 | 6 | Semantic Scholar Adapter | PENDING | - | - |
@@ -104,4 +104,40 @@ exit 0
 - 本批次单元测试全部使用 fake session，不访问真实网络；真实 Crossref API 连通性验证未执行，留待总调度员在具备网络条件时手动验证。
 - OpenAlex Adapter 属于 Batch 3，本批次未实现。
 - Reviewer A/B 的已报告问题均已处理，无本批次遗留缺陷。
+
+
+### Batch 3：OpenAlex Adapter
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `012ccb7e5dfa82deed558e1e27a7e5080a30d0fe`：实现可注入 `requests.Session` 的 OpenAlex Adapter、cursor 分页、每页 200 条上限、总数量截断、429/5xx/超时有限重试、磁盘 JSON 缓存、字段映射和 29 个离线测试。
+- `58d4e56cebc1bc7b568883fdf797a7c37fd2ca6a`：修复有效双子代理 Reviewer 发现的分页元数据校验、空页继续游标、无 DOI 时未优先使用 OpenAlex work ID、非法 JSON缓存防护、布尔数值参数、每页缓存回放测试缺口等问题。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest
+82 passed in 0.35s
+
+python -m compileall src tests
+exit 0
+
+git diff --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次有效双子代理 Reviewer。Reviewer A 发现分页元数据校验不足、空页携带新游标可能导致无进展请求、无 DOI 记录应优先使用 OpenAlex work ID，并建议补充非法 JSON、布尔数值参数和分页缓存回放测试。Reviewer B 独立发现分页元数据会污染缓存、空页携带新游标可能循环、批次状态未记录，并建议补充每页缓存回放测试。两个 Reviewer 均未发现 Critical 问题。上述代码问题已按失败测试先行的方式在 `58d4e56` 修复并重新验证；批次状态记录由本条文档更新完成。未开启第二次 Reviewer。
+
+**遗留项：**
+
+- 本批次单元测试全部使用 fake session 和本地临时缓存，不访问真实网络；真实 OpenAlex API 连通性、真实限流时序和分页行为验证未执行，留待总调度员在具备网络条件时手动验证。
+- `referenced_works` 与作者机构信息保留在 `Paper.raw` 中；引用网络构建属于 Batch 9，字段归一化和作者对齐属于 Batch 4。
+- 本批次复用 Batch 2 的原子 `ResponseCache`，未发现需要修改 `code/src/utils/cache.py` 的问题。
 
