@@ -32,7 +32,7 @@
 | 13 | 缓存、来源状态与趋势正确性 | DONE | `d0db576`, `5086f56` + 状态收尾提交 | `python -m pytest` → 492 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 14 | Adapter、Pipeline 与引用口径 | DONE | `690f593`, `eec1bb5`, `69e8d96`, `fc547da` + 状态收尾提交 | `python -m pytest` → 527 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 15 | FastAPI 后端、任务与离线演示 | DONE | `a7b4f52` + 状态收尾提交 | `python -m pytest` → 546 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
-| 16 | React 工作台与设计系统 | PENDING | - | - |
+| 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
 | 17 | Recharts 分析视图与导出 | PENDING | - | - |
 | 18 | 全链路验收与最终交付 | PENDING | - | - |
 
@@ -857,4 +857,92 @@ exit 0
 - 取消会立即停止 API 等待，但底层 HTTP 请求可能运行到自身超时；迟到结果被终态检查丢弃。
 - React 页面、Recharts 图表、论文详情抽屉和视觉验收属于 Batch 16-18。
 - 真实外部 API 的限流、字段漂移和长任务仍需要最终联网验收；本批测试全部使用 fake fetcher、临时目录和本地 fixture。
+
+
+### Batch 16：React 工作台与设计系统
+
+**状态：** DONE
+
+**开始时间：** 2026-12-12
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `993a81c`：新增 React + TypeScript + Vite + Tailwind CSS 工作台、字段级校验、任务轮询/取消、离线演示、最近查询、成功态概览、设计系统、启动脚本和前端构建契约测试。
+- Batch 16 状态收尾提交：写入最终验证、视觉检查、WinError 10013 记录和 Batch 17 接口。
+
+**实现：**
+
+- 创建完整 `code/frontend/` 项目，使用当前稳定 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7 和 lucide-react 1.90；`package-lock.json` 固定依赖组合。
+- 首屏直接呈现主题、年份、四源选择和每源上限，不包含营销页或独立 landing page。
+- 前端实现字段级中文校验；提交后创建 FastAPI 任务并轮询整体进度、当前阶段和逐源状态，展示论文数、逐源耗时、错误、取消、失败和超时。
+- 任务与结果状态使用骨架、`aria-live`、`progressbar`、`role="alert"`、焦点转移和状态文字；结果加载完成后焦点进入结果 H1。
+- 最近查询保存到 `localStorage`，最多保留 6 条；同主题但配置不同的查询不会被误去重。
+- 离线演示入口调用本地 fixture，不访问外部学术 API；演示结果明确标记 `is_demo`。
+- 成功态提供摘要指标、来源健康、核心论文列表、证据说明和四个 Batch 17 分析视图占位。
+- `src/types/api.ts`、`src/api/client.ts`、`src/hooks/useWorkspace.ts` 与 `features/` 分层，避免把 API、状态和页面逻辑塞进单个 `App.tsx`。
+- Vite 构建输出固定到 `code/web/static/dist`，开发代理 `/api` 到 `127.0.0.1:8000`；构建产物忽略提交，只保留 `.gitkeep`。
+- `code/start.ps1` 可在普通 PowerShell 中同时启动 FastAPI 与 Vite，复用已有健康后端，退出时清理自己启动的后端，并明确输出 WinError 10013 与非受限网络提示。
+- `web/app.py` 的 API 版本更新为 `batch-16`；FastAPI 继续通过现有 SPA fallback 服务构建后的 React 入口。
+- 新增 `DESIGN.md`，记录冷白/浅灰绿中性底、墨色文字、青绿主操作、琥珀增长、珊瑚风险、蓝色引用、8px 内圆角、响应式和可访问性规则。
+
+**验证命令与结果：**
+
+```text
+cd code/frontend
+npm install
+exit 0（当前稳定依赖，0 vulnerabilities）
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+dist/index.html
+dist/assets/index-CGvTFQAi.css
+dist/assets/index-DmT0HzK3.js
+
+cd ..
+python -m pytest
+551 passed, 1 warning in 8.46s
+
+python -m compileall src web app.py
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**浏览器与启动检查：**
+
+- 1440×900、768×1024、390×844 均完成实际页面检查；移动端结果态 `scrollWidth == clientWidth`，未发现横向滚动、文字重叠或裁切。
+- DOM 审计未发现重复 ID、未关联 label 的输入或无语义名称的交互控件；页面 H1/H2/H3 层级稳定。
+- 字段校验实测会把焦点移动到“研究主题”，并显示字段级中文错误。
+- 离线演示实测完成，7 篇去重论文、4 个来源、3 条引用图和 12.5% 重复率正常展示。
+- 真实 Crossref 小样本在当前受限环境因 `WinError 10013` 失败；工作台正确显示失败、保留最近查询，并提示离线演示可用。没有把该联网失败伪报为成功。
+- `start.ps1 -SkipInstall` 实测同时启动后端和 Vite；`8000/api/health` 与 `5173/api/health` 均返回 `batch-16`，Vite 代理有效；退出后两个端口均停止。
+
+**TDD 记录：**
+
+先创建 `tests/test_frontend_build.py`，在项目文件不存在时观察到 4 个失败、1 个跳过；实现项目后 5 个测试全部通过。
+
+**Batch 17 接口：**
+
+- `AnalysisViewId` 已覆盖 `overview/trends/keywords/citations/topics`。
+- `AnalysisNavigation` 已提供 `onSelect` 与 `available` 扩展点；Batch 16 明确禁用并标注 Batch 17。
+- `SearchResult` 已包含 `trend`、`keywords`、`graphs`、`suggestions`、`diagnostics` 等完整结果类型。
+- `CorePaperList` 可继续扩展为完整论文视图和详情抽屉。
+- Vite 输出与 FastAPI SPA fallback 契约稳定，Batch 17 引入 Recharts 不需要改变 API 路由。
+
+**审查记录：**
+
+按用户明确要求，本批未创建子代理或 Reviewer；全部完成后由总调度员统一审查。
+
+**遗留项：**
+
+- 当前环境禁止外部学术 API 套接字访问，真实在线检索仍需在非受限网络环境中复验。
+- 最近查询只保存检索条件；刷新后自动恢复旧任务的交互留待后续。
+- Batch 16 不展示趋势、关键词、引用或选题图表，不提供论文详情抽屉；这些属于 Batch 17。
+- 前端构建产物不提交，FastAPI 服务生产 SPA 前必须执行 `npm run build`。
 
