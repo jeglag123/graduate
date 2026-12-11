@@ -31,7 +31,7 @@
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
 | 13 | 缓存、来源状态与趋势正确性 | DONE | `d0db576`, `5086f56` + 状态收尾提交 | `python -m pytest` → 492 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 14 | Adapter、Pipeline 与引用口径 | DONE | `690f593`, `eec1bb5`, `69e8d96`, `fc547da` + 状态收尾提交 | `python -m pytest` → 527 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
+| 15 | FastAPI 后端、任务与离线演示 | DONE | `a7b4f52` + 状态收尾提交 | `python -m pytest` → 546 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 16 | React 工作台与设计系统 | PENDING | - | - |
 | 17 | Recharts 分析视图与导出 | PENDING | - | - |
 | 18 | 全链路验收与最终交付 | PENDING | - | - |
@@ -797,6 +797,64 @@ exit 0
 
 - 本批次测试全部使用 fake session、临时缓存或本地 fixture，未访问真实外部 API；真实 Crossref 深分页、Semantic Scholar 限流和四源字段漂移仍需在最终验收阶段联网验证。
 - Semantic Scholar 只使用前 1,000 条相关度窗口；若年份过滤或规范化去重消耗了窗口内记录，可能返回少于请求上限的结果，这是接口上限下的预期行为。
-- 主工作区在收尾时出现 Batch 15 的未跟踪 `code/web/`、`test_web_*.py` 和 `requirements.txt` 修改；这些引用尚未落库的 FastAPI/web 实现，导致主工作区直接 `pytest` 在收集阶段中止。本批次保持这些无关改动不变，并在 `fc547da` 的干净 detached worktree 中完成精确命令验证。
-- FastAPI、后台任务、React/Web 工作台、真实 API 规模实验和最终端到端视觉验收属于后续 Batch，不在本批次提前实现。
+- Batch 14 的精确验证在干净 detached worktree 中完成；Batch 15 随后在主工作区接入 FastAPI/web 实现并执行全量验证。
+- FastAPI 与后台任务由随后完成的 Batch 15 接入；React/Web 工作台、真实 API 规模实验和最终端到端视觉验收仍属于后续 Batch。
+
+
+### Batch 15：FastAPI 后端、任务与离线演示
+
+**状态：** DONE
+
+**开始时间：** 2026-12-12
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `a7b4f52`：新增 FastAPI 应用、后台任务管理器、持久化任务记录、结果/报告序列化、离线 demo、静态 fallback、中文输入校验和 20 个 Web API/任务测试；更新依赖与 README。
+- Batch 15 状态收尾提交：写入最终验证、接口交接和遗留项。
+
+**实现：**
+
+- 新增 `web/app.py`，提供 `GET /api/health`、`POST /api/search`、`GET /api/jobs/{job_id}`、`POST /api/jobs/{job_id}/cancel`、`GET /api/jobs/{job_id}/result`、`POST /api/demo` 和 `GET /api/jobs/{job_id}/report?format=md|csv`。
+- 搜索通过线程池后台执行，逐源记录 `queued/running/success/empty/failed/cancelled/timed_out`、论文数、耗时和错误；任务级状态区分 `completed/partial/failed/cancelled/timed_out`。
+- 任务记录使用 UUID 和原子 JSON 写入 `data/jobs/`，完成结果写入独立 result 文件；服务重启后可读取历史任务和结果，启动时中断的活动任务会标记为失败。
+- 任务有总超时预算，默认 30 秒，可由请求覆盖；底层默认 Adapter 使用剩余预算作为单次请求超时并关闭重试，任务定时器负责及时结束等待。取消只结束等待，迟到 runner 结果不会覆盖终态。
+- 离线 demo 从 `tests/fixtures/sample_papers.json` 和 `sample_citations.json` 读取本地数据，走去重、作者/期刊对齐、关键词、趋势、关键词图、引用图、选题建议和 Markdown/CSV 导出，并返回 `is_demo=true`。
+- `web/serializers.py` 输出 Paper、Citation、Author、Venue、Keyword、Trend、Graph 和 Suggestion 的 JSON；图统一转换为节点/边表，不使用 `json.dumps(nx.Graph)`，公开 Paper 不包含原始 API payload。
+- 输入校验错误统一返回中文 `detail.errors` 字段定位；Semantic Scholar Key 支持请求参数或 `S2_API_KEY`，不进入任务文件、结果、报告或错误响应。
+- `web/static/dist/` 已预留；存在 `index.html` 时非 `/api` 路由 fallback 到 React 入口，API 未知路径保持 JSON 404。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest
+546 passed in 8.50s
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**TDD 记录：**
+
+先创建 `tests/test_web_jobs.py` 和 `tests/test_web_api.py`，在 `web`、FastAPI 尚未安装/实现时观察到收集阶段 `ModuleNotFoundError`；随后实现任务、序列化和 API，并逐步修复失败。输入校验中文字段错误另有单独失败测试先行覆盖。
+
+**Batch 16 前端接口：**
+
+- 创建检索：`POST /api/search`，请求体为 `topic/start_year/end_year/sources/limit_per_source/timeout_seconds/force_refresh`，返回 `202` 和 `job_id`。
+- 轮询：`GET /api/jobs/{job_id}`，读取 `status/progress/current_stage/sources/errors/report_formats`。
+- 结果：`GET /api/jobs/{job_id}/result`，直接消费 `summary/papers/citations/authors/venues/keywords/trend/graphs/suggestions/diagnostics`。
+- demo：`POST /api/demo`；报告：`GET /api/jobs/{job_id}/report?format=md|csv`。
+- 任务未完成、全失败、取消或超时时，结果/报告接口返回 `409` 中文错误；React 应先轮询任务终态再请求结果。
+
+**遗留项：**
+
+- 当前执行器是单进程线程池，多进程/多实例部署需要共享任务队列、租约和跨进程存储锁。
+- 取消会立即停止 API 等待，但底层 HTTP 请求可能运行到自身超时；迟到结果被终态检查丢弃。
+- React 页面、Recharts 图表、论文详情抽屉和视觉验收属于 Batch 16-18。
+- 真实外部 API 的限流、字段漂移和长任务仍需要最终联网验收；本批测试全部使用 fake fetcher、临时目录和本地 fixture。
 
