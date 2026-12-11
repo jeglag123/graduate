@@ -1,0 +1,823 @@
+from copy import deepcopy
+from pathlib import Path
+from threading import Event
+
+import pytest
+
+from src.apis.aggregator import (
+    MultiSourceFetchResult,
+    SourceFetchResult,
+    extract_citations_from_papers,
+    fetch_papers,
+)
+from src.models import Paper
+from src.utils.errors import RateLimitError, ValidationError
+
+
+def make_paper(
+    paper_id,
+    *,
+    doi=None,
+    title=None,
+    year=2024,
+    source=None,
+    raw=None,
+):
+    return Paper(
+        paper_id=paper_id,
+        doi=doi,
+        title=f"Paper {paper_id}" if title is None else title,
+        year=year,
+        source=["crossref"] if source is None else source,
+        raw={"id": paper_id} if raw is None else raw,
+    )
+
+
+def fetch_by_source(**results):
+    calls = []
+
+    def build(source):
+        def fetcher(topic, start_year, end_year, limit):
+            calls.append((source, topic, start_year, end_year, limit))
+            result = results[source]
+            if isinstance(result, Exception):
+                raise result
+            return deepcopy(result)
+
+        return fetcher
+
+    return {source: build(source) for source in results}, calls
+
+
+def test_partial_source_failure_preserves_success_and_deduplicates_results():
+    shared_crossref = make_paper(
+        "crossref:10.1000/shared",
+        doi="10.1000/shared",
+        source=["crossref"],
+    )
+    shared_openalex = make_paper(
+        "openalex:10.1000/shared",
+        doi="10.1000/shared",
+        source=["openalex"],
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[shared_crossref],
+        openalex=[shared_openalex],
+        arxiv=RateLimitError("arxiv rate limit"),
+    )
+
+    result = fetch_papers(
+        "reliable systems",
+        2020,
+        2025,
+        ["crossref", "openalex", "arxiv"],
+        2,
+        fetchers=fetchers,
+    )
+
+    assert isinstance(result, MultiSourceFetchResult)
+    assert [status.source for status in result.source_results] == [
+        "crossref",
+        "openalex",
+        "arxiv",
+    ]
+    assert [status.status for status in result.source_results] == [
+        "success",
+        "success",
+        "failed",
+    ]
+    assert result.source_results[2].error_type == "RateLimitError"
+    assert "rate limit" in result.source_results[2].error_message
+    assert result.total_fetched == 2
+    assert result.deduplicate_result.total_count == 2
+    assert result.deduplicate_result.unique_count == 1
+    assert result.unique_count == 1
+    assert result.papers[0].source == ["crossref", "openalex"]
+    assert result.failed_source_count == 1
+    assert result.successful_source_count == 2
+    assert result.partial_failure is True
+    assert result.all_failed is False
+
+
+def test_all_failed_sources_return_a_queryable_result_instead_of_raising():
+    fetchers, _calls = fetch_by_source(
+        crossref=RuntimeError("crossref unavailable"),
+        arxiv=TimeoutError("arxiv timed out"),
+    )
+
+    result = fetch_papers(
+        "cloud security",
+        2022,
+        2026,
+        ["crossref", "arxiv"],
+        5,
+        fetchers=fetchers,
+    )
+
+    assert result.papers == []
+    assert result.citations == []
+    assert result.total_fetched == 0
+    assert result.failed_source_count == 2
+    assert result.successful_source_count == 0
+    assert result.all_failed is True
+    assert result.partial_failure is False
+    assert [status.status for status in result.source_results] == [
+        "failed",
+        "failed",
+    ]
+
+
+def test_empty_source_is_successful_but_not_reported_as_has_data():
+    fetchers, _calls = fetch_by_source(
+        openalex=[],
+        semantic_scholar=RuntimeError("temporary failure"),
+    )
+
+    result = fetch_papers(
+        "graph learning",
+        2024,
+        2024,
+        ["openalex", "semantic_scholar"],
+        1,
+        fetchers=fetchers,
+    )
+
+    assert result.source_results[0].status == "empty"
+    assert result.source_results[0].paper_count == 0
+    assert result.source_results[1].status == "failed"
+    assert result.successful_source_count == 1
+    assert result.failed_source_count == 1
+    assert result.all_failed is False
+    assert result.has_papers is False
+
+
+def test_source_results_keep_requested_order_despite_completion_order():
+    fast_finished = Event()
+
+    def slow_crossref(topic, start_year, end_year, limit):
+        assert fast_finished.wait(timeout=2)
+        return [make_paper("crossref:1", source=["crossref"])]
+
+    def fast_openalex(topic, start_year, end_year, limit):
+        fast_finished.set()
+        return [make_paper("openalex:1", source=["openalex"])]
+
+    result = fetch_papers(
+        "ordering",
+        2020,
+        2024,
+        ["crossref", "openalex"],
+        1,
+        fetchers={
+            "crossref": slow_crossref,
+            "openalex": fast_openalex,
+        },
+    )
+
+    assert [status.source for status in result.source_results] == [
+        "crossref",
+        "openalex",
+    ]
+    assert result.papers == sorted(
+        result.papers,
+        key=lambda paper: paper.paper_id,
+    )
+
+
+def test_source_worker_receives_trimmed_query_and_requested_configuration():
+    fetchers, calls = fetch_by_source(
+        crossref=[make_paper("crossref:1", source=["crossref"])],
+    )
+
+    fetch_papers(
+        "  software testing  ",
+        2019,
+        2025,
+        ["crossref"],
+        7,
+        fetchers=fetchers,
+    )
+
+    assert calls == [
+        ("crossref", "software testing", 2019, 2025, 7)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        (
+            {
+                "topic": " ",
+                "start_year": 2020,
+                "end_year": 2024,
+                "sources": ["crossref"],
+                "limit_per_source": 1,
+            },
+            "topic",
+        ),
+        (
+            {
+                "topic": "test",
+                "start_year": True,
+                "end_year": 2024,
+                "sources": ["crossref"],
+                "limit_per_source": 1,
+            },
+            "start_year",
+        ),
+        (
+            {
+                "topic": "test",
+                "start_year": 2025,
+                "end_year": 2024,
+                "sources": ["crossref"],
+                "limit_per_source": 1,
+            },
+            "start_year",
+        ),
+        (
+            {
+                "topic": "test",
+                "start_year": 2020,
+                "end_year": 2024,
+                "sources": [],
+                "limit_per_source": 1,
+            },
+            "sources",
+        ),
+        (
+            {
+                "topic": "test",
+                "start_year": 2020,
+                "end_year": 2024,
+                "sources": ["unsupported"],
+                "limit_per_source": 1,
+            },
+            "unsupported",
+        ),
+        (
+            {
+                "topic": "test",
+                "start_year": 2020,
+                "end_year": 2024,
+                "sources": ["crossref"],
+                "limit_per_source": 0,
+            },
+            "limit_per_source",
+        ),
+    ],
+)
+def test_invalid_search_configuration_is_rejected(kwargs, message):
+    with pytest.raises(ValidationError, match=message):
+        fetch_papers(**kwargs, fetchers={})
+
+
+def test_duplicate_sources_are_normalized_without_duplicate_requests():
+    fetchers, calls = fetch_by_source(
+        crossref=[make_paper("crossref:1", source=["crossref"])],
+    )
+
+    result = fetch_papers(
+        "testing",
+        2020,
+        2024,
+        ["crossref", "crossref"],
+        1,
+        fetchers=fetchers,
+    )
+
+    assert [status.source for status in result.source_results] == ["crossref"]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "returned",
+    [
+        None,
+        "not-a-list",
+        [{"paper_id": "bad"}],
+        [make_paper("crossref:1"), object()],
+    ],
+)
+def test_malformed_source_result_is_recorded_as_a_failure(returned):
+    result = fetch_papers(
+        "testing",
+        2020,
+        2024,
+        ["crossref"],
+        1,
+        fetchers={
+            "crossref": lambda topic, start_year, end_year, limit: returned
+        },
+    )
+
+    status = result.source_results[0]
+    assert status.status == "failed"
+    assert status.error_type == "InvalidSourceResultError"
+    assert "Paper" in status.error_message or "list" in status.error_message
+    assert result.papers == []
+
+
+def test_missing_injected_fetcher_fails_before_any_external_call():
+    with pytest.raises(ValidationError, match="fetcher"):
+        fetch_papers(
+            "testing",
+            2020,
+            2024,
+            ["crossref", "openalex"],
+            1,
+            fetchers={
+                "crossref": lambda topic, start_year, end_year, limit: []
+            },
+        )
+
+
+def test_citations_are_extracted_from_crossref_references_between_known_papers():
+    cited = make_paper(
+        "crossref:10.1000/cited",
+        doi="10.1000/cited",
+        title="Cited paper",
+        source=["crossref"],
+    )
+    citing = make_paper(
+        "crossref:10.1000/citing",
+        doi="10.1000/citing",
+        title="Citing paper",
+        source=["crossref"],
+        raw={
+            "DOI": "10.1000/citing",
+            "reference": [
+                {"DOI": "https://doi.org/10.1000/CITED"},
+                {"DOI": "10.1000/not-in-result"},
+            ],
+        },
+    )
+
+    citations = extract_citations_from_papers([cited, citing])
+
+    assert len(citations) == 1
+    assert citations[0].source_paper_id == "crossref:10.1000/cited"
+    assert citations[0].target_paper_id == "crossref:10.1000/citing"
+    assert citations[0].source == "crossref"
+    assert citations[0].citation_id
+
+
+def test_citations_are_extracted_from_openalex_referenced_works():
+    cited = make_paper(
+        "openalex:W1",
+        doi=None,
+        title="Cited work",
+        source=["openalex"],
+        raw={
+            "id": "https://openalex.org/W1",
+            "referenced_works": [],
+        },
+    )
+    citing = make_paper(
+        "openalex:W2",
+        doi=None,
+        title="Citing work",
+        source=["openalex"],
+        raw={
+            "id": "https://openalex.org/W2",
+            "referenced_works": [
+                "https://openalex.org/W1",
+                "https://openalex.org/W999",
+            ],
+        },
+    )
+
+    citations = extract_citations_from_papers([cited, citing])
+
+    assert len(citations) == 1
+    assert citations[0].source_paper_id == "openalex:W1"
+    assert citations[0].target_paper_id == "openalex:W2"
+    assert citations[0].source == "openalex"
+
+
+def test_citation_extraction_is_stable_and_does_not_mutate_papers():
+    cited = make_paper(
+        "crossref:10.1000/cited",
+        doi="10.1000/cited",
+        source=["crossref"],
+    )
+    citing = make_paper(
+        "crossref:10.1000/citing",
+        doi="10.1000/citing",
+        source=["crossref"],
+        raw={
+            "reference": [
+                {"DOI": "10.1000/cited"},
+                {"DOI": "10.1000/cited"},
+            ]
+        },
+    )
+    original = deepcopy((cited, citing))
+
+    forward = extract_citations_from_papers([cited, citing])
+    reverse = extract_citations_from_papers([citing, cited])
+
+    assert forward == reverse
+    assert len(forward) == 1
+    assert (cited, citing) == original
+
+
+def test_citation_extraction_breaks_casefold_ties_by_full_identifier():
+    cited = make_paper(
+        "crossref:10.1000/cited",
+        doi="10.1000/cited",
+        source=["crossref"],
+    )
+    citing_upper = make_paper(
+        "crossref:UPPER",
+        source=["crossref"],
+        raw={"reference": [{"DOI": "10.1000/cited"}]},
+    )
+    citing_lower = make_paper(
+        "crossref:upper",
+        source=["crossref"],
+        raw={"reference": [{"DOI": "10.1000/cited"}]},
+    )
+    papers = [cited, citing_upper, citing_lower]
+
+    forward = extract_citations_from_papers(papers)
+    reverse = extract_citations_from_papers(list(reversed(papers)))
+
+    assert forward == reverse
+    assert [citation.target_paper_id for citation in forward] == [
+        "crossref:UPPER",
+        "crossref:upper",
+    ]
+
+
+def test_fetch_result_includes_citations_and_source_coverage_helpers():
+    cited = make_paper(
+        "crossref:10.1000/cited",
+        doi="10.1000/cited",
+        source=["crossref"],
+    )
+    citing = make_paper(
+        "crossref:10.1000/citing",
+        doi="10.1000/citing",
+        source=["crossref"],
+        raw={"reference": [{"DOI": "10.1000/cited"}]},
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[cited, citing],
+        arxiv=[],
+    )
+
+    result = fetch_papers(
+        "citations",
+        2020,
+        2025,
+        ["crossref", "arxiv"],
+        10,
+        fetchers=fetchers,
+    )
+
+    assert isinstance(result.source_results[0], SourceFetchResult)
+    assert result.citation_count == 1
+    assert result.citations[0].source == "crossref"
+    assert result.source_results[0].has_papers is True
+    assert result.source_results[1].has_papers is False
+
+
+def test_aggregator_interfaces_are_exported_from_the_apis_package():
+    from src.apis import (
+        MultiSourceFetchResult as ExportedResult,
+        SourceFetchResult as ExportedStatus,
+        fetch_papers as exported_fetch,
+    )
+
+    assert ExportedResult is MultiSourceFetchResult
+    assert ExportedStatus is SourceFetchResult
+    assert exported_fetch is fetch_papers
+
+
+def test_streamlit_app_starts_as_a_search_workbench_without_network_access():
+    from streamlit.testing.v1 import AppTest
+
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+
+    assert not app.exception
+    assert app.title
+    assert "文献趋势" in app.title[0].value
+    assert {item.label for item in app.text_input} >= {"研究主题"}
+    assert {item.label for item in app.number_input} >= {
+        "起始年份",
+        "结束年份",
+        "每源返回上限",
+    }
+    assert {item.label for item in app.pills} >= {"数据来源"}
+    assert {item.label for item in app.button} >= {"开始分析"}
+    assert any(
+        "输入研究主题" in item.value
+        for item in app.markdown
+    )
+
+
+def test_streamlit_app_renders_partial_source_failure_state(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    success = make_paper(
+        "crossref:10.1000/app",
+        doi="10.1000/app",
+        title="Reliable deployment for academic search",
+        source=["crossref"],
+        raw={"abstract": "reliable deployment search analysis"},
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[success],
+        arxiv=RateLimitError("arxiv rate limit"),
+    )
+    ui_result = fetch_papers(
+        "academic search",
+        2020,
+        2026,
+        ["crossref", "arxiv"],
+        2,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("academic search")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert any(
+        "部分来源失败" in warning.value
+        for warning in app.warning
+    )
+    assert {metric.label for metric in app.metric} >= {
+        "去重后论文",
+        "成功来源",
+    }
+    assert app.segmented_control
+
+
+def test_streamlit_app_renders_all_failed_state(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    fetchers, _calls = fetch_by_source(
+        crossref=RuntimeError(
+            "HTTPSConnectionPool(host='api.crossref.org', port=443): "
+            "Max retries exceeded with url: /works?query=failed "
+            "(Caused by NewConnectionError("
+            "'Failed to establish a new connection: "
+            "[WinError 10013] access denied'))"
+        ),
+        arxiv=TimeoutError("arxiv timed out"),
+    )
+    ui_result = fetch_papers(
+        "failed query",
+        2020,
+        2026,
+        ["crossref", "arxiv"],
+        2,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("failed query")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert any(
+        "所有数据源均请求失败" in error.value
+        for error in app.error
+    )
+    assert app.dataframe
+    error_column = app.dataframe[0].value["错误"]
+    assert max(len(str(value)) for value in error_column) < 200
+    assert any(
+        "网络连接" in str(value) or "超时" in str(value)
+        for value in error_column
+    )
+    assert not app.segmented_control
+
+
+def test_streamlit_app_renders_successful_empty_state(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    fetchers, _calls = fetch_by_source(
+        crossref=[],
+        arxiv=[],
+    )
+    ui_result = fetch_papers(
+        "no matching papers",
+        2020,
+        2026,
+        ["crossref", "arxiv"],
+        2,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("no matching papers")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert any(
+        "没有匹配论文" in info.value
+        for info in app.info
+    )
+    assert app.dataframe
+    assert not app.segmented_control
+
+
+def test_streamlit_app_views_and_chart_failures_are_isolated(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    first = make_paper(
+        "crossref:10.1000/alpha",
+        doi="10.1000/alpha",
+        title="Alpha methods for reliable software systems",
+        year=2024,
+        source=["crossref"],
+        raw={
+            "abstract": (
+                "alpha beta reliable software systems testing analysis"
+            )
+        },
+    )
+    second = make_paper(
+        "openalex:10.1000/beta",
+        doi="10.1000/beta",
+        title="Beta evidence for reliable software systems",
+        year=2025,
+        source=["openalex"],
+        raw={
+            "abstract": (
+                "beta gamma reliable software systems evidence analysis"
+            ),
+            "referenced_works": [
+                "https://openalex.org/W123",
+            ],
+        },
+    )
+    fetchers, _calls = fetch_by_source(
+        crossref=[first],
+        openalex=[second],
+    )
+    ui_result = fetch_papers(
+        "reliable software systems",
+        2020,
+        2026,
+        ["crossref", "openalex"],
+        5,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("reliable software systems")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    for view in ("趋势", "关键词", "引用", "建议"):
+        app.segmented_control[0].set_value(view)
+        app.run(timeout=10)
+        assert not app.exception
+        assert all(
+            "结果不可用" not in error.value
+            for error in app.error
+        )
+
+    class BrokenYearMapping(dict):
+        def items(self):
+            raise RuntimeError("chart-only failure")
+
+    app.session_state["analysis_bundle"].trend_report.papers_by_year = (
+        BrokenYearMapping()
+    )
+    app.segmented_control[0].set_value("趋势")
+    app.run(timeout=10)
+
+    assert not app.exception
+    assert any(
+        "年度趋势图暂时无法展示" in error.value
+        for error in app.error
+    )
+
+
+def test_analysis_bundle_helper_is_importable_and_reusable():
+    from src.visualization.app_helpers import (
+        AnalysisBundle,
+        build_analysis_bundle,
+    )
+
+    papers = [
+        make_paper(
+            f"crossref:paper-{index}",
+            title=f"Reliable systems analysis paper {index}",
+            year=2023 + (index % 2),
+            source=["crossref"],
+            raw={
+                "abstract": (
+                    "reliable systems analysis testing evidence"
+                )
+            },
+        )
+        for index in range(4)
+    ]
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    result = fetch_papers(
+        "reliable systems",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+
+    bundle = build_analysis_bundle(result)
+
+    assert isinstance(bundle, AnalysisBundle)
+    assert bundle.trend_report is not None
+    assert bundle.keyword_graph is not None
+    assert bundle.citation_graph is not None
+    assert bundle.keywords
+    assert not bundle.errors
+
+
+def test_analysis_bundle_helper_isolates_one_component_failure(monkeypatch):
+    from src.visualization import app_helpers
+
+    papers = [
+        make_paper(
+            f"crossref:paper-{index}",
+            title=f"Reliable systems analysis paper {index}",
+            year=2023 + (index % 2),
+            source=["crossref"],
+            raw={
+                "abstract": "reliable systems analysis testing"
+            },
+        )
+        for index in range(4)
+    ]
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    result = fetch_papers(
+        "reliable systems",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+
+    def broken_keyword_graph(_papers):
+        raise RuntimeError("keyword graph failed")
+
+    monkeypatch.setattr(
+        app_helpers,
+        "build_keyword_graph",
+        broken_keyword_graph,
+    )
+    bundle = app_helpers.build_analysis_bundle(result)
+
+    assert "keyword graph failed" in bundle.errors["keyword_graph"]
+    assert bundle.trend_report is not None
+    assert bundle.citation_graph is not None
+    assert bundle.keyword_graph is None
+    assert bundle.suggestions == []

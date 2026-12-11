@@ -21,6 +21,10 @@ data/cache/*
 !data/cache/.gitkeep
 data/output/*
 !data/output/.gitkeep
+code/data/cache/*
+!code/data/cache/.gitkeep
+code/data/output/*
+!code/data/output/.gitkeep
 data/experiments/
 
 .idea/

@@ -2,85 +2,65 @@
 
 ## 当前状态
 
-当前已完成 Batch 1：Python 工程骨架与统一数据模型。已有：
+Batch 1-11 已完成。当前系统支持：
 
-1. 统一目录约定；
-2. 开发标准；
-3. 可安装的依赖清单；
-4. `Paper / Author / Venue / Keyword / Citation` 五类实体模型；
-5. 模型 JSON 序列化与反序列化测试。
+1. Crossref、OpenAlex、Semantic Scholar 和 arXiv 四源检索；
+2. 统一论文模型、保守去重和来源追溯；
+3. 年度趋势、关键词抽取、关键词共现和论文引用网络；
+4. 基于明示指标的可解释选题线索；
+5. Streamlit 检索工作台、逐源失败状态和分析视图。
 
-API 采集、缓存、归一化、去重、分析、Streamlit 界面和导出功能将在后续 Batch 中实现。
+报告导出、离线端到端演示数据和最终交付文档属于 Batch 12。
 
-## 目标技术栈
+## 环境与运行
 
-| 层次 | 技术 |
-|---|---|
-| 界面 | Streamlit |
-| 数据处理 | pandas |
-| 图分析 | NetworkX |
-| 可视化 | Plotly |
-| 存储 | SQLite / Parquet |
-| 请求 | requests / httpx |
-| 测试 | pytest |
+```powershell
+cd code
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
 
-## 计划目录结构
+默认浏览器地址为 `http://localhost:8501`。
+
+界面可配置研究主题、起止年份、数据来源和每源返回上限。提交后，系统并行调用所选 Adapter，记录每个来源的成功、空结果或失败状态，再对成功返回的论文执行去重和分析。
+
+## 测试
+
+```powershell
+cd code
+python -m pytest
+python -m compileall src app.py
+```
+
+单元测试全部使用注入的 fake fetcher、临时缓存或本地 fixture，不访问真实网络。Streamlit 首屏、部分来源失败、全失败和视图切换使用内置 `streamlit.testing.v1.AppTest` 覆盖。
+
+## 目录
 
 ```text
 code/
 ├── app.py
 ├── requirements.txt
-├── config/
 ├── src/
-│   ├── apis/
-│   ├── models/
-│   ├── processing/
-│   ├── analysis/
-│   ├── visualization/
-│   └── utils/
+│   ├── apis/             # 四源 Adapter 与多源 aggregator
+│   ├── models/           # Paper / Author / Venue / Keyword / Citation
+│   ├── processing/       # 归一化、作者对齐、去重
+│   ├── analysis/         # 关键词、趋势、图分析和选题建议
+│   └── visualization/    # 图表、稳定 rerun 分析状态
 └── tests/
 ```
 
-## 开始开发
+## 数据与失败处理
 
-1. 先读根目录 `AGENT.md`；
-2. 再读 `doc/AGENT.md`；
-3. 再读 `code/AGENT.md`；
-4. 最后读 `doc/IMPLEMENTATION_PLAN.md`；
-Batch 1 已完成；后续开发必须严格按 `doc/DEVELOPMENT_BATCH_PLAN.md` 执行。
+- 各 Adapter 先缓存成功响应，再解析为统一 `Paper`。
+- `fetch_papers` 保留逐源返回数量、空结果和失败异常，不把失败当成空结果。
+- 部分来源失败时，统计明确标注只基于成功来源；全部失败时返回可查询的失败结果。
+- 年度趋势不把缺失年份补成 0。
+- 关键词图只展示连接度和覆盖度较高的一部分节点；悬停可查看完整指标。
+- 引用图方向为“引用论文 -> 被引论文”，仅展示能够匹配到当前结果集论文 ID 的引用边。
 
-## 安装与测试
+## 已知限制
 
-```powershell
-cd code
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m pytest
-```
-
-当前单元测试只验证本地模型行为，不访问真实网络。
-
-## 统一模型
-
-五类模型都提供 `to_dict()` 与 `from_dict()`：
-
-| 模型 | 用途 |
-|---|---|
-| `Paper` | 统一表示四个学术 API 返回的论文记录 |
-| `Author` | 表示作者及保守对齐所需字段 |
-| `Venue` | 表示期刊或会议 |
-| `Keyword` | 表示关键词、关联论文和年度频次 |
-| `Citation` | 表示论文之间的有向引用关系 |
-
-`Paper` 的可选字段允许为 `None`，`authors`、`keywords`、`source` 默认为空列表，`citation_count` 默认为 0，`raw` 保留原始 API 数据用于追溯。
-
-## 运行要求
-
-项目完成后应支持：
-
-```bash
-streamlit run app.py
-pytest
-```
-
-当前 Batch 1 尚无 Streamlit 入口；`app.py` 将在后续界面批次中创建。
+- 引用边取决于来源响应是否包含可匹配的 `reference`、`references` 或 `referenced_works` 字段；当前 UI 未提供 Semantic Scholar API Key 配置。
+- 真实学术 API 的连通性、限流时序和大样本字段漂移仍需在具备网络条件时手动验证。
+- 当前统计和图分析面向单次交互式检索，尚未加入正式实验数据规模基准。
+- Markdown/CSV 导出和离线完整演示链路留待 Batch 12。
