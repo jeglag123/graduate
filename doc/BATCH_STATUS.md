@@ -30,10 +30,11 @@
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
 | 13 | 缓存、来源状态与趋势正确性 | DONE | `d0db576`, `5086f56` + 状态收尾提交 | `python -m pytest` → 492 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 14 | Adapter、Pipeline 与引用口径 | IN_PROGRESS | - | `python -m pytest` → 506 passed（Reviewer 前） |
+| 14 | Adapter、Pipeline 与引用口径 | IN_PROGRESS | `690f593` | 待收尾与统一最终审查 |
 | 15 | FastAPI 后端、任务与离线演示 | PENDING | - | - |
-| 16 | Web 工作台与设计系统 | PENDING | - | - |
-| 17 | 分析视图与最终验收 | PENDING | - | - |
+| 16 | React 工作台与设计系统 | PENDING | - | - |
+| 17 | Recharts 分析视图与导出 | PENDING | - | - |
+| 18 | 全链路验收与最终交付 | PENDING | - | - |
 
 ## 执行日志
 
