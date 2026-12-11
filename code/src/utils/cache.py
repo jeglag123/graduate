@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -42,21 +44,43 @@ class ResponseCache:
         except FileNotFoundError:
             return None
         except json.JSONDecodeError as exc:
-            raise SerializationError(
-                f"cached response for {key} is not valid JSON"
-            ) from exc
+            path.unlink(missing_ok=True)
+            return None
 
     def set(self, key: str, payload: Any) -> None:
         """Write a JSON payload for the key, replacing any previous value."""
         path = self._path_for(key)
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with path.open("w", encoding="utf-8") as cache_file:
-                json.dump(payload, cache_file, ensure_ascii=False, indent=2)
+            serialized = json.dumps(
+                payload,
+                ensure_ascii=False,
+                indent=2,
+            ).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise SerializationError(
                 "cache payload is not JSON serializable"
             ) from exc
+
+        descriptor, temporary_name = tempfile.mkstemp(
+            dir=path.parent,
+            prefix=f".{key}.",
+            suffix=".tmp",
+        )
+        temporary_path = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "wb") as temporary_file:
+                temporary_file.write(serialized)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+            os.replace(temporary_path, path)
+        except BaseException:
+            temporary_path.unlink(missing_ok=True)
+            raise
+
+    def delete(self, key: str) -> None:
+        """Remove a cached payload; a missing key is not an error."""
+        self._path_for(key).unlink(missing_ok=True)
 
     def get_or_fetch(self, key: str, fetch: Callable[[], Any]) -> Any:
         """Return a cache hit, or fetch once and cache only a success."""

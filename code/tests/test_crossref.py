@@ -21,9 +21,10 @@ CACHE_KEY = build_cache_key("crossref", CROSSREF_ENDPOINT, CROSSREF_PARAMS)
 
 
 class FakeResponse:
-    def __init__(self, status_code, payload):
+    def __init__(self, status_code, payload, headers=None):
         self.status_code = status_code
         self._payload = payload
+        self.headers = dict(headers or {})
 
     def json(self):
         return self._payload
@@ -63,6 +64,22 @@ def crossref_item():
 def crossref_payload(items=None):
     resolved_items = [crossref_item()] if items is None else items
     return {"status": "ok", "message": {"items": resolved_items}}
+
+
+def no_doi_item(variant):
+    item = {
+        "title": [" Reliable  Microservices "],
+        "issued": {"date-parts": [[2024, 3]]},
+        "container-title": [" Journal of Software Systems "],
+        "author": [{"given": "Alice", "family": "Author"}],
+    }
+    if variant == 1:
+        item["publisher"] = "First publisher"
+        item["score"] = 0.1
+    else:
+        item["publisher"] = "Second publisher"
+        item["score"] = 99.9
+    return item
 
 
 def fetch_with_fake_session(session, cache, **overrides):
@@ -244,12 +261,85 @@ def test_non_retryable_client_error_does_not_retry(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_successful_http_response_is_cached_before_parsing(tmp_path):
+def test_invalid_schema_is_not_cached_and_next_fetch_can_succeed(tmp_path):
     malformed_payload = {"status": "ok", "message": {"items": "not-a-list"}}
-    session = FakeSession([FakeResponse(200, malformed_payload)])
+    failing_session = FakeSession([FakeResponse(200, malformed_payload)])
     cache = ResponseCache(tmp_path)
 
     with pytest.raises(SerializationError):
-        fetch_with_fake_session(session, cache)
+        fetch_with_fake_session(failing_session, cache)
 
-    assert cache.get(CACHE_KEY) == malformed_payload
+    assert cache.get(CACHE_KEY) is None
+
+    valid_session = FakeSession([FakeResponse(200, crossref_payload())])
+    papers = fetch_with_fake_session(valid_session, cache)
+
+    assert len(valid_session.calls) == 1
+    assert len(papers) == 1
+    assert cache.get(CACHE_KEY) == crossref_payload()
+
+
+def test_no_doi_paper_id_uses_stable_normalized_fields(tmp_path):
+    first_item = no_doi_item(1)
+    second_item = no_doi_item(2)
+    second_item["title"] = ["reliable microservices"]
+    second_item["author"] = [{"given": "ALICE", "family": "author"}]
+
+    first_papers = fetch_with_fake_session(
+        FakeSession([FakeResponse(200, crossref_payload([first_item]))]),
+        ResponseCache(tmp_path / "first"),
+    )
+    second_papers = fetch_with_fake_session(
+        FakeSession([FakeResponse(200, crossref_payload([second_item]))]),
+        ResponseCache(tmp_path / "second"),
+    )
+
+    assert first_papers[0].paper_id == second_papers[0].paper_id
+    assert first_papers[0].doi is None
+    assert second_papers[0].doi is None
+
+
+def test_rejects_non_integer_years_and_negative_citation_counts(tmp_path):
+    item = crossref_item()
+    item["issued"] = {"date-parts": [[2024.7]]}
+    item["is-referenced-by-count"] = -12
+    session = FakeSession([FakeResponse(200, crossref_payload([item]))])
+    cache = ResponseCache(tmp_path)
+
+    papers = fetch_with_fake_session(session, cache)
+
+    assert papers[0].year is None
+    assert papers[0].citation_count == 0
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected_delay"),
+    [
+        ("3", 3.0),
+        ("999", 60.0),
+        ("soon", 0.01),
+        (None, 0.01),
+    ],
+)
+def test_429_retry_uses_capped_retry_after_or_exponential_fallback(
+    retry_after, expected_delay, tmp_path
+):
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    session = FakeSession(
+        [
+            FakeResponse(429, {"message": "try again"}, headers),
+            FakeResponse(200, crossref_payload()),
+        ]
+    )
+    cache = ResponseCache(tmp_path)
+    delays = []
+
+    papers = fetch_with_fake_session(
+        session,
+        cache,
+        max_retries=1,
+        sleep=delays.append,
+    )
+
+    assert len(papers) == 1
+    assert delays == [expected_delay]

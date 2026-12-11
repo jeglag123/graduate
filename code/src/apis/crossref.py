@@ -25,6 +25,7 @@ CROSSREF_ENDPOINT = "https://api.crossref.org/works"
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
+MAX_RETRY_AFTER_SECONDS = 60.0
 
 
 def fetch_crossref_papers(
@@ -88,7 +89,11 @@ def fetch_crossref_papers(
             ),
         )
 
-    return _parse_crossref_response(payload, limit)
+    try:
+        return _parse_crossref_response(payload, limit)
+    except Exception:
+        response_cache.delete(cache_key)
+        raise
 
 
 def _validate_arguments(
@@ -145,7 +150,7 @@ def _fetch_json_with_retries(
                 raise ApiTimeoutError(
                     f"Crossref request timed out after {attempt + 1} attempts"
                 ) from exc
-            sleep(retry_delay * (2**attempt))
+            sleep(_retry_delay(None, attempt, retry_delay, None))
             continue
 
         status_code = response.status_code
@@ -154,7 +159,7 @@ def _fetch_json_with_retries(
                 raise RateLimitError(
                     f"Crossref rate limit persisted after {attempt + 1} attempts"
                 )
-            sleep(retry_delay * (2**attempt))
+            sleep(_retry_delay(response, attempt, retry_delay, status_code))
             continue
         if 500 <= status_code < 600:
             if attempt >= max_retries:
@@ -162,7 +167,7 @@ def _fetch_json_with_retries(
                     f"Crossref server error persisted after "
                     f"{attempt + 1} attempts: {status_code}"
                 )
-            sleep(retry_delay * (2**attempt))
+            sleep(_retry_delay(response, attempt, retry_delay, status_code))
             continue
         if status_code < 200 or status_code >= 300:
             raise ApiRequestError(f"Crossref request failed with status {status_code}")
@@ -190,6 +195,27 @@ def _parse_crossref_response(payload: dict[str, Any], limit: int) -> list[Paper]
     return [_parse_crossref_item(item) for item in items[:limit]]
 
 
+def _retry_delay(
+    response: Any,
+    attempt: int,
+    retry_delay: float,
+    status_code: int | None,
+) -> float:
+    fallback = min(
+        MAX_RETRY_AFTER_SECONDS,
+        retry_delay * (2 ** min(attempt, 16)),
+    )
+    if status_code != 429 or response is None:
+        return fallback
+
+    retry_after = response.headers.get("Retry-After")
+    try:
+        seconds = float(retry_after)
+    except (TypeError, ValueError):
+        return fallback
+    return max(0.0, min(seconds, MAX_RETRY_AFTER_SECONDS))
+
+
 def _parse_crossref_item(item: dict[str, Any]) -> Paper:
     if not isinstance(item, dict):
         raise SerializationError("Crossref item must be a JSON object")
@@ -199,7 +225,7 @@ def _parse_crossref_item(item: dict[str, Any]) -> Paper:
     paper_id = (
         f"crossref:{normalized_doi}"
         if normalized_doi
-        else f"crossref:{_stable_raw_hash(item)}"
+        else f"crossref:{_stable_identity_hash(item)}"
     )
     title = _first_text(item.get("title")) or "Untitled Crossref record"
 
@@ -218,9 +244,19 @@ def _parse_crossref_item(item: dict[str, Any]) -> Paper:
     )
 
 
-def _stable_raw_hash(item: dict[str, Any]) -> str:
+def _stable_identity_hash(item: dict[str, Any]) -> str:
+    identity = {
+        "title": _normalize_identity_text(
+            _first_text(item.get("title")) or "Untitled Crossref record"
+        ),
+        "year": _parse_year(item.get("issued")),
+        "venue": _normalize_identity_text(_first_text(item.get("container-title"))),
+        "first_author": _normalize_identity_text(
+            (_parse_authors(item.get("author")) or [""])[0]
+        ),
+    }
     serialized = json.dumps(
-        item,
+        identity,
         ensure_ascii=False,
         separators=(",", ":"),
         sort_keys=True,
@@ -235,10 +271,9 @@ def _parse_year(issued: Any) -> int | None:
     if not isinstance(date_parts, list) or not date_parts or not isinstance(date_parts[0], list):
         return None
     year = date_parts[0][0] if date_parts[0] else None
-    try:
-        return int(year)
-    except (TypeError, ValueError):
+    if not _is_int(year):
         return None
+    return year
 
 
 def _parse_authors(authors: Any) -> list[str]:
@@ -265,7 +300,13 @@ def _parse_string_list(value: Any) -> list[str]:
 
 
 def _parse_citation_count(value: Any) -> int:
-    return value if _is_int(value) else 0
+    return value if _is_int(value) and value >= 0 else 0
+
+
+def _normalize_identity_text(value: str | None) -> str:
+    if value is None:
+        return ""
+    return " ".join(value.casefold().split())
 
 
 def _first_text(value: Any) -> str | None:
