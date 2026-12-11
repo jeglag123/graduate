@@ -18,7 +18,7 @@
 | Batch | 范围 | 状态 | 提交 | 验证 |
 |---|---|---|---|---|
 | 1 | 工程骨架与统一模型 | DONE | `2cb1d77`, `9ff1fa3` | `python -m pytest` → 13 passed |
-| 2 | Crossref Adapter 与缓存 | BLOCKED | `5492172` | `python -m pytest` → 35 passed；`python -m compileall src tests` → exit 0；双子代理 Reviewer 无法读取本地变更 |
+| 2 | Crossref Adapter 与缓存 | DONE | `5492172`, `b9e8458` | `python -m pytest` → 43 passed；`python -m compileall src tests` → exit 0；有效双子代理 Reviewer 完成且问题已修复 |
 | 3 | OpenAlex Adapter | PENDING | - | - |
 | 4 | 字段归一化与作者对齐 | PENDING | - | - |
 | 5 | 论文去重 | PENDING | - | - |
@@ -69,23 +69,24 @@ exit 0
 
 ### Batch 2：Crossref Adapter、缓存与重试
 
-**状态：** BLOCKED
+**状态：** DONE
 
 **完成时间：** 2026-12-11
 
 **提交：**
 
 - `5492172`：实现可注入 `requests.Session` 的 Crossref Adapter、磁盘 JSON 响应缓存、429/5xx/超时有限重试、明确异常类型和 22 个离线测试。
+- `b9e8458`：修复有效双子代理 Reviewer 发现的缓存原子写入、无效 schema 缓存污染、无 DOI 稳定 ID、年份/被引数类型校验和 429 `Retry-After` 问题。
 
 **验证命令与结果：**
 
 ```text
 cd code
 python -m pytest tests/test_cache.py tests/test_crossref.py
-22 passed
+30 passed
 
 python -m pytest
-35 passed
+43 passed
 
 python -m compileall src tests
 exit 0
@@ -96,11 +97,11 @@ exit 0
 
 **Reviewer 记录：**
 
-按批次要求只启动了一次双子代理 Reviewer（Reviewer A 与 Reviewer B）。两个进程均能创建并返回，但它们在本机执行只读 Git/文件读取命令时反复失败：`app runtime provisioning service is unavailable; refusing helper fallback`。Node、桌面控制和提权读取通道也返回同类宿主 runtime 阻断。两个 Reviewer 均明确报告“无法读取本地 diff，不能给出代码结论”。因此本批次不能声称 Reviewer 通过或 Batch 2 DONE。
+本批次只开启过一次双子代理 Reviewer。首轮进程因宿主 runtime 故障无法读取本地变更，已如实记录为 BLOCKED。随后总调度员在宿主 runtime 恢复通道中完成有效双子 Reviewer：Reviewer A 无 findings；Reviewer B 发现两个 Important 问题（缓存非原子写入、HTTP 200 但 Crossref schema 无效会长期污染缓存），并建议修复无 DOI 稳定 ID、年份/被引数类型校验和 429 `Retry-After`。按后续指令未再开启新的 Reviewer，上述问题均以失败测试先行的方式在当前批次修复并重新验证。
 
 **遗留项：**
 
-- 在 Codex 宿主 runtime 恢复后，需要重新执行有效的双子代理 Reviewer；这是本批次未完成的验收条件。
 - 本批次单元测试全部使用 fake session，不访问真实网络；真实 Crossref API 连通性验证未执行，留待总调度员在具备网络条件时手动验证。
 - OpenAlex Adapter 属于 Batch 3，本批次未实现。
+- Reviewer A/B 的已报告问题均已处理，无本批次遗留缺陷。
 
