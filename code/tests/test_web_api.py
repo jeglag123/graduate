@@ -224,6 +224,9 @@ def test_search_api_returns_conflict_when_all_sources_fail(tmp_path):
     result = client.get(f"/api/jobs/{job_id}/result")
     assert result.status_code == 409
     assert "未成功" in result.json()["detail"]["message"]
+    report = client.get(f"/api/jobs/{job_id}/report?format=md")
+    assert report.status_code == 409
+    assert report.json()["detail"]["code"] == "report_unavailable"
     manager.shutdown()
 
 
@@ -258,6 +261,9 @@ def test_cancel_api_is_idempotent_and_does_not_accept_late_results(tmp_path):
     time.sleep(0.15)
     assert client.get(f"/api/jobs/{job_id}").json()["status"] == "cancelled"
     assert client.get(f"/api/jobs/{job_id}/result").status_code == 409
+    report = client.get(f"/api/jobs/{job_id}/report?format=csv")
+    assert report.status_code == 409
+    assert "未成功" in report.json()["detail"]["message"]
     manager.shutdown()
 
 
@@ -305,6 +311,16 @@ def test_demo_runs_offline_pipeline_and_downloads_markdown_and_csv(tmp_path):
     assert payload["papers"]
     assert payload["graphs"]["keywords"]["nodes"]
     assert payload["suggestions"]
+    assert all(
+        set(suggestion["score_components"])
+        == {"frequency", "growth", "centrality", "citation"}
+        for suggestion in payload["suggestions"]
+    )
+    assert all(
+        set(suggestion["score_weights"])
+        == {"frequency", "growth", "centrality", "citation"}
+        for suggestion in payload["suggestions"]
+    )
 
     markdown = client.get(f"/api/jobs/{job_id}/report?format=md")
     csv_response = client.get(f"/api/jobs/{job_id}/report?format=csv")

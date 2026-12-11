@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
 import re
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,9 @@ def export_report(
     format: str,
     *,
     output_dir: Path | str | None = None,
+    generated_at: str | None = None,
+    cache_status: str | None = None,
+    partial_analysis: bool | None = None,
 ) -> Path:
     """Export a pipeline result as Markdown or CSV and return the file path."""
     if not isinstance(result, PipelineResult):
@@ -45,15 +49,25 @@ def export_report(
     )
     path = directory / f"{_report_slug(result.topic)}-report{extension}"
     path.parent.mkdir(parents=True, exist_ok=True)
+    metadata = _report_metadata(
+        result,
+        generated_at=generated_at,
+        cache_status=cache_status,
+        partial_analysis=partial_analysis,
+    )
     if normalized_format in {"markdown", "md"}:
-        _write_markdown(path, result)
+        _write_markdown(path, result, metadata)
     else:
-        _write_csv(path, result)
+        _write_csv(path, result, metadata)
     return path
 
 
-def _write_markdown(path: Path, result: PipelineResult) -> None:
-    report_rows = _report_rows(result)
+def _write_markdown(
+    path: Path,
+    result: PipelineResult,
+    metadata: dict[str, str],
+) -> None:
+    report_rows = _report_rows(result, metadata)
     summary = {
         row["item"]: row["value"]
         for row in report_rows
@@ -133,6 +147,19 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         for row in report_rows
         if row["section"] == "选题线索"
     ]
+    paper_rows = [
+        (
+            row["item"],
+            _detail_value(row["details"], "作者"),
+            _detail_value(row["details"], "期刊/年份"),
+            _detail_value(row["details"], "来源"),
+            _detail_value(row["details"], "DOI"),
+            row["value"],
+            _detail_value(row["details"], "摘要"),
+        )
+        for row in report_rows
+        if row["section"] == "论文附录"
+    ]
     analysis_rows = [
         (row["item"], row["details"])
         for row in report_rows
@@ -141,6 +168,12 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
 
     lines = [
         "# 文献趋势分析报告",
+        "",
+        "## 报告状态",
+        "",
+        f"- 生成时间：{metadata['generated_at']}",
+        f"- 缓存状态：{metadata['cache_status']}",
+        f"- 分析完整性：{metadata['analysis_completeness']}",
         "",
         f"研究主题：{result.topic}",
         f"年份范围：{result.start_year}-{result.end_year}",
@@ -206,12 +239,26 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
             (
                 "选题线索",
                 "关键词",
-                "置信度",
+                "线索强度",
                 "代表论文",
                 "趋势依据",
                 "判断依据",
             ),
             suggestion_rows,
+        ),
+        "## 论文附录",
+        "",
+        _markdown_table(
+            (
+                "论文",
+                "作者",
+                "期刊/年份",
+                "来源",
+                "DOI",
+                "被引",
+                "摘要",
+            ),
+            paper_rows,
         ),
         "## 分析状态",
         "",
@@ -228,15 +275,29 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def _write_csv(path: Path, result: PipelineResult) -> None:
+def _write_csv(
+    path: Path,
+    result: PipelineResult,
+    metadata: dict[str, str],
+) -> None:
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS)
         writer.writeheader()
-        writer.writerows(_report_rows(result))
+        writer.writerows(_report_rows(result, metadata))
 
 
-def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
+def _report_rows(
+    result: PipelineResult,
+    metadata: dict[str, str],
+) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = [
+        _row("报告状态", "生成时间", metadata["generated_at"]),
+        _row("报告状态", "缓存状态", metadata["cache_status"]),
+        _row(
+            "报告状态",
+            "分析完整性",
+            metadata["analysis_completeness"],
+        ),
         _row("统计摘要", "研究主题", result.topic),
         _row(
             "统计摘要",
@@ -419,6 +480,30 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
                 ),
             )
         )
+    for paper in sorted(
+        result.papers,
+        key=lambda item: (
+            -(item.citation_count or 0),
+            item.title.casefold(),
+            item.paper_id,
+        ),
+    ):
+        rows.append(
+            _row(
+                "论文附录",
+                paper.title,
+                str(paper.citation_count),
+                (
+                    f"作者={'; '.join(paper.authors)};"
+                    "期刊/年份="
+                    f"{paper.venue or '未记录'} / "
+                    f"{paper.year if paper.year is not None else '年份缺失'};"
+                    f"来源={'; '.join(paper.source)};"
+                    f"DOI={paper.doi or '未记录'};"
+                    f"摘要={_compact_abstract(paper.abstract)}"
+                ),
+            )
+        )
     return rows
 
 
@@ -520,6 +605,42 @@ def _source_status_label(status: str) -> str:
         "empty": "空结果",
         "failed": "失败",
     }.get(status, status)
+
+
+def _report_metadata(
+    result: PipelineResult,
+    *,
+    generated_at: str | None,
+    cache_status: str | None,
+    partial_analysis: bool | None,
+) -> dict[str, str]:
+    inferred_partial = bool(result.errors) or any(
+        status == "failed"
+        for status in result.source_statuses.values()
+    )
+    is_partial = inferred_partial if partial_analysis is None else partial_analysis
+    return {
+        "generated_at": generated_at or _utc_now_iso(),
+        "cache_status": cache_status or "未指定",
+        "analysis_completeness": "部分" if is_partial else "完整",
+    }
+
+
+def _utc_now_iso() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def _compact_abstract(abstract: str | None, limit: int = 360) -> str:
+    if not abstract:
+        return "未记录"
+    normalized = " ".join(str(abstract).split())
+    if len(normalized) <= limit:
+        return normalized
+    return normalized[: limit - 1].rstrip() + "…"
 
 
 def _report_slug(topic: str) -> str:

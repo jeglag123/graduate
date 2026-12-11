@@ -1,8 +1,8 @@
 import {
   ArrowUpRight,
+  FileStack,
   GitBranch,
   Lightbulb,
-  LockKeyhole,
   Network,
   TrendingUp,
   type LucideIcon,
@@ -42,6 +42,12 @@ export const ANALYSIS_VIEWS: AnalysisViewDefinition[] = [
     description: "明示指标支撑的候选研究方向",
     icon: Lightbulb,
   },
+  {
+    id: "papers",
+    label: "论文清单",
+    description: "完整元数据、摘要与详情抽屉",
+    icon: FileStack,
+  },
 ];
 
 interface AnalysisNavigationProps {
@@ -66,7 +72,7 @@ export function AnalysisNavigation({
           分析视图
         </h2>
         <p className="mt-1 text-sm leading-6 text-ink-muted">
-          当前概览保留完整分析数据，图表与论文详情按 Batch 17 接口接入。
+          从概览进入可核查的趋势、网络、选题与论文详情。
         </p>
       </div>
       <ul className="divide-y divide-line">
@@ -87,7 +93,7 @@ export function AnalysisNavigation({
                 aria-label={
                   available
                     ? `打开${view.label}`
-                    : `${view.label}将在 Batch 17 接入`
+                    : `${view.label}暂不可用`
                 }
               >
                 <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border border-line bg-surface text-ink-muted transition-colors duration-150 group-hover:border-accent/20 group-hover:bg-accent-soft group-hover:text-accent">
@@ -98,23 +104,12 @@ export function AnalysisNavigation({
                     <span className="text-sm font-semibold text-ink">
                       {view.label}
                     </span>
-                    {available ? (
-                      <ArrowUpRight
-                        size={14}
-                        strokeWidth={1.8}
-                        className="text-ink-faint"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-[5px] border border-line bg-surface-strong px-1.5 py-0.5 text-[10px] font-medium text-ink-faint">
-                        <LockKeyhole
-                          size={10}
-                          strokeWidth={1.9}
-                          aria-hidden="true"
-                        />
-                        Batch 17
-                      </span>
-                    )}
+                    <ArrowUpRight
+                      size={14}
+                      strokeWidth={1.8}
+                      className="text-ink-faint"
+                      aria-hidden="true"
+                    />
                   </span>
                   <span className="mt-1 block text-xs leading-5 text-ink-muted">
                     {view.description}

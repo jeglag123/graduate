@@ -171,6 +171,27 @@ def test_sufficient_data_builds_explainable_suggestions():
         assert "引用" in suggestion.reason
         assert math.isfinite(suggestion.confidence)
         assert 0.0 <= suggestion.confidence <= 1.0
+        assert set(suggestion.score_components) == {
+            "frequency",
+            "growth",
+            "centrality",
+            "citation",
+        }
+        assert set(suggestion.score_weights) == {
+            "frequency",
+            "growth",
+            "centrality",
+            "citation",
+        }
+        weighted_total = sum(
+            suggestion.score_components[name]
+            * suggestion.score_weights[name]
+            for name in suggestion.score_components
+        )
+        assert weighted_total == pytest.approx(
+            suggestion.confidence,
+            abs=1e-5,
+        )
 
 
 def test_suggestions_use_trend_clues_without_overclaiming_discovery():

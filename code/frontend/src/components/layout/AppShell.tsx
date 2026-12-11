@@ -2,33 +2,35 @@ import type { ReactNode } from "react";
 import {
   CircleOff,
   FileText,
-  GitBranch,
   GitFork,
-  LayoutDashboard,
-  Lightbulb,
   LoaderCircle,
   Search,
-  TrendingUp,
   Wifi,
 } from "lucide-react";
 
+import type { AnalysisViewId } from "../../types/api";
+import type { ServiceHealthState } from "../../hooks/useServiceHealth";
+import { RESULT_VIEW_DEFINITIONS } from "../../features/results/ResultViewTabs";
 import { BrandMark } from "./BrandMark";
 import { StatusBadge } from "../ui/StatusBadge";
-import type { ServiceHealthState } from "../../hooks/useServiceHealth";
 
 interface AppShellProps {
   health: ServiceHealthState;
   children: ReactNode;
+  activeView: AnalysisViewId;
+  analysisAvailable: boolean;
+  onSelectView: (view: AnalysisViewId) => void;
+  onNewSearch: () => void;
 }
 
-const FUTURE_NAV_ITEMS = [
-  { label: "趋势", icon: TrendingUp },
-  { label: "关键词", icon: LayoutDashboard },
-  { label: "引用", icon: GitBranch },
-  { label: "选题", icon: Lightbulb },
-];
-
-export function AppShell({ health, children }: AppShellProps) {
+export function AppShell({
+  health,
+  children,
+  activeView,
+  analysisAvailable,
+  onSelectView,
+  onNewSearch,
+}: AppShellProps) {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <a href="#main-content" className="skip-link">
@@ -41,6 +43,10 @@ export function AppShell({ health, children }: AppShellProps) {
         >
           <a
             href="/"
+            onClick={(event) => {
+              event.preventDefault();
+              onNewSearch();
+            }}
             className="rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             aria-label="文脉 Research Atlas 首页"
             title="文脉 Research Atlas"
@@ -48,26 +54,32 @@ export function AppShell({ health, children }: AppShellProps) {
             <BrandMark compact />
           </a>
           <nav className="mt-7 flex w-full flex-col items-center gap-1.5">
-            <a
-              href="/"
-              className="side-nav-item side-nav-item-active"
-              aria-current="page"
-              aria-label="检索工作台"
-              title="检索工作台"
-            >
-              <Search size={19} strokeWidth={1.8} aria-hidden="true" />
-              <span className="sr-only">检索工作台</span>
-            </a>
-            {FUTURE_NAV_ITEMS.map((item) => {
+            {RESULT_VIEW_DEFINITIONS.map((item) => {
               const Icon = item.icon;
+              const active = analysisAvailable && activeView === item.id;
+              const disabled =
+                !analysisAvailable && item.id !== "overview";
               return (
                 <button
-                  key={item.label}
+                  key={item.id}
                   type="button"
-                  disabled
-                  className="side-nav-item"
-                  aria-label={`${item.label}将在 Batch 17 接入`}
-                  title={`${item.label} · Batch 17`}
+                  onClick={() => onSelectView(item.id)}
+                  disabled={disabled}
+                  className={[
+                    "side-nav-item",
+                    active ? "side-nav-item-active" : "",
+                  ].join(" ")}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={
+                    disabled
+                      ? `${item.label}将在结果生成后可用`
+                      : `打开${item.label}视图`
+                  }
+                  title={
+                    disabled
+                      ? `${item.label} · 完成检索后可用`
+                      : item.label
+                  }
                 >
                   <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
                   <span className="sr-only">{item.label}</span>
@@ -111,6 +123,10 @@ export function AppShell({ health, children }: AppShellProps) {
                 <div className="min-w-0">
                   <a
                     href="/"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onNewSearch();
+                    }}
                     className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   >
                     文脉
@@ -126,40 +142,44 @@ export function AppShell({ health, children }: AppShellProps) {
 
               <div className="flex shrink-0 items-center gap-2">
                 <ServiceHealthBadge health={health} />
-                <a
-                  href="/"
+                <button
+                  type="button"
+                  onClick={onNewSearch}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   aria-label="开始新的检索"
                   title="开始新的检索"
                 >
                   <Search size={14} strokeWidth={1.9} aria-hidden="true" />
                   <span className="hidden sm:inline">新建检索</span>
-                </a>
+                </button>
               </div>
             </div>
 
             <nav
-              className="grid grid-cols-5 border-t border-line bg-surface/80 px-2 py-1.5 lg:hidden"
-              aria-label="移动端主导航"
+              className="grid grid-cols-6 border-t border-line bg-surface/80 px-2 py-1.5 lg:hidden"
+              aria-label="移动端结果导航"
             >
-              <a
-                href="/"
-                className="mobile-nav-item mobile-nav-item-active"
-                aria-current="page"
-                aria-label="检索工作台"
-              >
-                <Search size={18} strokeWidth={1.9} aria-hidden="true" />
-                <span>检索</span>
-              </a>
-              {FUTURE_NAV_ITEMS.map((item) => {
+              {RESULT_VIEW_DEFINITIONS.map((item) => {
                 const Icon = item.icon;
+                const active = analysisAvailable && activeView === item.id;
+                const disabled =
+                  !analysisAvailable && item.id !== "overview";
                 return (
                   <button
-                    key={item.label}
+                    key={item.id}
                     type="button"
-                    disabled
-                    className="mobile-nav-item"
-                    aria-label={`${item.label}将在 Batch 17 接入`}
+                    onClick={() => onSelectView(item.id)}
+                    disabled={disabled}
+                    className={[
+                      "mobile-nav-item",
+                      active ? "mobile-nav-item-active" : "",
+                    ].join(" ")}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={
+                      disabled
+                        ? `${item.label}将在结果生成后可用`
+                        : `打开${item.label}视图`
+                    }
                   >
                     <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
                     <span>{item.label}</span>

@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-16 已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
+Batch 1-17 已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit 迁移期入口保留。
 
 当前前端支持：
 
@@ -12,11 +12,14 @@ Batch 1-16 已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台
 - 取消、失败、超时、部分失败和结果恢复；
 - 本地 fixture 离线演示；
 - localStorage 最近查询；
-- 成功态摘要指标、来源健康、核心论文和分析视图占位；
+- 概览、趋势、关键词、引用、选题和论文六个结果视图；
+- Recharts 趋势/关键词/来源健康图与轻量 SVG 关键词/引用网络；
+- 论文详情抽屉、DOI 外链和移动端论文卡片；
+- Markdown/CSV 报告下载、409 错误反馈和部分报告说明；
 - 1440 / 768 / 390 响应式布局与键盘焦点；
 - Vite `/api` 代理和 FastAPI 生产 SPA fallback。
 
-Batch 17 将消费现有结果 JSON，增加 Recharts 趋势、关键词、引用、选题视图、论文详情抽屉和导出界面。
+Batch 17 直接消费现有结果 JSON；后端报告补充生成时间、缓存口径、分析完整性和论文附录。
 
 ## 目录
 
@@ -34,6 +37,7 @@ code/
 │   └── src/
 │       ├── api/client.ts
 │       ├── components/
+│       ├── charts/
 │       ├── features/
 │       ├── hooks/
 │       ├── lib/
@@ -66,7 +70,7 @@ cd frontend
 npm install
 ```
 
-依赖由 `package-lock.json` 固定。Batch 16 验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7 和 lucide-react 1.90。
+依赖由 `package-lock.json` 固定。Batch 17 验证组合为 React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
 
 ## 开发运行
 
@@ -116,7 +120,7 @@ cd ..
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，Batch 16 版本为 `batch-16` |
+| `GET` | `/api/health` | 服务健康状态，Batch 17 版本为 `batch-17` |
 | `POST` | `/api/search` | 创建后台检索任务，返回 `202` 和 `job_id` |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时、状态和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
@@ -173,17 +177,24 @@ queued / running / success / empty / failed / cancelled / timed_out
 - `src/hooks/useWorkspace.ts`：创建任务、轮询、取消和结果加载状态机。
 - `src/features/search/`：检索表单、来源健康、最近查询。
 - `src/features/jobs/`：整体/逐源进度、耗时、骨架和取消。
-- `src/features/overview/`：成功态摘要与 Batch 17 分析入口。
-- `src/features/papers/`：响应式核心论文列表。
+- `src/features/results/`：结果头部、视图切换、导出和视图装配。
+- `src/features/overview/`：摘要指标、核心论文和分析入口。
+- `src/features/trends/`：缺失年份断线的趋势图和证据分类。
+- `src/features/keywords/`：关键词散点、共现网络、节点详情和表格替代。
+- `src/features/citations/`：引用统计、核心关系网络和未匹配诊断。
+- `src/features/topics/`：线索强度组成、代表论文和趋势依据。
+- `src/features/papers/`：响应式论文列表与详情抽屉。
+- `src/charts/`：共享图表 token、Recharts 组件和网络 SVG。
+- `src/lib/analysis.ts`、`src/lib/paper.ts`：共享派生、排序和格式化逻辑。
 
-Batch 17 不需要改变后端路由，可直接从 `SearchResult` 消费：
+Batch 17 不改变后端路由，直接从 `SearchResult` 消费：
 
 ```text
 summary / sources / papers / keywords / trend / graphs /
 keyword_graph / citation_graph / suggestions / diagnostics
 ```
 
-`AnalysisNavigation` 已导出稳定的 `AnalysisViewId` 和 `onSelect`/`available` 扩展点。
+`AnalysisViewId` 现覆盖 `overview/trends/keywords/citations/topics/papers`。Recharts 视图动态加载，主包不直接包含全部图表运行时。
 
 ## 离线演示与网络限制
 
@@ -208,8 +219,9 @@ python -m compileall src web app.py
 `tests/test_frontend_build.py` 验证：
 
 - 必需前端文件与锁文件存在；
-- React、Tailwind、Vite 和 lucide-react 依赖存在；
-- 未提前引入 Recharts；
+- React、Tailwind、Vite、lucide-react 和 Recharts 依赖存在；
+- 图表、结果视图、导出和共享派生模块存在；
+- 单个 TSX 文件不超过 380 行，避免继续堆成超长组件；
 - Vite 输出到 FastAPI 静态目录；
 - dev proxy 指向 `127.0.0.1:8000`；
 - 构建完成后 SPA 入口包含 `#root` 和产品名。
@@ -230,6 +242,6 @@ streamlit run app.py
 
 - 外部学术 API 受网络策略、限流和字段漂移影响；当前环境出现 WinError 10013，真实在线检索未能成功完成。
 - 任务执行器是单进程线程池，多进程部署需要共享队列与跨进程存储锁。
-- Batch 16 不展示图表或论文详情抽屉；这些属于 Batch 17。
+- 桌面结果态已实际检查；390px 移动复验因本轮停止视觉探索，留待 Batch 18 完成。
 - 最近查询只保存检索条件，不自动恢复已离开的旧任务。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

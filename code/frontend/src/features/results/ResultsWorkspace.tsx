@@ -1,0 +1,138 @@
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useState,
+} from "react";
+
+import type {
+  AnalysisViewId,
+  JobResponse,
+  Paper,
+  SearchResult,
+} from "../../types/api";
+import { ResultsOverview } from "../overview/ResultsOverview";
+import { ResultViewTabs } from "./ResultViewTabs";
+import { ResultsHeader } from "./ResultsHeader";
+
+const TrendsView = lazy(() =>
+  import("../trends/TrendsView").then((module) => ({
+    default: module.TrendsView,
+  })),
+);
+const KeywordsView = lazy(() =>
+  import("../keywords/KeywordsView").then((module) => ({
+    default: module.KeywordsView,
+  })),
+);
+const CitationsView = lazy(() =>
+  import("../citations/CitationsView").then((module) => ({
+    default: module.CitationsView,
+  })),
+);
+const TopicsView = lazy(() =>
+  import("../topics/TopicsView").then((module) => ({
+    default: module.TopicsView,
+  })),
+);
+const PapersView = lazy(() =>
+  import("../papers/PapersView").then((module) => ({
+    default: module.PapersView,
+  })),
+);
+const PaperDetailDrawer = lazy(() =>
+  import("../papers/PaperDetailDrawer").then((module) => ({
+    default: module.PaperDetailDrawer,
+  })),
+);
+
+interface ResultsWorkspaceProps {
+  result: SearchResult;
+  job: JobResponse;
+  activeView: AnalysisViewId;
+  onViewChange: (view: AnalysisViewId) => void;
+  onNewSearch: () => void;
+}
+
+export function ResultsWorkspace({
+  result,
+  job,
+  activeView,
+  onViewChange,
+  onNewSearch,
+}: ResultsWorkspaceProps) {
+  const [selectedPaper, setSelectedPaper] = useState<Paper | null>(null);
+  const closePaper = useCallback(() => setSelectedPaper(null), []);
+
+  return (
+    <div className="space-y-5">
+      <ResultsHeader
+        result={result}
+        job={job}
+        onNewSearch={onNewSearch}
+      />
+      <ResultViewTabs
+        activeView={activeView}
+        onChange={(view) => {
+          setSelectedPaper(null);
+          onViewChange(view);
+        }}
+      />
+      <div
+        id={`result-panel-${activeView}`}
+        role="tabpanel"
+        aria-labelledby={`result-tab-${activeView}`}
+        tabIndex={0}
+        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-accent/35 focus-visible:ring-offset-4 focus-visible:ring-offset-canvas"
+      >
+        <Suspense fallback={<ViewLoading />}>
+          {activeView === "overview" ? (
+            <ResultsOverview
+              result={result}
+              onSelectView={onViewChange}
+              onSelectPaper={setSelectedPaper}
+            />
+          ) : null}
+          {activeView === "trends" ? (
+            <TrendsView result={result} />
+          ) : null}
+          {activeView === "keywords" ? (
+            <KeywordsView result={result} />
+          ) : null}
+          {activeView === "citations" ? (
+            <CitationsView result={result} />
+          ) : null}
+          {activeView === "topics" ? (
+            <TopicsView
+              result={result}
+              onSelectPaper={setSelectedPaper}
+            />
+          ) : null}
+          {activeView === "papers" ? (
+            <PapersView
+              papers={result.papers}
+              onSelectPaper={setSelectedPaper}
+            />
+          ) : null}
+        </Suspense>
+      </div>
+      <Suspense fallback={null}>
+        <PaperDetailDrawer paper={selectedPaper} onClose={closePaper} />
+      </Suspense>
+    </div>
+  );
+}
+
+function ViewLoading() {
+  return (
+    <div
+      className="workspace-panel space-y-3 px-5 py-8 sm:px-6"
+      role="status"
+      aria-live="polite"
+    >
+      <p className="text-sm font-medium text-ink">正在准备分析视图…</p>
+      <div className="skeleton-block h-3 w-2/3 rounded-[3px]" />
+      <div className="skeleton-block h-3 w-1/2 rounded-[3px]" />
+    </div>
+  );
+}

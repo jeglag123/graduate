@@ -199,6 +199,64 @@ def test_markdown_export_preserves_multi_affiliation_authors(tmp_path):
     assert "University A; University B" in markdown
 
 
+def test_export_report_includes_run_metadata_paper_appendix_and_partial_state(
+    tmp_path,
+):
+    result = build_result()
+    result.source_statuses["arxiv"] = "failed"
+    result.source_errors["arxiv"] = "rate limit"
+    result.errors["suggestions"] = "suggestion generation failed"
+
+    markdown_path = export_report(
+        result,
+        "md",
+        output_dir=tmp_path,
+        generated_at="2026-12-12T10:30:00Z",
+        cache_status="强制刷新，本次不读取缓存",
+        partial_analysis=True,
+    )
+    markdown = markdown_path.read_text(encoding="utf-8")
+
+    assert "## 报告状态" in markdown
+    assert "生成时间：2026-12-12T10:30:00Z" in markdown
+    assert "缓存状态：强制刷新，本次不读取缓存" in markdown
+    assert "分析完整性：部分" in markdown
+    assert "## 论文附录" in markdown
+    assert "observability resilience security" in markdown
+    assert "10.1000/paper-01" in markdown
+    assert "Alice Chen" in markdown
+    assert "suggestion generation failed" in markdown
+
+    csv_path = export_report(
+        result,
+        "csv",
+        output_dir=tmp_path,
+        generated_at="2026-12-12T10:30:00Z",
+        cache_status="强制刷新，本次不读取缓存",
+        partial_analysis=True,
+    )
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+
+    status = {
+        row["item"]: row["value"]
+        for row in rows
+        if row["section"] == "报告状态"
+    }
+    assert status["生成时间"] == "2026-12-12T10:30:00Z"
+    assert status["缓存状态"] == "强制刷新，本次不读取缓存"
+    assert status["分析完整性"] == "部分"
+    paper_rows = [
+        row for row in rows if row["section"] == "论文附录"
+    ]
+    assert paper_rows
+    assert any(
+        "10.1000/paper-01" in row["details"]
+        and "Alice Chen" in row["details"]
+        for row in paper_rows
+    )
+
+
 def test_export_report_rejects_unsupported_formats_with_a_clear_message(tmp_path):
     result = build_result()
 

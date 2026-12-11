@@ -721,11 +721,17 @@ class JobManager:
 
             report_paths: dict[str, Path] = {}
             report_dir = self.data_dir / job_id / "reports"
+            generated_at = _utc_now()
             for format_name in ("md", "csv"):
                 report_paths[format_name] = export_report(
                     result,
                     format_name,
                     output_dir=report_dir,
+                    generated_at=generated_at,
+                    cache_status=_cache_status_label(record),
+                    partial_analysis=(
+                        status == "partial" or bool(result.errors)
+                    ),
                 )
 
             record.status = status
@@ -992,6 +998,14 @@ def _safe_exception_message(
     if secret:
         message = message.replace(secret, "[已隐藏]")
     return message
+
+
+def _cache_status_label(record: JobRecord) -> str:
+    if record.is_demo:
+        return "离线演示，不访问外部缓存"
+    if record.force_refresh:
+        return "强制刷新，本次不读取缓存"
+    return "允许读取缓存；命中状态由各来源响应决定"
 
 
 def _validate_timeout(value: Any) -> float:

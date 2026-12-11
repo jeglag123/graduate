@@ -1,25 +1,33 @@
-import { ExternalLink, FileText, Quote } from "lucide-react";
+import {
+  ArrowRight,
+  ExternalLink,
+  FileText,
+  Quote,
+} from "lucide-react";
 
 import { formatNumber } from "../../lib/format";
-import { sourceShortLabel } from "../../lib/sources";
+import {
+  doiUrl,
+  formatAuthors,
+  sortPapersByCitations,
+  sourceSummary,
+} from "../../lib/paper";
 import type { Paper } from "../../types/api";
 
 interface CorePaperListProps {
   papers: Paper[];
   limit?: number;
+  onSelectPaper: (paper: Paper) => void;
+  onViewAll: () => void;
 }
 
 export function CorePaperList({
   papers,
   limit = 6,
+  onSelectPaper,
+  onViewAll,
 }: CorePaperListProps) {
-  const sorted = [...papers]
-    .sort(
-      (left, right) =>
-        right.citation_count - left.citation_count ||
-        left.title.localeCompare(right.title),
-    )
-    .slice(0, limit);
+  const sorted = sortPapersByCitations(papers).slice(0, limit);
 
   return (
     <section
@@ -70,7 +78,13 @@ export function CorePaperList({
                   </span>
                   <div className="min-w-0">
                     <h3 className="break-words text-sm font-semibold leading-6 text-ink">
-                      {paper.title}
+                      <button
+                        type="button"
+                        onClick={() => onSelectPaper(paper)}
+                        className="text-left underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                      >
+                        {paper.title}
+                      </button>
                     </h3>
                     <p className="mt-1 break-words text-xs leading-5 text-ink-muted">
                       {formatAuthors(paper.authors)}
@@ -80,14 +94,9 @@ export function CorePaperList({
                   </div>
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-8">
-                  {paper.source.slice(0, 4).map((source) => (
-                    <span
-                      key={source}
-                      className="rounded-[5px] border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted"
-                    >
-                      {sourceShortLabel(source)}
-                    </span>
-                  ))}
+                  <span className="rounded-[5px] border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                    {sourceSummary(paper.source)}
+                  </span>
                   {paper.doi ? (
                     <a
                       href={doiUrl(paper.doi)}
@@ -118,26 +127,21 @@ export function CorePaperList({
       )}
 
       {papers.length > limit ? (
-        <p className="border-t border-line bg-surface-strong px-5 py-3 text-xs leading-5 text-ink-muted sm:px-6">
-          当前展示被引次数最高的 {limit} 篇，共 {formatNumber(papers.length)} 篇。
-          完整论文视图将在 Batch 17 接入。
-        </p>
+        <div className="flex flex-col gap-2 border-t border-line bg-surface-strong px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-xs leading-5 text-ink-muted">
+            当前展示被引次数最高的 {limit} 篇，共{" "}
+            {formatNumber(papers.length)} 篇。
+          </p>
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="inline-flex min-h-8 items-center gap-1 self-start rounded-[5px] text-xs font-medium text-accent-strong hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 sm:self-auto"
+          >
+            查看全部论文
+            <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
     </section>
   );
-}
-
-function formatAuthors(authors: string[]): string {
-  if (authors.length === 0) {
-    return "作者信息待补充";
-  }
-  if (authors.length <= 3) {
-    return authors.join("、");
-  }
-  return `${authors.slice(0, 3).join("、")} 等 ${authors.length} 人`;
-}
-
-function doiUrl(doi: string): string {
-  const normalized = doi.replace(/^https?:\/\/doi\.org\//i, "");
-  return `https://doi.org/${encodeURI(normalized)}`;
 }

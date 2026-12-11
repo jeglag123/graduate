@@ -242,6 +242,12 @@ def serialize_suggestion(suggestion: Any) -> dict[str, Any]:
         "trend_evidence": suggestion.trend_evidence,
         "reason": suggestion.reason,
         "confidence": suggestion.confidence,
+        "score_components": dict(
+            sorted(suggestion.score_components.items())
+        ),
+        "score_weights": dict(
+            sorted(suggestion.score_weights.items())
+        ),
         "signal_type": "heuristic",
     }
 

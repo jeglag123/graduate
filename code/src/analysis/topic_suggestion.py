@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import re
 from typing import Any, Mapping
@@ -29,6 +29,8 @@ class TopicSuggestion:
     trend_evidence: str
     reason: str
     confidence: float
+    score_components: dict[str, float] = field(default_factory=dict)
+    score_weights: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,14 @@ class _PreparedInputs:
     candidates: tuple[_Candidate, ...]
     messages: tuple[str, ...]
     is_ready: bool = False
+
+
+_SCORE_WEIGHTS = {
+    "frequency": 0.35,
+    "growth": 0.25,
+    "centrality": 0.20,
+    "citation": 0.20,
+}
 
 
 def recommend_topics(
@@ -113,15 +123,22 @@ def recommend_topics(
             candidate.citation_support,
             max_citations,
         )
+        score_components = {
+            "frequency": frequency_signal,
+            "growth": growth_signal,
+            "centrality": centrality_signal,
+            "citation": citation_signal,
+        }
+        score_weights = dict(_SCORE_WEIGHTS)
         confidence = round(
             min(
                 1.0,
                 max(
                     0.0,
-                    0.35 * frequency_signal
-                    + 0.25 * growth_signal
-                    + 0.20 * centrality_signal
-                    + 0.20 * citation_signal,
+                    sum(
+                        score_components[name] * score_weights[name]
+                        for name in score_weights
+                    ),
                 ),
             ),
             6,
@@ -169,12 +186,14 @@ def recommend_topics(
                 f"（信号={centrality_signal:.3f}），"
                 f"引用支持={candidate.citation_support}；"
                 f"代表论文（{representative_ids}）。"
-                "置信度=0.35×频次信号+0.25×增长率信号"
+                "线索强度=0.35×频次信号+0.25×增长率信号"
                 "+0.20×中心性信号+0.20×引用信号，"
                 f"当前为 {confidence:.3f}；该结果仅作为趋势线索，"
                 "不替代人工文献判断。"
             ),
             confidence=confidence,
+            score_components=score_components,
+            score_weights=score_weights,
         )
         ranked.append((suggestion, candidate))
 

@@ -15,6 +15,11 @@ interface ErrorPayload {
   detail?: string | ErrorDetail;
 }
 
+export interface ReportDownload {
+  blob: Blob;
+  filename: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -70,6 +75,13 @@ export const api = {
       method: "POST",
     });
   },
+
+  downloadReport(
+    jobId: string,
+    format: "md" | "csv",
+  ): Promise<ReportDownload> {
+    return requestReport(jobId, format);
+  },
 };
 
 export function reportUrl(jobId: string, format: "md" | "csv"): string {
@@ -78,6 +90,47 @@ export function reportUrl(jobId: string, format: "md" | "csv"): string {
 
 export function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
+}
+
+async function requestReport(
+  jobId: string,
+  format: "md" | "csv",
+): Promise<ReportDownload> {
+  let response: Response;
+  try {
+    response = await fetch(reportUrl(jobId, format), {
+      headers: {
+        Accept:
+          format === "md"
+            ? "text/markdown,text/plain"
+            : "text/csv,text/plain",
+      },
+    });
+  } catch {
+    throw new ApiError(
+      "无法连接本地 API，报告尚未下载。请确认后端仍在运行。",
+      { status: 0, code: "network_error" },
+    );
+  }
+
+  if (!response.ok) {
+    const detail = extractDetail(await readJson(response));
+    throw new ApiError(
+      detail.message ?? `报告下载失败（HTTP ${response.status}）`,
+      {
+        status: response.status,
+        code: detail.code,
+      },
+    );
+  }
+
+  return {
+    blob: await response.blob(),
+    filename:
+      filenameFromDisposition(
+        response.headers.get("content-disposition"),
+      ) ?? `research-atlas-report.${format}`,
+  };
 }
 
 async function requestJson<T>(
@@ -153,4 +206,19 @@ function extractDetail(payload: unknown): {
     fieldErrors:
       Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
   };
+}
+
+function filenameFromDisposition(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const encoded = /filename\*=utf-8''([^;]+)/i.exec(value)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.replace(/^"|"$/g, ""));
+    } catch {
+      return encoded.replace(/^"|"$/g, "");
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(value)?.[1] ?? null;
 }

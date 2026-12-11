@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DatabaseBackup,
   FlaskConical,
@@ -8,7 +8,7 @@ import {
 
 import { Button } from "../../components/ui/Button";
 import { WorkspaceErrorPanel } from "../../components/feedback/WorkspaceErrorPanel";
-import { useWorkspace } from "../../hooks/useWorkspace";
+import type { WorkspaceController } from "../../hooks/useWorkspace";
 import {
   clearRecentSearches,
   loadRecentSearches,
@@ -16,23 +16,40 @@ import {
   rememberSearch,
 } from "../../lib/storage";
 import type {
+  AnalysisViewId,
   RecentSearch,
   SearchDraft,
   SearchRequestPayload,
 } from "../../types/api";
 import { JobProgress } from "../jobs/JobProgress";
-import { ResultsOverview } from "../overview/ResultsOverview";
 import { ResultsSkeleton } from "../overview/ResultsSkeleton";
+import { ResultsWorkspace } from "../results/ResultsWorkspace";
 import { RecentQueries } from "../search/RecentQueries";
 import { SearchForm } from "../search/SearchForm";
 import { SourceHealth } from "../search/SourceHealth";
 
-export function WorkspacePage() {
-  const workspace = useWorkspace();
+interface WorkspacePageProps {
+  workspace: WorkspaceController;
+  activeView: AnalysisViewId;
+  onViewChange: (view: AnalysisViewId) => void;
+}
+
+export function WorkspacePage({
+  workspace,
+  activeView,
+  onViewChange,
+}: WorkspacePageProps) {
   const [draft, setDraft] = useState<SearchDraft>(() => defaultDraft());
   const [recent, setRecent] = useState<RecentSearch[]>(() =>
     loadRecentSearches(),
   );
+  const resultJobId = workspace.result?.job_id;
+
+  useEffect(() => {
+    if (resultJobId) {
+      onViewChange("overview");
+    }
+  }, [resultJobId, onViewChange]);
 
   const jobIsActive =
     workspace.job?.status === "queued" ||
@@ -42,6 +59,7 @@ export function WorkspacePage() {
     workspace.error?.code === "poll_failed" && jobIsActive;
 
   async function handleSubmit(payload: SearchRequestPayload) {
+    onViewChange("overview");
     const created = await workspace.submitSearch(payload);
     if (created) {
       setRecent(rememberSearch(draft, created.job_id));
@@ -49,11 +67,13 @@ export function WorkspacePage() {
   }
 
   async function handleDemo() {
+    onViewChange("overview");
     await workspace.startDemo();
   }
 
   function handleRecentSelect(entry: RecentSearch) {
     workspace.clearWorkspace();
+    onViewChange("overview");
     setDraft(recentSearchToDraft(entry));
     window.setTimeout(() => {
       document
@@ -69,6 +89,7 @@ export function WorkspacePage() {
 
   function handleNewSearch() {
     workspace.clearWorkspace();
+    onViewChange("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
       document
@@ -83,6 +104,7 @@ export function WorkspacePage() {
       return;
     }
     workspace.clearWorkspace();
+    onViewChange("overview");
     window.setTimeout(() => {
       document
         .querySelector<HTMLInputElement>('input[name="topic"]')
@@ -141,9 +163,11 @@ export function WorkspacePage() {
         !workspace.isResultLoading &&
         workspace.result &&
         workspace.job ? (
-          <ResultsOverview
+          <ResultsWorkspace
             result={workspace.result}
             job={workspace.job}
+            activeView={activeView}
+            onViewChange={onViewChange}
             onNewSearch={handleNewSearch}
           />
         ) : null}

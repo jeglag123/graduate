@@ -25,6 +25,18 @@ def test_frontend_project_has_required_entry_files():
         FRONTEND_DIR / "src" / "features" / "search" / "SearchForm.tsx",
         FRONTEND_DIR / "src" / "features" / "jobs" / "JobProgress.tsx",
         FRONTEND_DIR / "src" / "features" / "overview" / "ResultsOverview.tsx",
+        FRONTEND_DIR / "src" / "charts" / "ChartFrame.tsx",
+        FRONTEND_DIR / "src" / "charts" / "TrendAreaChart.tsx",
+        FRONTEND_DIR / "src" / "charts" / "SourceHealthBarChart.tsx",
+        FRONTEND_DIR / "src" / "features" / "trends" / "TrendsView.tsx",
+        FRONTEND_DIR / "src" / "features" / "keywords" / "KeywordsView.tsx",
+        FRONTEND_DIR / "src" / "features" / "citations" / "CitationsView.tsx",
+        FRONTEND_DIR / "src" / "features" / "topics" / "TopicsView.tsx",
+        FRONTEND_DIR / "src" / "features" / "papers" / "PapersView.tsx",
+        FRONTEND_DIR / "src" / "features" / "papers" / "PaperDetailDrawer.tsx",
+        FRONTEND_DIR / "src" / "features" / "results" / "ResultsWorkspace.tsx",
+        FRONTEND_DIR / "src" / "lib" / "analysis.ts",
+        FRONTEND_DIR / "src" / "lib" / "paper.ts",
         CODE_DIR / "start.ps1",
         ROOT_DIR / "DESIGN.md",
     ]
@@ -33,7 +45,7 @@ def test_frontend_project_has_required_entry_files():
     assert not missing, "Missing Batch 16 frontend files: " + ", ".join(missing)
 
 
-def test_frontend_package_declares_the_batch_16_toolchain():
+def test_frontend_package_declares_the_batch_17_toolchain():
     package = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
     dependencies = package["dependencies"]
     dev_dependencies = package["devDependencies"]
@@ -42,7 +54,7 @@ def test_frontend_package_declares_the_batch_16_toolchain():
     assert "react" in dependencies
     assert "react-dom" in dependencies
     assert "lucide-react" in dependencies
-    assert "recharts" not in dependencies
+    assert "recharts" in dependencies
     assert "vite" in dev_dependencies
     assert "typescript" in dev_dependencies
     assert "tailwindcss" in dev_dependencies
@@ -67,7 +79,13 @@ def test_frontend_source_is_split_into_focused_features():
         "src/features/papers/CorePaperList.tsx",
         "src/features/search/RecentQueries.tsx",
         "src/features/search/SourceHealth.tsx",
+        "src/features/results/ResultViewTabs.tsx",
+        "src/features/results/ExportActions.tsx",
+        "src/charts/NetworkGraph.tsx",
+        "src/charts/chartTokens.ts",
         "src/hooks/useWorkspace.ts",
+        "src/lib/analysis.ts",
+        "src/lib/paper.ts",
         "src/lib/storage.ts",
         "src/types/api.ts",
     ]
@@ -78,6 +96,21 @@ def test_frontend_source_is_split_into_focused_features():
         if not (FRONTEND_DIR / relative).exists()
     ]
     assert not missing, "Missing focused frontend modules: " + ", ".join(missing)
+
+
+def test_frontend_components_stay_focused():
+    oversized = []
+    for path in (FRONTEND_DIR / "src").rglob("*.tsx"):
+        line_count = len(path.read_text(encoding="utf-8").splitlines())
+        if line_count > 380:
+            oversized.append(
+                f"{path.relative_to(FRONTEND_DIR)}:{line_count}"
+            )
+
+    assert not oversized, (
+        "Batch 17 should extract focused components instead of growing "
+        "oversized TSX files: " + ", ".join(oversized)
+    )
 
 
 def test_built_spa_entry_is_available_when_build_has_run():

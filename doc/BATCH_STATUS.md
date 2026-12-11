@@ -33,7 +33,7 @@
 | 14 | Adapter、Pipeline 与引用口径 | DONE | `690f593`, `eec1bb5`, `69e8d96`, `fc547da` + 状态收尾提交 | `python -m pytest` → 527 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 15 | FastAPI 后端、任务与离线演示 | DONE | `a7b4f52` + 状态收尾提交 | `python -m pytest` → 546 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
-| 17 | Recharts 分析视图与导出 | PENDING | - | - |
+| 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 18 | 全链路验收与最终交付 | PENDING | - | - |
 
 ## 执行日志
@@ -945,4 +945,77 @@ exit 0
 - 最近查询只保存检索条件；刷新后自动恢复旧任务的交互留待后续。
 - Batch 16 不展示趋势、关键词、引用或选题图表，不提供论文详情抽屉；这些属于 Batch 17。
 - 前端构建产物不提交，FastAPI 服务生产 SPA 前必须执行 `npm run build`。
+
+
+### Batch 17：Recharts 分析视图与导出
+
+**状态：** DONE
+
+**开始时间：** 2026-12-12
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- 本批次提交：新增 Recharts 结果视图、论文详情抽屉、Markdown/CSV 下载交互、报告元数据和 Batch 17 文档收尾。
+
+**实现：**
+
+- 安装 `recharts@3.11.3` 并接入来源健康横向条形图、年度趋势面积图和关键词频次/中心性散点图。图表视图动态加载，生产构建拆分为独立 chunk。
+- 趋势图按查询年份生成完整横轴，缺失年份保持 `null` 与断线；趋势证据区区分新兴、上升、稳定和下降，并显示比较窗口与有限增长率口径。
+- 来源健康图保留全部来源行，成功、空结果、失败和零结果同时通过颜色、文字、数值与逐源列表表达。
+- 关键词视图提供频次/中心性散点、共现网络、分类筛选、节点上限、节点详情和响应式表格替代；引用视图提供记录数、唯一边数、未匹配数、匹配率、核心关系网络、节点详情、边表和未匹配原因。
+- 选题视图展示频次、增长、中心性、引用支持四项线索强度组成、代表论文和趋势依据；用户文案统一使用“线索强度/启发式”，不使用统计概率表述。
+- 后端 `TopicSuggestion` 新增 `score_components` 与 `score_weights`，序列化后供前端展示；原有 `confidence` 字段保持兼容。
+- 论文视图使用响应式卡片和筛选，详情抽屉显示作者、期刊、年份、来源、摘要、DOI 外链和被引次数；支持焦点进入、Tab 循环、Escape 关闭和焦点恢复。
+- Markdown/CSV 按钮通过统一 API 客户端下载，能够区分 409、网络错误和后端错误；部分结果仍允许导出。
+- 报告新增生成时间、缓存状态、分析完整性、论文附录和部分分析说明；论文附录包含作者、期刊/年份、来源、DOI、被引数与摘要。
+- 将 538 行 `SearchForm` 拆分为验证、字段原语、来源选择和主表单；新增 TSX 行数契约，当前所有 TSX 均不超过 380 行。
+- `web/app.py` API 版本更新为 `batch-17`。
+
+**验证命令与结果：**
+
+```text
+cd code/frontend
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+553 passed, 1 warning in 8.62s
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**TDD 记录：**
+
+先更新前端构建、报告、选题强度和 Web API 契约测试，观察到 7 个预期失败；随后完成 Recharts/视图/导出/报告实现并转为通过。完整测试从 Batch 16 的 551 项增加到 553 项。
+
+**浏览器与导出检查：**
+
+- FastAPI `8000` 与 Vite `5173` 实际启动，`/api/health` 返回 `batch-17`。
+- 使用 Edge 完成离线演示，并实际检查概览、趋势、关键词、引用、选题、论文、关键词网络、论文筛选和论文详情抽屉。
+- 论文详情抽屉已实际验证 Escape 关闭并把焦点恢复到触发论文。
+- Markdown 按钮显示下载开始反馈；后端 Markdown/CSV 报告均返回 200，Markdown 含生成时间和论文附录，CSV 含论文附录。
+- 截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch17\`，包括桌面概览、趋势、关键词、关键词网络、引用、选题、论文和详情抽屉。
+- 用户随后要求立即停止额外视觉探索，因此本轮未继续完成 390px 移动复验；该检查留待 Batch 18，不声称已通过。
+
+**审查记录：**
+
+按用户明确要求，本批未创建子代理或 Reviewer；由总调度员在 Batch 18 统一验收。
+
+**Batch 18 待验收：**
+
+- 在 1440px、768px 和 390px 实际复验六视图、网络、抽屉、导出、空态、失败态和键盘焦点。
+- 验证部分来源失败、空结果、全失败和 409 报告场景的浏览器表现。
+- 真实外部 API 小样本联调；当前环境仍可能受外部网络策略限制。
+- 评估报告下载文件名、移动端详情抽屉安全区和长摘要可读性。
+- 总调度员统一代码/数据审查和端到端视觉验收。
 

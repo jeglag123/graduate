@@ -1,0 +1,100 @@
+import type { RefObject } from "react";
+
+import type { SearchDraft } from "../../types/api";
+
+export type FieldName =
+  | "topic"
+  | "startYear"
+  | "endYear"
+  | "sources"
+  | "limit";
+export type FormErrors = Partial<Record<FieldName, string>>;
+
+export const MIN_YEAR = 1900;
+export const MAX_YEAR = 2100;
+export const MAX_LIMIT = 1000;
+
+export function validateDraft(draft: SearchDraft): FormErrors {
+  const errors: FormErrors = {};
+  const topic = draft.topic.trim();
+  const startYear = parseInteger(draft.startYear);
+  const endYear = parseInteger(draft.endYear);
+  const limit = parseInteger(draft.limitPerSource);
+
+  if (!topic) {
+    errors.topic = "请输入研究主题";
+  } else if (topic.length > 240) {
+    errors.topic = "研究主题不能超过 240 个字符";
+  }
+
+  if (startYear === null || startYear < MIN_YEAR || startYear > MAX_YEAR) {
+    errors.startYear = `起始年份必须是 ${MIN_YEAR}–${MAX_YEAR} 的整数`;
+  }
+  if (endYear === null || endYear < MIN_YEAR || endYear > MAX_YEAR) {
+    errors.endYear = `结束年份必须是 ${MIN_YEAR}–${MAX_YEAR} 的整数`;
+  } else if (startYear !== null && startYear > endYear) {
+    errors.endYear = "结束年份不能早于起始年份";
+  }
+  if (draft.sources.length === 0) {
+    errors.sources = "至少选择一个数据来源";
+  }
+  if (limit === null || limit < 1 || limit > MAX_LIMIT) {
+    errors.limit = `每源上限必须是 1–${MAX_LIMIT} 的整数`;
+  }
+
+  return errors;
+}
+
+export function fieldToErrorField(
+  field: keyof SearchDraft,
+): FieldName | null {
+  const map: Record<keyof SearchDraft, FieldName> = {
+    topic: "topic",
+    startYear: "startYear",
+    endYear: "endYear",
+    sources: "sources",
+    limitPerSource: "limit",
+  };
+  return map[field] ?? null;
+}
+
+export function mapServerErrors(
+  serverFieldErrors: Record<string, string>,
+): FormErrors {
+  return {
+    topic: serverFieldErrors.topic,
+    startYear: serverFieldErrors.start_year,
+    endYear: serverFieldErrors.end_year,
+    sources: serverFieldErrors.sources,
+    limit: serverFieldErrors.limit_per_source,
+  };
+}
+
+export function getFirstError(errors: FormErrors): FieldName | null {
+  const order: FieldName[] = [
+    "topic",
+    "startYear",
+    "endYear",
+    "sources",
+    "limit",
+  ];
+  return order.find((field) => Boolean(errors[field])) ?? null;
+}
+
+export function focusField(
+  field: FieldName,
+  refs: Record<
+    FieldName,
+    RefObject<HTMLInputElement | HTMLFieldSetElement | null>
+  >,
+) {
+  refs[field].current?.focus();
+}
+
+function parseInteger(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}

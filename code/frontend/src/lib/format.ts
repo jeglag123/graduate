@@ -21,6 +21,18 @@ export function formatPercent(value: number | null | undefined): string {
   }).format(value * 100)}%`;
 }
 
+export function formatGrowthRate(
+  value: number | null | undefined,
+): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "有限增长率不适用";
+  }
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${new Intl.NumberFormat("zh-CN", {
+    maximumFractionDigits: 1,
+  }).format(value * 100)}%`;
+}
+
 export function formatDuration(
   seconds: number | null | undefined,
 ): string {
@@ -76,6 +88,23 @@ export function formatRelativeTime(value: string): string {
     month: "numeric",
     day: "numeric",
   }).format(new Date(timestamp));
+}
+
+export function formatFullDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
 }
 
 export function stageLabel(stage: string): string {

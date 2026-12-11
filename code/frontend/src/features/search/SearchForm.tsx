@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
-  CalendarDays,
-  Check,
   Hash,
   LoaderCircle,
   Search,
@@ -10,12 +8,26 @@ import {
 } from "lucide-react";
 
 import { Button } from "../../components/ui/Button";
-import { SOURCE_DEFINITIONS } from "../../lib/sources";
-import {
-  type SearchDraft,
-  type SearchRequestPayload,
-  type SourceId,
+import type {
+  SearchDraft,
+  SearchRequestPayload,
+  SourceId,
 } from "../../types/api";
+import { SourceSelector } from "./SourceSelector";
+import {
+  FieldMessage,
+  INPUT_CLASS,
+  YearField,
+} from "./SearchFieldPrimitives";
+import {
+  fieldToErrorField,
+  focusField,
+  getFirstError,
+  mapServerErrors,
+  MAX_LIMIT,
+  validateDraft,
+  type FormErrors,
+} from "./searchValidation";
 
 interface SearchFormProps {
   value: SearchDraft;
@@ -24,16 +36,6 @@ interface SearchFormProps {
   isSubmitting: boolean;
   serverFieldErrors?: Record<string, string>;
 }
-
-type FieldName = "topic" | "startYear" | "endYear" | "sources" | "limit";
-type FormErrors = Partial<Record<FieldName, string>>;
-
-const MIN_YEAR = 1900;
-const MAX_YEAR = 2100;
-const MAX_LIMIT = 1000;
-
-const INPUT_CLASS =
-  "h-11 w-full rounded-[7px] border border-line bg-surface px-3 text-sm text-ink shadow-[0_1px_1px_rgba(23,34,29,0.03)] outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:text-ink-faint hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-surface-strong disabled:text-ink-muted";
 
 export function SearchForm({
   value,
@@ -106,7 +108,7 @@ export function SearchForm({
       return;
     }
 
-    const payload: SearchRequestPayload = {
+    void onSubmit({
       topic: value.topic.trim(),
       start_year: Number(value.startYear),
       end_year: Number(value.endYear),
@@ -114,14 +116,14 @@ export function SearchForm({
       limit_per_source: Number(value.limitPerSource),
       timeout_seconds: 30,
       force_refresh: false,
-    };
-    void onSubmit(payload);
+    });
   }
 
   const topicId = `${baseId}-topic`;
   const startYearId = `${baseId}-start-year`;
   const endYearId = `${baseId}-end-year`;
   const limitId = `${baseId}-limit`;
+  const sourcesErrorId = `${baseId}-sources-error`;
   const errorSummary = Object.values(errors).filter(Boolean);
 
   return (
@@ -191,173 +193,42 @@ export function SearchForm({
                 className={`${INPUT_CLASS} pl-10`}
               />
             </div>
-            {errors.topic ? (
-              <p
-                id={`${topicId}-error`}
-                className="mt-2 text-xs font-medium text-danger"
-              >
-                {errors.topic}
-              </p>
-            ) : (
-              <p
-                id={`${topicId}-hint`}
-                className="mt-2 text-xs leading-5 text-ink-muted"
-              >
-                支持英文主题；中文主题会在结果中保留原文。
-              </p>
-            )}
+            <FieldMessage
+              id={errors.topic ? `${topicId}-error` : `${topicId}-hint`}
+              error={errors.topic}
+            >
+              支持英文主题；中文主题会在结果中保留原文。
+            </FieldMessage>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor={startYearId}
-                className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink"
-              >
-                <CalendarDays
-                  size={15}
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-                起始年份
-              </label>
-              <input
-                ref={startYearRef}
-                id={startYearId}
-                name="startYear"
-                type="number"
-                inputMode="numeric"
-                min={MIN_YEAR}
-                max={MAX_YEAR}
-                value={value.startYear}
-                onChange={(event) =>
-                  updateField("startYear", event.target.value)
-                }
-                aria-invalid={Boolean(errors.startYear)}
-                aria-describedby={
-                  errors.startYear ? `${startYearId}-error` : undefined
-                }
-                className={INPUT_CLASS}
-              />
-              {errors.startYear ? (
-                <p
-                  id={`${startYearId}-error`}
-                  className="mt-2 text-xs font-medium text-danger"
-                >
-                  {errors.startYear}
-                </p>
-              ) : null}
-            </div>
-            <div>
-              <label
-                htmlFor={endYearId}
-                className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink"
-              >
-                <CalendarDays
-                  size={15}
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-                结束年份
-              </label>
-              <input
-                ref={endYearRef}
-                id={endYearId}
-                name="endYear"
-                type="number"
-                inputMode="numeric"
-                min={MIN_YEAR}
-                max={MAX_YEAR}
-                value={value.endYear}
-                onChange={(event) =>
-                  updateField("endYear", event.target.value)
-                }
-                aria-invalid={Boolean(errors.endYear)}
-                aria-describedby={
-                  errors.endYear ? `${endYearId}-error` : undefined
-                }
-                className={INPUT_CLASS}
-              />
-              {errors.endYear ? (
-                <p
-                  id={`${endYearId}-error`}
-                  className="mt-2 text-xs font-medium text-danger"
-                >
-                  {errors.endYear}
-                </p>
-              ) : null}
-            </div>
+            <YearField
+              id={startYearId}
+              name="startYear"
+              label="起始年份"
+              value={value.startYear}
+              error={errors.startYear}
+              inputRef={startYearRef}
+              onChange={(next) => updateField("startYear", next)}
+            />
+            <YearField
+              id={endYearId}
+              name="endYear"
+              label="结束年份"
+              value={value.endYear}
+              error={errors.endYear}
+              inputRef={endYearRef}
+              onChange={(next) => updateField("endYear", next)}
+            />
           </div>
 
-          <fieldset
-            ref={sourcesRef}
-            tabIndex={-1}
-            aria-describedby={
-              errors.sources ? `${baseId}-sources-error` : undefined
-            }
-            className="min-w-0"
-          >
-            <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-medium text-ink">
-              <span>
-                数据来源 <span className="text-danger">*</span>
-              </span>
-              <span className="text-[11px] font-normal text-ink-faint">
-                已选 {value.sources.length}/4
-              </span>
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {SOURCE_DEFINITIONS.map((source) => {
-                const selected = value.sources.includes(source.id);
-                return (
-                  <label
-                    key={source.id}
-                    className={[
-                      "group flex min-h-[58px] cursor-pointer items-center gap-3 rounded-[7px] border px-3 py-2.5 transition-[border-color,background-color,box-shadow] duration-200 focus-within:ring-2 focus-within:ring-accent/25",
-                      selected
-                        ? "border-accent/30 bg-accent-soft"
-                        : "border-line bg-surface hover:border-line-strong hover:bg-surface-strong",
-                    ].join(" ")}
-                  >
-                    <input
-                      type="checkbox"
-                      name="sources"
-                      value={source.id}
-                      checked={selected}
-                      onChange={() => toggleSource(source.id)}
-                      className="sr-only"
-                    />
-                    <span
-                      className={[
-                        "grid h-5 w-5 shrink-0 place-items-center rounded-[5px] border transition-colors duration-200",
-                        selected
-                          ? "border-accent bg-accent text-white"
-                          : "border-line-strong bg-surface text-transparent",
-                      ].join(" ")}
-                      aria-hidden="true"
-                    >
-                      <Check size={13} strokeWidth={2.4} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-ink">
-                        {source.label}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
-                        {source.description}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            {errors.sources ? (
-              <p
-                id={`${baseId}-sources-error`}
-                className="mt-2 text-xs font-medium text-danger"
-              >
-                {errors.sources}
-              </p>
-            ) : null}
-          </fieldset>
+          <SourceSelector
+            selectedSources={value.sources}
+            onToggle={toggleSource}
+            error={errors.sources}
+            errorId={sourcesErrorId}
+            fieldsetRef={sourcesRef}
+          />
 
           <div>
             <label
@@ -390,21 +261,12 @@ export function SearchForm({
                 篇 / 来源
               </span>
             </div>
-            {errors.limit ? (
-              <p
-                id={`${limitId}-error`}
-                className="mt-2 text-xs font-medium text-danger"
-              >
-                {errors.limit}
-              </p>
-            ) : (
-              <p
-                id={`${limitId}-hint`}
-                className="mt-2 text-xs leading-5 text-ink-muted"
-              >
-                演示建议 20–50 篇；上限越高，外部 API 等待时间越长。
-              </p>
-            )}
+            <FieldMessage
+              id={errors.limit ? `${limitId}-error` : `${limitId}-hint`}
+              error={errors.limit}
+            >
+              演示建议 20–50 篇；上限越高，外部 API 等待时间越长。
+            </FieldMessage>
           </div>
         </fieldset>
 
@@ -436,11 +298,7 @@ export function SearchForm({
             }
             trailingIcon={
               isSubmitting ? undefined : (
-                <ArrowRight
-                  size={15}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
+                <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
               )
             }
           >
@@ -450,89 +308,4 @@ export function SearchForm({
       </form>
     </section>
   );
-}
-
-function validateDraft(draft: SearchDraft): FormErrors {
-  const errors: FormErrors = {};
-  const topic = draft.topic.trim();
-  const startYear = parseInteger(draft.startYear);
-  const endYear = parseInteger(draft.endYear);
-  const limit = parseInteger(draft.limitPerSource);
-
-  if (!topic) {
-    errors.topic = "请输入研究主题";
-  } else if (topic.length > 240) {
-    errors.topic = "研究主题不能超过 240 个字符";
-  }
-
-  if (startYear === null || startYear < MIN_YEAR || startYear > MAX_YEAR) {
-    errors.startYear = `起始年份必须是 ${MIN_YEAR}–${MAX_YEAR} 的整数`;
-  }
-  if (endYear === null || endYear < MIN_YEAR || endYear > MAX_YEAR) {
-    errors.endYear = `结束年份必须是 ${MIN_YEAR}–${MAX_YEAR} 的整数`;
-  } else if (startYear !== null && startYear > endYear) {
-    errors.endYear = "结束年份不能早于起始年份";
-  }
-  if (draft.sources.length === 0) {
-    errors.sources = "至少选择一个数据来源";
-  }
-  if (limit === null || limit < 1 || limit > MAX_LIMIT) {
-    errors.limit = `每源上限必须是 1–${MAX_LIMIT} 的整数`;
-  }
-
-  return errors;
-}
-
-function parseInteger(value: string): number | null {
-  if (!/^\d+$/.test(value.trim())) {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
-function fieldToErrorField(
-  field: keyof SearchDraft,
-): FieldName | null {
-  const map: Record<keyof SearchDraft, FieldName> = {
-    topic: "topic",
-    startYear: "startYear",
-    endYear: "endYear",
-    sources: "sources",
-    limitPerSource: "limit",
-  };
-  return map[field] ?? null;
-}
-
-function mapServerErrors(
-  serverFieldErrors: Record<string, string>,
-): FormErrors {
-  return {
-    topic: serverFieldErrors.topic,
-    startYear: serverFieldErrors.start_year,
-    endYear: serverFieldErrors.end_year,
-    sources: serverFieldErrors.sources,
-    limit: serverFieldErrors.limit_per_source,
-  };
-}
-
-function getFirstError(errors: FormErrors): FieldName | null {
-  const order: FieldName[] = [
-    "topic",
-    "startYear",
-    "endYear",
-    "sources",
-    "limit",
-  ];
-  return order.find((field) => Boolean(errors[field])) ?? null;
-}
-
-function focusField(
-  field: FieldName,
-  refs: Record<
-    FieldName,
-    React.RefObject<HTMLInputElement | HTMLFieldSetElement | null>
-  >,
-) {
-  refs[field].current?.focus();
 }

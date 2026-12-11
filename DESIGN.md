@@ -116,11 +116,33 @@
 - 每项保留题名、作者、期刊、年份、来源、DOI 和被引次数。
 - 移动端元数据和来源标签自然换行。
 
-### 分析导航
+### 结果视图导航
 
-- Batch 16 展示趋势、关键词、引用、选题四个稳定入口。
-- 入口当前为明确的 Batch 17 占位，不伪造图表或详情行为。
-- Batch 17 可直接复用 `AnalysisNavigation` 的 `AnalysisViewId` 与 `onSelect` 接口接入真实视图。
+- 结果态使用 `概览 / 趋势 / 关键词 / 引用 / 选题 / 论文` 六个稳定视图。
+- 导航同时出现在桌面图标栏、移动端六列导航和结果页 Tab 栏；当前视图只使用青绿浅底，不使用额外装饰。
+- Tab 使用 `role="tablist"`、方向键、Home/End 和单一 Tab 停靠点；视图面板通过 `aria-controls` 与 `aria-labelledby` 关联。
+- 视图切换不改变检索结果、来源状态或最近查询。
+
+### 图表系统
+
+- Recharts 只承担趋势面积图、关键词散点图和来源健康横向条形图；关键词/引用网络使用确定性轻量 SVG。
+- 图表颜色来自 `charts/chartTokens.ts`，与页面语义色一致。成功、空结果、失败必须同时有文字标签，颜色不能单独承担含义。
+- 趋势图从查询起始年到结束年生成完整年份轴；缺失年份使用 `null` 与 `connectNulls={false}` 断线，不按 0 补齐。
+- 来源健康条形图保留所有来源行，零结果使用最小可见基线并在图例和列表中明确显示 `0 篇`。
+- 每个网络图都提供可选节点、键盘焦点、节点详情和表格替代；移动端表格替代改为逐条列表。
+- Recharts 视图按需加载，避免把图表运行时全部放入首屏主包。
+
+### 论文详情
+
+- 核心论文和论文清单均可打开详情抽屉。
+- 抽屉显示作者、期刊、年份、来源、摘要、DOI 外链和被引次数；桌面从右侧进入，移动端从底部进入。
+- 打开后焦点进入关闭按钮，Tab 在抽屉内循环，Escape 关闭，关闭后焦点回到触发论文。
+
+### 导出
+
+- 结果页提供 Markdown 与 CSV 按钮，下载请求经过统一 API 客户端，能够显示 409、网络错误和后端错误。
+- 部分完成结果仍允许导出；报告保留成功、空结果、失败来源，并明确标注“分析完整性：部分”。
+- 报告包含生成时间、查询、缓存口径、来源覆盖、分析状态、选题线索和论文附录。
 
 ## 状态设计
 
@@ -155,20 +177,25 @@
 - 正文、占位和辅助文字按 WCAG AA 对比度选择。
 - 页面不依赖横向滚动，不通过裁切隐藏溢出内容。
 
-## Batch 17 扩展点
+## Batch 17 实现状态
 
-1. `AnalysisViewId` 已覆盖 `overview`、`trends`、`keywords`、`citations`、`topics`。
-2. `AnalysisNavigation` 接受 `onSelect` 和 `available`，Batch 17 可打开真实视图。
-3. `SearchResult` 类型已包含趋势、关键词、图节点/边、选题和诊断字段。
-4. 核心论文列表已按论文类型组织，可扩展为详情抽屉和完整论文视图。
-5. Vite 输出固定到 `code/web/static/dist`，FastAPI SPA fallback 不需要改变路由契约。
-6. Batch 17 引入 Recharts 时只新增 `charts/` 和对应 feature，不改变现有颜色与状态词汇。
+1. `AnalysisViewId` 覆盖 `overview`、`trends`、`keywords`、`citations`、`topics`、`papers`。
+2. Recharts 3.11 已接入趋势、关键词和来源健康图；其余网络保持轻量 SVG。
+3. `SearchResult` 已类型化引用记录、作者、期刊、趋势窗口、图节点/边和选题强度组成。
+4. 核心论文、完整论文清单和详情抽屉共享同一论文格式与 DOI 规则。
+5. Vite 输出继续固定到 `code/web/static/dist`，FastAPI SPA fallback 路由契约不变。
+6. 桌面结果态已实际检查；390px 移动复验因本轮停止视觉探索，留给 Batch 18 完成。
 
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
 - `code/frontend/src/components/`：布局、按钮、状态和反馈原语。
-- `code/frontend/src/features/`：检索、任务、概览、论文和分析导航。
+- `code/frontend/src/charts/`：图表 token、Recharts 图、网络 SVG 和空态框架。
+- `code/frontend/src/features/results/`：结果头部、视图 Tab、导出和视图装配。
+- `code/frontend/src/features/trends|keywords|citations|topics|papers/`：六个结果视图及详情。
+- `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
+- `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
+- `code/frontend/src/lib/paper.ts`：作者、DOI、来源和论文排序共享格式。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。
 - `code/frontend/src/hooks/useWorkspace.ts`：创建、轮询、取消、结果加载。
 - `code/frontend/src/lib/storage.ts`：最近查询的 localStorage 持久化。

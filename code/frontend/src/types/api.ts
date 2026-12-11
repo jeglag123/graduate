@@ -129,6 +129,35 @@ export interface Paper {
   merged_paper_ids: string[];
 }
 
+export interface CitationRecord {
+  citation_id: string;
+  source_paper_id: string;
+  target_paper_id: string;
+  citing_paper_id: string;
+  cited_paper_id: string;
+  source: string;
+  direction: string;
+}
+
+export interface Author {
+  author_id: string;
+  name: string;
+  aliases: string[];
+  affiliation: string | null;
+  paper_ids: string[];
+  source: string[];
+  suspected_author_ids: string[];
+}
+
+export interface Venue {
+  venue_id: string;
+  name: string;
+  paper_ids: string[];
+  paper_count: number;
+  average_citation_count: number;
+  source: string[];
+}
+
 export interface Keyword {
   keyword_id: string;
   term: string;
@@ -137,13 +166,28 @@ export interface Keyword {
   growth_rate: number | null;
 }
 
+export interface KeywordFrequency {
+  term: string;
+  years: Array<{ year: number; count: number }>;
+}
+
+export interface ComparisonWindow {
+  term: string;
+  start_year: number;
+  end_year: number;
+}
+
 export interface TrendData {
   papers_by_year: Array<{ year: number; count: number }>;
+  keyword_frequency_by_year: KeywordFrequency[];
   rising_keywords: string[];
   stable_keywords: string[];
   declining_keywords: string[];
   emerging_keywords: string[];
+  insufficient_data_keywords: string[];
   growth_rates: Record<string, number | null>;
+  comparison_windows: ComparisonWindow[];
+  thresholds: Record<string, unknown>;
 }
 
 export interface Suggestion {
@@ -153,12 +197,28 @@ export interface Suggestion {
   trend_evidence: string;
   reason: string;
   confidence: number;
+  score_components: Record<
+    "frequency" | "growth" | "centrality" | "citation",
+    number
+  >;
+  score_weights: Record<
+    "frequency" | "growth" | "centrality" | "citation",
+    number
+  >;
   signal_type: "heuristic";
 }
 
 export interface GraphNode {
-  id: string;
+  node_id: string;
+  id?: string;
   label?: string;
+  term?: string;
+  degree?: number;
+  degree_centrality?: number;
+  pagerank?: number;
+  in_degree?: number;
+  out_degree?: number;
+  paper_ids?: string[];
   [key: string]: unknown;
 }
 
@@ -183,9 +243,9 @@ export interface SearchResult {
   summary: ResultSummary;
   sources: ResultSource[];
   papers: Paper[];
-  citations: Array<Record<string, unknown>>;
-  authors: Array<Record<string, unknown>>;
-  venues: Array<Record<string, unknown>>;
+  citations: CitationRecord[];
+  authors: Author[];
+  venues: Venue[];
   keywords: Keyword[];
   trend: TrendData;
   graphs: {
@@ -208,7 +268,8 @@ export type AnalysisViewId =
   | "trends"
   | "keywords"
   | "citations"
-  | "topics";
+  | "topics"
+  | "papers";
 
 export interface WorkspaceErrorState {
   title: string;

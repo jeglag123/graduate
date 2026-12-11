@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import {
   Ban,
   CheckCircle2,
@@ -22,6 +22,12 @@ import type {
   SourceProgress,
   SourceStatus,
 } from "../../types/api";
+
+const SourceHealthBarChart = lazy(() =>
+  import("../../charts/SourceHealthBarChart").then((module) => ({
+    default: module.SourceHealthBarChart,
+  })),
+);
 
 interface SourceHealthProps {
   selectedSources: SourceId[];
@@ -47,6 +53,9 @@ export function SourceHealth({
           elapsed_seconds: null,
           error: null,
         }));
+  const showChart = progress.some(
+    (source) => source.status !== "queued",
+  );
 
   return (
     <section
@@ -121,6 +130,17 @@ export function SourceHealth({
           })}
         </ul>
       )}
+      {showChart ? (
+        <Suspense
+          fallback={
+            <p className="mt-4 border-t border-line pt-4 text-xs text-ink-muted">
+              正在准备来源图表…
+            </p>
+          }
+        >
+          <SourceHealthBarChart rows={rows} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }
