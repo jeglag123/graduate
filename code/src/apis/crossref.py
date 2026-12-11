@@ -210,6 +210,10 @@ def _validate_arguments(
         raise ValidationError("start_year must be an integer")
     if not _is_int(end_year):
         raise ValidationError("end_year must be an integer")
+    if not 1 <= start_year <= 9999:
+        raise ValidationError("start_year must be between 1 and 9999")
+    if not 1 <= end_year <= 9999:
+        raise ValidationError("end_year must be between 1 and 9999")
     if start_year > end_year:
         raise ValidationError("start_year must be less than or equal to end_year")
     if not _is_int(limit) or limit <= 0:
@@ -297,6 +301,8 @@ def _parse_crossref_page(
 ) -> tuple[list[dict[str, Any]], int]:
     if not isinstance(payload, dict):
         raise SerializationError("Crossref payload must be a JSON object")
+    if payload.get("status") != "ok":
+        raise SerializationError("Crossref response status must be 'ok'")
     message = payload.get("message")
     if not isinstance(message, dict):
         raise SerializationError("Crossref payload has no message object")
@@ -363,6 +369,8 @@ def _parse_crossref_item(
 
 def _is_empty_crossref_payload(payload: Any) -> bool:
     if not isinstance(payload, dict):
+        return False
+    if payload.get("status") != "ok":
         return False
     message = payload.get("message")
     if not isinstance(message, dict):

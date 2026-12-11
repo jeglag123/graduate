@@ -355,6 +355,20 @@ def test_invalid_schema_is_not_cached_and_next_fetch_can_succeed(tmp_path):
     assert cache.get(CACHE_KEY) == crossref_payload()
 
 
+def test_rejects_non_ok_response_status_without_caching(tmp_path):
+    payload = crossref_payload()
+    payload["status"] = "failed"
+    cache = ResponseCache(tmp_path)
+
+    with pytest.raises(SerializationError, match="status"):
+        fetch_with_fake_session(
+            FakeSession([FakeResponse(200, payload)]),
+            cache,
+        )
+
+    assert cache.get(CACHE_KEY) is None
+
+
 def test_no_doi_paper_id_uses_stable_normalized_fields(tmp_path):
     first_item = no_doi_item(1)
     second_item = no_doi_item(2)

@@ -300,3 +300,45 @@ def test_affiliation_display_is_deterministic_when_paper_order_changes():
 
     assert forward == reverse
     assert forward[0].affiliation == "Example University"
+
+
+def test_preserves_merged_authors_missing_from_representative_raw_record():
+    paper = Paper(
+        paper_id="crossref:10.1000/merged",
+        doi="10.1000/merged",
+        title="Merged multi-source paper",
+        year=2024,
+        authors=["Alice Smith", "Bob Jones"],
+        source=["crossref", "openalex"],
+        raw={"author": [{"given": "Alice", "family": "Smith"}]},
+        merged_paper_ids=[
+            "crossref:10.1000/merged",
+            "openalex:W1",
+        ],
+        source_records=[
+            {
+                "paper_id": "crossref:10.1000/merged",
+                "source": ["crossref"],
+                "raw": {
+                    "author": [{"given": "Alice", "family": "Smith"}]
+                },
+            },
+            {
+                "paper_id": "openalex:W1",
+                "source": ["openalex"],
+                "raw": {
+                    "authorships": [
+                        {"author": {"display_name": "Bob Jones"}}
+                    ]
+                },
+            },
+        ],
+    )
+
+    authors = align_authors([paper])
+
+    assert {author.name for author in authors} == {
+        "Alice Smith",
+        "Bob Jones",
+    }
+    assert all(author.paper_ids == [paper.paper_id] for author in authors)

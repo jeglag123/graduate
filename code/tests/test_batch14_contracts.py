@@ -531,6 +531,43 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
         )
 
 
+@pytest.mark.parametrize(
+    "fetch",
+    [
+        fetch_crossref_papers,
+        fetch_openalex_papers,
+        fetch_semantic_scholar_papers,
+        fetch_arxiv_papers,
+    ],
+)
+@pytest.mark.parametrize(
+    ("start_year", "end_year"),
+    [
+        (0, 2024),
+        (2020, 10000),
+    ],
+)
+def test_all_adapters_reject_out_of_range_years_before_network(
+    fetch,
+    start_year,
+    end_year,
+    tmp_path,
+):
+    session = FakeSession([])
+
+    with pytest.raises(ValidationError, match="between 1 and 9999"):
+        fetch(
+            "topic",
+            start_year,
+            end_year,
+            1,
+            session=session,
+            cache=ResponseCache(tmp_path),
+        )
+
+    assert session.calls == []
+
+
 def test_citation_extraction_reports_unmatched_records_and_reasons():
     cited = Paper(
         paper_id="doi:10.1000/cited",

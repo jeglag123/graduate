@@ -510,6 +510,40 @@ def test_limit_is_reached_without_requesting_another_page(tmp_path):
     assert len(session.calls) == 1
 
 
+def test_stops_at_the_relevance_offset_cap_when_filtering_prevents_filling_limit(
+    tmp_path,
+):
+    responses = []
+    for page in range(10):
+        items = semantic_scholar_items(100, start=page * 100 + 1)
+        items[0]["year"] = None
+        offset = page * 100
+        responses.append(
+            FakeResponse(
+                200,
+                semantic_scholar_payload(
+                    items,
+                    total=1100,
+                    offset=offset,
+                    next_offset=offset + 100,
+                ),
+            )
+        )
+    session = FakeSession(responses)
+
+    papers = fetch_papers_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        limit=1000,
+    )
+
+    assert len(papers) == 990
+    assert len(session.calls) == 10
+    assert [call["params"]["offset"] for call in session.calls] == [
+        page * 100 for page in range(10)
+    ]
+
+
 def test_returns_highest_cited_results_first_with_stable_ties(tmp_path):
     lower = semantic_scholar_item()
     lower["paperId"] = "S2-LOWER"

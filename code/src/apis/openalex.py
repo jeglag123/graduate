@@ -189,6 +189,10 @@ def _validate_arguments(
         raise ValidationError("start_year must be an integer")
     if not _is_int(end_year):
         raise ValidationError("end_year must be an integer")
+    if not 1 <= start_year <= 9999:
+        raise ValidationError("start_year must be between 1 and 9999")
+    if not 1 <= end_year <= 9999:
+        raise ValidationError("end_year must be between 1 and 9999")
     if start_year > end_year:
         raise ValidationError("start_year must be less than or equal to end_year")
     if not _is_int(limit) or limit <= 0:

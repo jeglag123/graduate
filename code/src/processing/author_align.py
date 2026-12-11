@@ -151,6 +151,20 @@ def _paper_author_mentions(paper: Paper) -> list[_AuthorMention]:
             continue
         affiliation = _clean_affiliation_list(mention.affiliation)
         cleaned_mentions.append(_AuthorMention(name, affiliation))
+
+    known_names = {
+        _author_name_key(mention.name)
+        for mention in cleaned_mentions
+    }
+    for value in paper.authors:
+        name = _clean_text(value)
+        if name is None:
+            continue
+        name_key = _author_name_key(name)
+        if name_key in known_names:
+            continue
+        cleaned_mentions.append(_AuthorMention(name, None))
+        known_names.add(name_key)
     return cleaned_mentions
 
 
@@ -309,6 +323,10 @@ def _names_are_similar(left: str, right: str) -> bool:
 
 def _name_tokens(name: str) -> list[str]:
     return re.findall(r"[\w]+", name.casefold(), flags=re.UNICODE)
+
+
+def _author_name_key(name: str) -> str:
+    return " ".join(name.casefold().split())
 
 
 def _author_id(candidate: _AuthorCandidate) -> str:
