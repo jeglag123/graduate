@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from src.analysis import TrendReport, analyze_trends
+from src.analysis import TrendReport, analyze_trends, extract_keywords
 from src.models import Keyword, Paper
 from src.utils.errors import ValidationError
 
@@ -40,6 +40,30 @@ def test_empty_inputs_return_an_empty_report():
     assert report.insufficient_data_keywords == []
     assert report.growth_rates == {}
     assert report.comparison_windows == {}
+
+
+def test_trend_report_preserves_the_original_positional_field_order():
+    thresholds = report_thresholds = TrendReport.__dataclass_fields__[
+        "thresholds"
+    ].default_factory()
+
+    report = TrendReport(
+        {},
+        {},
+        [],
+        [],
+        [],
+        ["old-insufficient"],
+        {"old-insufficient": None},
+        thresholds,
+    )
+
+    assert report.insufficient_data_keywords == ["old-insufficient"]
+    assert report.growth_rates == {"old-insufficient": None}
+    assert report.thresholds is thresholds
+    assert report.emerging_keywords == []
+    assert report.comparison_windows == {}
+    assert report_thresholds is thresholds
 
 
 def test_counts_papers_by_known_year_and_ignores_missing_years():
@@ -133,6 +157,29 @@ def test_cross_year_gaps_use_annualized_cagr_over_the_actual_window():
     assert report.thresholds.comparison_rule == (
         "latest two observed years; annualized CAGR over the actual year span"
     )
+    assert report.thresholds.zero_baseline_rule == (
+        "single latest-year keyword compared with the preceding "
+        "corpus-observed year at zero"
+    )
+
+
+def test_first_observed_keyword_in_the_latest_corpus_year_is_emerging():
+    papers = [
+        make_paper("paper-2023", 2023),
+        make_paper("paper-2024", 2024),
+    ]
+    papers[0].title = "Established methods"
+    papers[1].title = "Established methods novel"
+    keywords = extract_keywords(papers, top_n=None)
+
+    report = analyze_trends(papers, keywords)
+
+    assert report.keyword_frequency_by_year["novel"] == {
+        2023: 0,
+        2024: 1,
+    }
+    assert report.emerging_keywords == ["novel"]
+    assert report.comparison_windows["novel"] == (2023, 2024)
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,5 @@
 import json
+from threading import Event, Thread
 
 import pytest
 
@@ -213,3 +214,58 @@ def test_empty_payloads_use_the_short_ttl(tmp_path):
 
     now[0] = 1005.0
     assert cache.get(key) is None
+
+
+def test_invalid_utf8_cache_is_removed_and_treated_as_a_miss(tmp_path):
+    cache = ResponseCache(tmp_path)
+    key = build_cache_key("crossref", "request", {})
+    cache_file = tmp_path / f"{key}.json"
+    cache_file.write_bytes(b"\xff\xfe\x00")
+
+    assert cache.get(key) is None
+    assert not cache_file.exists()
+
+
+def test_expired_reader_does_not_delete_a_newer_concurrent_entry(
+    tmp_path,
+    monkeypatch,
+):
+    key = build_cache_key("crossref", "request", {})
+    old = {"message": {"items": [{"DOI": "10.1234/old"}]}}
+    new = {"message": {"items": [{"DOI": "10.1234/new"}]}}
+    initial = ResponseCache(
+        tmp_path,
+        ttl_seconds=10,
+        clock=lambda: 1000.0,
+    )
+    initial.set(key, old)
+
+    loaded = Event()
+    release = Event()
+    reader = ResponseCache(tmp_path, clock=lambda: 2000.0)
+    original_entry_from_stored = reader._entry_from_stored
+
+    def delayed_entry_from_stored(stored):
+        loaded.set()
+        assert release.wait(timeout=2)
+        return original_entry_from_stored(stored)
+
+    monkeypatch.setattr(
+        reader,
+        "_entry_from_stored",
+        delayed_entry_from_stored,
+    )
+    results = []
+    reader_thread = Thread(target=lambda: results.append(reader.get(key)))
+    reader_thread.start()
+    assert loaded.wait(timeout=2)
+
+    writer = ResponseCache(tmp_path, clock=lambda: 2000.0)
+    writer.set(key, new)
+
+    release.set()
+    reader_thread.join(timeout=2)
+
+    assert results == [None]
+    assert not reader_thread.is_alive()
+    assert writer.get(key) == new

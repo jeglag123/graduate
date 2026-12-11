@@ -553,6 +553,39 @@ def test_growth_changes_confidence_when_frequency_total_matches():
     assert by_term["alpha"].confidence > by_term["beta"].confidence
 
 
+def test_zero_baseline_emerging_keyword_produces_explainable_suggestion():
+    from src.analysis.topic_suggestion import recommend_topics
+
+    report, graph, citation_graph, papers = metric_inputs(
+        {
+            "alpha": {2023: 0, 2024: 2},
+            "beta": {2023: 2, 2024: 2},
+            "gamma": {2023: 2, 2024: 2},
+        },
+        {"alpha": None, "beta": 0.0, "gamma": 0.0},
+    )
+    report.emerging_keywords = ["alpha"]
+    report.comparison_windows = {
+        "alpha": (2023, 2024),
+        "beta": (2023, 2024),
+        "gamma": (2023, 2024),
+    }
+
+    suggestions = recommend_topics(
+        report,
+        graph,
+        citation_graph,
+        papers,
+        top_n=3,
+    )
+    by_term = {item.keywords[0]: item for item in suggestions}
+
+    assert "alpha" in by_term
+    assert "零基期" in by_term["alpha"].trend_evidence
+    assert "2023-2024" in by_term["alpha"].trend_evidence
+    assert "有限增长率不适用" in by_term["alpha"].reason
+
+
 def test_centrality_changes_confidence_when_other_metrics_match():
     from src.analysis.topic_suggestion import recommend_topics
 

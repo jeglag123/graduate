@@ -35,8 +35,10 @@ class TopicSuggestion:
 class _TrendRecord:
     term: str
     frequency_by_year: dict[int, int]
-    growth_rate: float
+    growth_rate: float | None
     total_frequency: int
+    comparison_window: tuple[int, int]
+    is_emerging: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,11 +52,14 @@ class _GraphRecord:
 class _Candidate:
     term: str
     frequency_by_year: dict[int, int]
-    growth_rate: float
+    growth_rate: float | None
+    growth_signal: float
     total_frequency: int
     centrality: float
     citation_support: int
     representative_paper_ids: tuple[str, ...]
+    comparison_window: tuple[int, int]
+    is_emerging: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,10 +104,7 @@ def recommend_topics(
             candidate.total_frequency,
             max_frequency,
         )
-        growth_signal = min(
-            1.0,
-            max(0.0, (candidate.growth_rate + 1.0) / 2.0),
-        )
+        growth_signal = candidate.growth_signal
         centrality_signal = _normalize_signal(
             candidate.centrality,
             max_centrality,
@@ -133,19 +135,36 @@ def recommend_topics(
         representative_ids = "、".join(
             candidate.representative_paper_ids
         )
+        window_text = (
+            f"{candidate.comparison_window[0]}-"
+            f"{candidate.comparison_window[1]}"
+        )
+        if candidate.is_emerging:
+            trend_evidence = (
+                f"关键词频次 {evidence}；比较窗口 {window_text}，"
+                "零基期新兴，有限增长率不适用。"
+            )
+            growth_reason = (
+                "零基期新兴信号=1.000（有限增长率不适用）"
+            )
+        else:
+            trend_evidence = (
+                f"关键词频次 {evidence}；比较窗口 {window_text}，"
+                f"CAGR 为 {candidate.growth_rate:.2%}。"
+            )
+            growth_reason = (
+                f"CAGR={candidate.growth_rate:.2%}"
+            )
         suggestion = TopicSuggestion(
             title=f"{candidate.term} 相关选题线索",
             keywords=[candidate.term],
             representative_paper_ids=list(
                 candidate.representative_paper_ids
             ),
-            trend_evidence=(
-                f"关键词频次 {evidence}，增长率为 "
-                f"{candidate.growth_rate:.2%}。"
-            ),
+            trend_evidence=trend_evidence,
             reason=(
                 f"频次信号={frequency_signal:.3f}，"
-                f"增长率={candidate.growth_rate:.2%}，"
+                f"{growth_reason}，"
                 f"图度中心性原值={candidate.centrality:.6f}"
                 f"（信号={centrality_signal:.3f}），"
                 f"引用支持={candidate.citation_support}；"
@@ -163,7 +182,11 @@ def recommend_topics(
         key=lambda item: (
             -item[0].confidence,
             -item[1].total_frequency,
-            -item[1].growth_rate,
+            -(
+                item[1].growth_rate
+                if item[1].growth_rate is not None
+                else -1.0
+            ),
             -item[1].centrality,
             -item[1].citation_support,
             _stable_key(item[1].term),
@@ -327,6 +350,17 @@ def _prepare_inputs(
                     trend_record.frequency_by_year
                 ),
                 growth_rate=trend_record.growth_rate,
+                growth_signal=(
+                    1.0
+                    if trend_record.is_emerging
+                    else min(
+                        1.0,
+                        max(
+                            0.0,
+                            (trend_record.growth_rate + 1.0) / 2.0,
+                        ),
+                    )
+                ),
                 total_frequency=trend_record.total_frequency,
                 centrality=graph_record.centrality,
                 citation_support=max(
@@ -334,6 +368,8 @@ def _prepare_inputs(
                     for paper_id in representative_ids
                 ),
                 representative_paper_ids=representative_ids,
+                comparison_window=trend_record.comparison_window,
+                is_emerging=trend_record.is_emerging,
             )
         )
 
@@ -477,6 +513,23 @@ def _build_trend_records(
         for raw_term in raw_declining
         if (term := _normalize_term(raw_term)) is not None
     }
+    raw_emerging = getattr(trend_report, "emerging_keywords", [])
+    if not isinstance(raw_emerging, (list, tuple, set, frozenset)):
+        raw_emerging = []
+    emerging = {
+        term
+        for raw_term in raw_emerging
+        if (term := _normalize_term(raw_term)) is not None
+    }
+    raw_windows = getattr(trend_report, "comparison_windows", {})
+    if not isinstance(raw_windows, Mapping):
+        raw_windows = {}
+    comparison_windows: dict[str, tuple[int, int]] = {}
+    for raw_term, raw_window in raw_windows.items():
+        term = _normalize_term(raw_term)
+        window = _coerce_window(raw_window)
+        if term is not None and window is not None:
+            comparison_windows[term] = window
     thresholds = getattr(trend_report, "thresholds", None)
     stable_band = _coerce_stable_band(
         getattr(thresholds, "stable_band", 0.10)
@@ -490,11 +543,12 @@ def _build_trend_records(
             rejected += 1
             continue
         derived_growth = calculate_growth_rate(frequency)
-        if derived_growth is None:
+        is_emerging = term in emerging
+        if derived_growth is None and not is_emerging:
             rejected += 1
             continue
         explicit_growth = growth_by_term.get(term)
-        if explicit_growth is not None:
+        if explicit_growth is not None and not is_emerging:
             if any(
                 growth is None
                 or not math.isclose(
@@ -507,14 +561,23 @@ def _build_trend_records(
             ):
                 rejected += 1
                 continue
-        growth = derived_growth
-        if term in declining or growth < -stable_band:
+        growth = None if is_emerging else derived_growth
+        if term in declining or (
+            growth is not None and growth < -stable_band
+        ):
             continue
+        years = sorted(frequency)
+        window = comparison_windows.get(
+            term,
+            (years[-2], years[-1]),
+        )
         records[term] = _TrendRecord(
             term=term,
             frequency_by_year=frequency,
             growth_rate=growth,
             total_frequency=sum(frequency.values()),
+            comparison_window=window,
+            is_emerging=is_emerging,
         )
     return records, rejected
 
@@ -677,6 +740,24 @@ def _coerce_stable_band(value: Any) -> float:
     if growth is None or growth < 0:
         return 0.10
     return growth
+
+
+def _coerce_window(value: Any) -> tuple[int, int] | None:
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 2
+    ):
+        return None
+    start, end = value
+    if (
+        isinstance(start, bool)
+        or isinstance(end, bool)
+        or not isinstance(start, int)
+        or not isinstance(end, int)
+        or not 1 <= start <= end <= 9999
+    ):
+        return None
+    return start, end
 
 
 def _normalize_term(value: Any) -> str | None:

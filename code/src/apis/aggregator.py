@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from inspect import Parameter, signature
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -166,8 +167,7 @@ def fetch_papers(
                 start_year,
                 end_year,
                 limit_per_source,
-                force_refresh
-                and active_fetchers[source] is DEFAULT_SOURCE_FETCHERS.get(source),
+                force_refresh,
             )
             for source in normalized_sources
         }
@@ -251,11 +251,15 @@ def _fetch_one_source(
     start_year: int,
     end_year: int,
     limit_per_source: int,
-    supports_force_refresh: bool,
+    force_refresh: bool,
 ) -> tuple[list[Paper], SourceFetchResult]:
     try:
         fetch_args = (topic, start_year, end_year, limit_per_source)
-        if supports_force_refresh:
+        if force_refresh:
+            if not _supports_keyword(fetcher, "force_refresh"):
+                raise InvalidSourceResultError(
+                    f"{source} fetcher does not support force_refresh"
+                )
             papers = fetcher(*fetch_args, force_refresh=True)
         else:
             papers = fetcher(*fetch_args)
@@ -283,6 +287,22 @@ def _fetch_one_source(
         source=source,
         status=status,
         paper_count=len(papers),
+    )
+
+
+def _supports_keyword(fetcher: SourceFetcher, name: str) -> bool:
+    try:
+        parameters = signature(fetcher).parameters
+    except (TypeError, ValueError):
+        return False
+    if name in parameters:
+        return parameters[name].kind in {
+            Parameter.POSITIONAL_OR_KEYWORD,
+            Parameter.KEYWORD_ONLY,
+        }
+    return any(
+        parameter.kind == Parameter.VAR_KEYWORD
+        for parameter in parameters.values()
     )
 
 

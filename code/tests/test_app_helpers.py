@@ -187,6 +187,53 @@ def test_force_refresh_is_forwarded_to_default_source_fetchers(monkeypatch):
     assert calls == [True]
 
 
+def test_force_refresh_is_forwarded_to_capable_injected_fetchers():
+    calls = []
+
+    def fetcher(
+        topic,
+        start_year,
+        end_year,
+        limit,
+        *,
+        force_refresh=False,
+    ):
+        calls.append(force_refresh)
+        return []
+
+    fetch_papers(
+        "refresh injection",
+        2020,
+        2024,
+        ["crossref"],
+        1,
+        fetchers={"crossref": fetcher},
+        force_refresh=True,
+    )
+
+    assert calls == [True]
+
+
+def test_force_refresh_fails_clearly_for_legacy_injected_fetchers():
+    def legacy_fetcher(topic, start_year, end_year, limit):
+        return []
+
+    result = fetch_papers(
+        "legacy refresh",
+        2020,
+        2024,
+        ["crossref"],
+        1,
+        fetchers={"crossref": legacy_fetcher},
+        force_refresh=True,
+    )
+
+    status = result.source_results[0]
+    assert status.status == "failed"
+    assert status.error_type == "InvalidSourceResultError"
+    assert "force_refresh" in status.error_message
+
+
 def test_source_results_keep_requested_order_despite_completion_order():
     fast_finished = Event()
 
@@ -833,6 +880,87 @@ def test_streamlit_app_views_and_chart_failures_are_isolated(monkeypatch):
         "年度趋势图暂时无法展示" in error.value
         for error in app.error
     )
+
+
+def test_streamlit_app_shows_emerging_keywords_and_comparison_window(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    papers = [
+        make_paper(
+            "paper-2023-a",
+            title="Paper 2023 A",
+            year=2023,
+            source=["crossref"],
+            raw={"keywords": ["established"]},
+        ),
+        make_paper(
+            "paper-2023-b",
+            title="Paper 2023 B",
+            year=2023,
+            source=["crossref"],
+            raw={"keywords": ["established"]},
+        ),
+        make_paper(
+            "paper-2024-a",
+            title="Paper 2024 A",
+            year=2024,
+            source=["crossref"],
+            raw={"keywords": ["established", "novel"]},
+        ),
+        make_paper(
+            "paper-2024-b",
+            title="Paper 2024 B",
+            year=2024,
+            source=["crossref"],
+            raw={"keywords": ["established", "novel"]},
+        ),
+    ]
+    for paper in papers:
+        paper.keywords = list(paper.raw["keywords"])
+    fetchers, _calls = fetch_by_source(crossref=papers)
+    ui_result = fetch_papers(
+        "emerging keywords",
+        2023,
+        2024,
+        ["crossref"],
+        10,
+        fetchers=fetchers,
+    )
+
+    monkeypatch.setattr(
+        "src.apis.fetch_papers",
+        lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
+    )
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run(timeout=10)
+    app.text_input[0].set_value("emerging keywords")
+    next(
+        button
+        for button in app.button
+        if button.label == "开始分析"
+    ).click()
+    app.run(timeout=10)
+
+    assert not app.exception
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["新兴关键词"] == "1"
+
+    app.segmented_control[0].set_value("趋势")
+    app.run(timeout=10)
+    trend_table = next(
+        frame.value
+        for frame in app.dataframe
+        if "趋势分类" in frame.value.columns
+    )
+    novel = trend_table.loc[
+        trend_table["关键词"] == "novel"
+    ].iloc[0]
+
+    assert novel["趋势分类"] == "新兴"
+    assert novel["比较窗口"] == "2023-2024"
+    assert novel["增长率"] == "零基期新兴"
 
 
 def test_streamlit_app_hides_export_buttons_when_analysis_is_incomplete(

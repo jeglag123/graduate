@@ -78,6 +78,8 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         (
             row["item"],
             row["value"],
+            _detail_value(row["details"], "趋势分类"),
+            _detail_value(row["details"], "比较窗口"),
             _detail_value(row["details"], "增长率"),
             _detail_value(row["details"], "覆盖论文"),
         )
@@ -126,7 +128,14 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         "## 关键词",
         "",
         _markdown_table(
-            ("关键词", "年度总频次", "增长率", "覆盖论文"),
+            (
+                "关键词",
+                "年度总频次",
+                "趋势分类",
+                "比较窗口",
+                "增长率",
+                "覆盖论文",
+            ),
             keyword_rows,
         ),
         "## 选题线索",
@@ -148,6 +157,7 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         "## 使用边界",
         "",
         "- 选题线索来自当前输入的频次、增长率、图中心性和引用支持，不是自动发现的研究空白。",
+        "- 增长率采用最新两个观测年份之间的 CAGR，按实际年份跨度年化；零基期首次出现词标记为新兴。",
         "- 缺失年份不按 0 年补齐；未匹配到去重论文的引用记录不进入引用图。",
         "- 报告需要结合原文阅读、领域判断和人工文献核验后使用。",
         "",
@@ -236,21 +246,12 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
             item.term,
         ),
     ):
-        growth = keyword.growth_rate
         rows.append(
             _row(
                 "关键词",
                 keyword.term,
                 str(sum(keyword.frequency_by_year.values())),
-                (
-                    f"增长率={growth:.1%};"
-                    f"覆盖论文={len(set(keyword.paper_ids))}"
-                    if isinstance(growth, (int, float))
-                    else (
-                        "增长率=数据不足;"
-                        f"覆盖论文={len(set(keyword.paper_ids))}"
-                    )
-                ),
+                _keyword_trend_details(result, keyword),
             )
         )
     for suggestion in result.suggestions:
@@ -268,6 +269,51 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
             )
         )
     return rows
+
+
+def _keyword_trend_details(result: PipelineResult, keyword: Any) -> str:
+    report = result.trend_report
+    term = keyword.term
+    emerging = term in set(report.emerging_keywords)
+    category = "未分类"
+    for attribute, label in (
+        ("emerging_keywords", "新兴"),
+        ("rising_keywords", "上升"),
+        ("stable_keywords", "稳定"),
+        ("declining_keywords", "下降"),
+        ("insufficient_data_keywords", "数据不足"),
+    ):
+        if term in set(getattr(report, attribute, [])):
+            category = label
+            break
+
+    frequency = {
+        int(year): count
+        for year, count in keyword.frequency_by_year.items()
+    }
+    window = report.comparison_windows.get(term)
+    if window is None and len(frequency) >= 2:
+        years = sorted(frequency)
+        window = (years[-2], years[-1])
+    window_text = (
+        f"{window[0]}-{window[1]}"
+        if window is not None
+        else "-"
+    )
+
+    if emerging:
+        growth_text = "有限增长率不适用"
+    elif isinstance(keyword.growth_rate, (int, float)):
+        growth_text = f"{float(keyword.growth_rate):.1%}"
+    else:
+        growth_text = "数据不足"
+
+    return (
+        f"趋势分类={category};"
+        f"比较窗口={window_text};"
+        f"增长率={growth_text};"
+        f"覆盖论文={len(set(keyword.paper_ids))}"
+    )
 
 
 def _row(

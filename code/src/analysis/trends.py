@@ -24,6 +24,10 @@ class TrendThresholds:
     comparison_rule: str = (
         "latest two observed years; annualized CAGR over the actual year span"
     )
+    zero_baseline_rule: str = (
+        "single latest-year keyword compared with the preceding "
+        "corpus-observed year at zero"
+    )
 
 
 @dataclass
@@ -35,11 +39,11 @@ class TrendReport:
     rising_keywords: list[str]
     stable_keywords: list[str]
     declining_keywords: list[str]
-    emerging_keywords: list[str] = field(default_factory=list)
     insufficient_data_keywords: list[str] = field(default_factory=list)
     growth_rates: dict[str, float | None] = field(default_factory=dict)
-    comparison_windows: dict[str, tuple[int, int]] = field(default_factory=dict)
     thresholds: TrendThresholds = field(default_factory=TrendThresholds)
+    emerging_keywords: list[str] = field(default_factory=list)
+    comparison_windows: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 def analyze_trends(
@@ -53,9 +57,17 @@ def analyze_trends(
         papers,
         keywords,
     )
+    corpus_years = set(papers_by_year)
+    if not corpus_years:
+        corpus_years = {
+            year
+            for frequency in frequencies.values()
+            for year in frequency
+        }
 
     thresholds = TrendThresholds()
     growth_rates: dict[str, float | None] = {}
+    comparison_frequencies: dict[str, dict[int, int]] = {}
     comparison_windows: dict[str, tuple[int, int]] = {}
     rising: list[str] = []
     stable: list[str] = []
@@ -63,7 +75,11 @@ def analyze_trends(
     emerging: list[str] = []
     insufficient: list[str] = []
     for term in sorted(frequencies):
-        observations = _growth_observations(frequencies[term])
+        observations = _with_zero_baseline(
+            _growth_observations(frequencies[term]),
+            corpus_years,
+        )
+        comparison_frequencies[term] = observations
         if len(observations) < thresholds.minimum_observed_years:
             growth_rates[term] = None
             insufficient.append(term)
@@ -107,7 +123,7 @@ def analyze_trends(
 
     return TrendReport(
         papers_by_year=papers_by_year,
-        keyword_frequency_by_year=frequencies,
+        keyword_frequency_by_year=comparison_frequencies,
         rising_keywords=rising,
         stable_keywords=stable,
         declining_keywords=declining,
@@ -235,6 +251,27 @@ def _growth_observations(
     return {
         year: observations[year]
         for year in sorted(observations)
+    }
+
+
+def _with_zero_baseline(
+    observations: dict[int, int],
+    corpus_years: set[int],
+) -> dict[int, int]:
+    if len(observations) != 1 or not corpus_years:
+        return observations
+    observed_year, count = next(iter(observations.items()))
+    if count <= 0 or observed_year != max(corpus_years):
+        return observations
+    earlier_years = sorted(
+        year for year in corpus_years if year < observed_year
+    )
+    if not earlier_years:
+        return observations
+    baseline_year = earlier_years[-1]
+    return {
+        baseline_year: 0,
+        observed_year: count,
     }
 
 

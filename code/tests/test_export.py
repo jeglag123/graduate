@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from src.models import Keyword
 from src.pipeline import run_pipeline
 from src.utils.errors import ValidationError
 from src.utils.export import export_report
@@ -131,6 +132,46 @@ def test_export_report_preserves_failed_sources_and_analysis_errors(tmp_path):
     markdown = markdown_path.read_text(encoding="utf-8")
     assert "| arxiv | 0 | 失败 | rate limit |" in markdown
     assert "suggestion generation failed" in markdown
+
+
+def test_export_report_describes_emerging_keywords_and_comparison_windows(
+    tmp_path,
+):
+    result = build_result()
+    result.keywords.append(
+        Keyword(
+            keyword_id="keyword:emerging",
+            term="emerging",
+            paper_ids=["paper-emerging"],
+            frequency_by_year={2023: 0, 2024: 2},
+            growth_rate=None,
+        )
+    )
+    result.trend_report.keyword_frequency_by_year["emerging"] = {
+        2023: 0,
+        2024: 2,
+    }
+    result.trend_report.emerging_keywords = ["emerging"]
+    result.trend_report.comparison_windows["emerging"] = (2023, 2024)
+
+    csv_path = export_report(result, "csv", output_dir=tmp_path)
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    emerging = next(
+        row
+        for row in rows
+        if row["section"] == "关键词" and row["item"] == "emerging"
+    )
+
+    assert "趋势分类=新兴" in emerging["details"]
+    assert "比较窗口=2023-2024" in emerging["details"]
+    assert "有限增长率不适用" in emerging["details"]
+
+    markdown_path = export_report(result, "markdown", output_dir=tmp_path)
+    markdown = markdown_path.read_text(encoding="utf-8")
+    assert "| 关键词 | 年度总频次 | 趋势分类 | 比较窗口 |" in markdown
+    assert "CAGR" in markdown
+    assert "零基期" in markdown
 
 
 def test_export_report_rejects_unsupported_formats_with_a_clear_message(tmp_path):

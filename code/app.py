@@ -295,6 +295,11 @@ def _render_overview(
                 len(report.declining_keywords),
                 border=True,
             )
+            st.metric(
+                "新兴关键词",
+                len(report.emerging_keywords),
+                border=True,
+            )
 
 
 def _render_trends(
@@ -315,8 +320,9 @@ def _render_trends(
     )
     st.caption(
         "折线仅连接存在观测值的年份；缺失年份不以 0 补齐。"
+        "增长率采用实际比较区间上的 CAGR，零基期首次出现词单列为新兴。"
     )
-    rows = _keyword_rows(bundle.keywords)
+    rows = _keyword_rows(bundle.keywords, bundle.trend_report)
     if rows:
         st.dataframe(
             pd.DataFrame(rows).sort_values(
@@ -351,7 +357,7 @@ def _render_keywords(
     st.caption(
         "节点大小表示覆盖论文数，颜色表示相对连接度；悬停节点查看关键词指标。"
     )
-    rows = _keyword_rows(bundle.keywords)
+    rows = _keyword_rows(bundle.keywords, bundle.trend_report)
     if rows:
         st.dataframe(
             pd.DataFrame(rows[:20]),
@@ -500,7 +506,14 @@ def _render_figure(
         )
 
 
-def _keyword_rows(keywords: list[Keyword]) -> list[dict[str, Any]]:
+def _keyword_rows(
+    keywords: list[Keyword],
+    trend_report: Any | None = None,
+) -> list[dict[str, Any]]:
+    emerging = set(
+        getattr(trend_report, "emerging_keywords", [])
+    )
+    windows = getattr(trend_report, "comparison_windows", {})
     rows: list[dict[str, Any]] = []
     for keyword in keywords:
         frequency_by_year = {
@@ -509,20 +522,55 @@ def _keyword_rows(keywords: list[Keyword]) -> list[dict[str, Any]]:
             if _safe_int(year) is not None
         }
         growth = keyword.growth_rate
+        comparison_window = windows.get(keyword.term)
+        if comparison_window is None and len(frequency_by_year) >= 2:
+            years = sorted(frequency_by_year)
+            comparison_window = (years[-2], years[-1])
+        is_emerging = keyword.term in emerging
+        if is_emerging:
+            growth_text = "零基期新兴"
+        elif isinstance(growth, (int, float)):
+            growth_text = f"{float(growth):.1%}"
+        else:
+            growth_text = "数据不足"
         rows.append(
             {
                 "关键词": keyword.term,
                 "年度总频次": sum(frequency_by_year.values()),
                 "覆盖论文": len(set(keyword.paper_ids)),
-                "增长率": (
-                    f"{float(growth):.1%}"
-                    if isinstance(growth, (int, float))
-                    else "数据不足"
+                "趋势分类": _keyword_classification(
+                    keyword.term,
+                    trend_report,
+                    is_emerging,
                 ),
+                "比较窗口": (
+                    f"{comparison_window[0]}-{comparison_window[1]}"
+                    if comparison_window is not None
+                    else "-"
+                ),
+                "增长率": growth_text,
                 "有效年份": len(frequency_by_year),
             }
         )
     return rows
+
+
+def _keyword_classification(
+    term: str,
+    trend_report: Any | None,
+    is_emerging: bool,
+) -> str:
+    if is_emerging:
+        return "新兴"
+    for attribute, label in (
+        ("rising_keywords", "上升"),
+        ("stable_keywords", "稳定"),
+        ("declining_keywords", "下降"),
+        ("insufficient_data_keywords", "数据不足"),
+    ):
+        if term in set(getattr(trend_report, attribute, [])):
+            return label
+    return "未分类"
 
 
 def _paper_title(paper_id: str, papers: list[Paper]) -> str:

@@ -8,6 +8,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from src.utils.errors import SerializationError, ValidationError
 
 _DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 _CACHE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_CACHE_LOCK = threading.RLock()
 CACHE_SCHEMA = "academic-api-response"
 CACHE_VERSION = 2
 DEFAULT_CACHE_TTL_SECONDS = 6 * 60 * 60
@@ -90,13 +92,15 @@ class ResponseCache:
     def get_entry(self, key: str) -> CacheEntry | None:
         """Return validated metadata and payload, deleting stale entries."""
         path = self._path_for(key)
+        file_token: tuple[int, int, int, int] | None = None
         try:
             with path.open("r", encoding="utf-8") as cache_file:
+                file_token = _file_token(os.fstat(cache_file.fileno()))
                 stored = json.load(cache_file)
         except FileNotFoundError:
             return None
-        except json.JSONDecodeError as exc:
-            path.unlink(missing_ok=True)
+        except (json.JSONDecodeError, UnicodeError):
+            _delete_if_unchanged(path, file_token)
             return None
 
         entry = self._entry_from_stored(stored)
@@ -106,7 +110,7 @@ class ResponseCache:
             or entry.version != self.version
             or self._clock() >= entry.expires_at
         ):
-            path.unlink(missing_ok=True)
+            _delete_if_unchanged(path, file_token)
             return None
         return entry
 
@@ -163,7 +167,8 @@ class ResponseCache:
                 temporary_file.write(serialized)
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
-            os.replace(temporary_path, path)
+            with _CACHE_LOCK:
+                os.replace(temporary_path, path)
         except BaseException:
             temporary_path.unlink(missing_ok=True)
             raise
@@ -275,3 +280,27 @@ def _validate_ttl(value: Any, name: str) -> float:
     ):
         raise ValidationError(f"{name} must be a positive finite number")
     return float(value)
+
+
+def _file_token(stat_result: os.stat_result) -> tuple[int, int, int, int]:
+    return (
+        stat_result.st_dev,
+        stat_result.st_ino,
+        stat_result.st_size,
+        stat_result.st_mtime_ns,
+    )
+
+
+def _delete_if_unchanged(
+    path: Path,
+    expected_token: tuple[int, int, int, int] | None,
+) -> None:
+    if expected_token is None:
+        return
+    with _CACHE_LOCK:
+        try:
+            current_token = _file_token(path.stat())
+        except FileNotFoundError:
+            return
+        if current_token == expected_token:
+            path.unlink(missing_ok=True)
