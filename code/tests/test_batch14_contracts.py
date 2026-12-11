@@ -18,6 +18,11 @@ from src.apis.semantic_scholar import (
 )
 from src.models import Citation, Paper
 from src.pipeline import run_pipeline
+from src.processing import (
+    align_authors,
+    align_venues,
+    deduplicate_papers,
+)
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import SerializationError, ValidationError
 from src.utils.export import export_report
@@ -68,23 +73,46 @@ def semantic_item(index, *, citations, year=2024):
     }
 
 
-def crossref_item(index, *, year=2024):
-    return {
+def crossref_item(
+    index,
+    *,
+    year=2024,
+    score=None,
+    venue="Journal of Software Systems",
+    authors=None,
+    references=None,
+):
+    item = {
         "DOI": f"10.5555/crossref-{index}",
         "title": [f"Reliable Microservices {index}"],
         "issued": {"date-parts": [[year, 1, 1]]},
-        "container-title": ["Journal of Software Systems"],
-        "author": [{"given": "Alice", "family": "Author"}],
+        "container-title": [venue],
+        "author": (
+            [{"given": "Alice", "family": "Author"}]
+            if authors is None
+            else authors
+        ),
         "subject": ["Software Engineering"],
         "is-referenced-by-count": index,
     }
+    if score is not None:
+        item["score"] = score
+    if references is not None:
+        item["reference"] = references
+    return item
 
 
-def crossref_payload(items, total_results):
+def crossref_payload(
+    items,
+    total_results,
+    *,
+    next_cursor=None,
+):
     return {
         "status": "ok",
         "message": {
             "total-results": total_results,
+            "next-cursor": next_cursor,
             "items": items,
         },
     }
@@ -391,6 +419,94 @@ def test_crossref_rejects_total_changes_between_pages(tmp_path):
         )
 
 
+def test_crossref_uses_cursor_pagination_and_local_stable_score_order(
+    tmp_path,
+):
+    first_items = [
+        crossref_item(2, score=0.2),
+        crossref_item(1, score=0.9),
+    ]
+    second_items = [crossref_item(3, score=0.8)]
+    session = FakeSession(
+        [
+            FakeResponse(
+                payload=crossref_payload(
+                    first_items,
+                    3,
+                    next_cursor="cursor-2",
+                )
+            ),
+            FakeResponse(
+                payload=crossref_payload(
+                    second_items,
+                    3,
+                    next_cursor=None,
+                )
+            ),
+        ]
+    )
+
+    papers = fetch_crossref_papers(
+        "microservice reliability",
+        2020,
+        2024,
+        3,
+        session=session,
+        cache=ResponseCache(tmp_path),
+        sleep=lambda _seconds: None,
+    )
+
+    assert [paper.doi for paper in papers] == [
+        "10.5555/crossref-1",
+        "10.5555/crossref-3",
+        "10.5555/crossref-2",
+    ]
+    assert [call["params"]["cursor"] for call in session.calls] == [
+        "*",
+        "cursor-2",
+    ]
+    assert all("offset" not in call["params"] for call in session.calls)
+    assert all(
+        call["params"]["sort"] == "score"
+        and call["params"]["order"] == "desc"
+        for call in session.calls
+    )
+
+
+def test_crossref_filtered_records_cannot_hide_an_empty_page_before_total(
+    tmp_path,
+):
+    session = FakeSession(
+        [
+            FakeResponse(
+                payload=crossref_payload(
+                    [crossref_item(1, year=2019)],
+                    2,
+                    next_cursor="cursor-2",
+                )
+            ),
+            FakeResponse(
+                payload=crossref_payload(
+                    [],
+                    2,
+                    next_cursor=None,
+                )
+            ),
+        ]
+    )
+
+    with pytest.raises(SerializationError, match="empty page"):
+        fetch_crossref_papers(
+            "microservice reliability",
+            2020,
+            2024,
+            1,
+            session=session,
+            cache=ResponseCache(tmp_path),
+            sleep=lambda _seconds: None,
+        )
+
+
 def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
     tmp_path,
 ):
@@ -604,6 +720,111 @@ def test_citation_extraction_reports_unmatched_records_and_reasons():
     assert extraction.unmatched_citation_reasons == {
         "reference_not_in_result_set": 1
     }
+
+
+def test_self_citation_remains_a_matched_record_and_graph_self_loop(tmp_path):
+    paper = Paper(
+        paper_id="openalex:W1",
+        doi=None,
+        title="Self-citing paper",
+        year=2024,
+        source=["openalex"],
+        raw={
+            "id": "https://openalex.org/W1",
+            "referenced_works": ["https://openalex.org/W1"],
+        },
+    )
+
+    extraction = aggregator.extract_citations_with_diagnostics([paper])
+    result = run_pipeline(
+        "self citation",
+        2024,
+        2024,
+        [paper],
+        extraction.citations,
+        citation_unmatched_reasons=(
+            extraction.unmatched_citation_reasons
+        ),
+    )
+
+    assert len(extraction.citations) == 1
+    assert extraction.unmatched_citation_count == 0
+    assert extraction.unmatched_citation_reasons == {}
+    assert result.citation_record_count == 1
+    assert result.citation_edge_count == 1
+    assert result.citation_graph.has_edge("openalex:W1", "openalex:W1")
+
+    csv_path = export_report(result, "csv", output_dir=tmp_path)
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    summary = {
+        row["item"]: row["value"]
+        for row in rows
+        if row["section"] == "统计摘要"
+    }
+    assert summary["引用记录数"] == "1"
+    assert summary["引用图唯一边数"] == "1"
+    assert "未匹配引用记录" not in summary
+
+
+def test_deduplicated_author_and_venue_provenance_follow_source_records():
+    crossref = Paper(
+        paper_id="crossref:10.1000/merged",
+        doi="10.1000/merged",
+        title="Merged paper",
+        year=2024,
+        venue="Journal A",
+        authors=["Alice Smith"],
+        source=["crossref"],
+        raw={
+            "DOI": "10.1000/merged",
+            "title": ["Merged paper"],
+            "issued": {"date-parts": [[2024]]},
+            "container-title": ["Journal A"],
+            "author": [
+                {
+                    "given": "Alice",
+                    "family": "Smith",
+                    "affiliation": [{"name": "Cross University"}],
+                }
+            ],
+        },
+    )
+    openalex = Paper(
+        paper_id="openalex:10.1000/merged",
+        doi="10.1000/merged",
+        title="Merged paper",
+        year=2024,
+        venue=None,
+        authors=["Bob Jones"],
+        source=["openalex"],
+        raw={
+            "id": "https://openalex.org/W1",
+            "doi": "https://doi.org/10.1000/merged",
+            "title": "Merged paper",
+            "publication_year": 2024,
+            "authorships": [
+                {
+                    "author": {"display_name": "Bob Jones"},
+                    "institutions": [{"display_name": "Open University"}],
+                }
+            ],
+        },
+    )
+    merged = deduplicate_papers([crossref, openalex]).unique_papers[0]
+
+    authors = align_authors([merged])
+    venues = align_venues([merged])
+
+    authors_by_name = {author.name: author for author in authors}
+    assert set(authors_by_name) == {"Alice Smith", "Bob Jones"}
+    assert authors_by_name["Alice Smith"].affiliation == "Cross University"
+    assert authors_by_name["Alice Smith"].source == ["crossref"]
+    assert authors_by_name["Bob Jones"].affiliation == "Open University"
+    assert authors_by_name["Bob Jones"].source == ["openalex"]
+    assert len(venues) == 1
+    assert venues[0].name == "Journal A"
+    assert venues[0].source == ["crossref"]
 
 
 def test_pipeline_preserves_source_status_and_entity_and_citation_diagnostics():
