@@ -28,7 +28,7 @@
 | 9 | 关键词图与引用网络 | DONE | `14c2844` | `python -m pytest` → 364 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 10 | 选题建议 | DONE | `a56d8aa`, `033f0cd` | `python -m pytest` → 399 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 11 | Streamlit 主界面 | DONE | `775b0a0` | `python -m pytest` → 441 passed；`python -m compileall src app.py` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 12 | 导出与全链路验收 | IN_PROGRESS | 本批提交见执行日志 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
+| 12 | 导出与全链路验收 | DONE | `2a919ea` + 状态收尾提交 | `python -m pytest` → 457 passed；`python -m compileall src app.py` → exit 0；`git diff --check` → exit 0；health → 200 ok |
 
 ## 执行日志
 
@@ -36,9 +36,14 @@
 
 ### Batch 1：工程骨架与统一数据模型
 
-**状态：** IN_PROGRESS
+**状态：** DONE
 
 **完成时间：** 2026-12-11
+
+**提交：**
+
+- `2a919ea`：新增 pipeline、Markdown/CSV 导出、本地 fixture、前端导出与响应式优化、导出失败态和来源状态测试，并更新交付文档。
+- 当前状态收尾提交：写入最终验证、Reviewer 结论和 Batch 12 完成状态。
 
 **提交：**
 
