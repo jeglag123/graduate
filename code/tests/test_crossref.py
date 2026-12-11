@@ -16,6 +16,7 @@ CROSSREF_PARAMS = {
     "query": "microservice reliability",
     "filter": "from-pub-date:2020-01-01,until-pub-date:2024-12-31",
     "rows": 5,
+    "offset": 0,
 }
 CACHE_KEY = build_cache_key("crossref", CROSSREF_ENDPOINT, CROSSREF_PARAMS)
 
@@ -61,9 +62,19 @@ def crossref_item():
     }
 
 
-def crossref_payload(items=None):
+def crossref_payload(items=None, total_results=None):
     resolved_items = [crossref_item()] if items is None else items
-    return {"status": "ok", "message": {"items": resolved_items}}
+    return {
+        "status": "ok",
+        "message": {
+            "total-results": (
+                len(resolved_items)
+                if total_results is None
+                else total_results
+            ),
+            "items": resolved_items,
+        },
+    }
 
 
 def no_doi_item(variant):
@@ -244,8 +255,7 @@ def test_crossref_uses_unified_year_and_keyword_normalization(
         ResponseCache(tmp_path),
     )
 
-    assert papers[0].year is None
-    assert papers[0].keywords == ["software engineering"]
+    assert papers == []
 
 
 @pytest.mark.parametrize("status_code", [429, 500, 503])
@@ -374,8 +384,7 @@ def test_rejects_non_integer_years_and_negative_citation_counts(tmp_path):
 
     papers = fetch_with_fake_session(session, cache)
 
-    assert papers[0].year is None
-    assert papers[0].citation_count == 0
+    assert papers == []
 
 
 @pytest.mark.parametrize(

@@ -57,14 +57,15 @@ def test_keyword_graph_aggregates_cooccurrence_weights_and_keeps_isolates():
     nodes = keyword_nodes(graph)
 
     assert set(nodes) == {"alpha", "beta", "delta", "gamma"}
-    assert graph.number_of_edges() == 3
+    assert graph.number_of_edges() == 1
     assert graph[nodes["alpha"]][nodes["beta"]]["weight"] == 2
     assert graph[nodes["alpha"]][nodes["beta"]]["paper_ids"] == [
         "paper-1",
         "paper-2",
     ]
-    assert graph[nodes["alpha"]][nodes["gamma"]]["weight"] == 1
-    assert graph[nodes["beta"]][nodes["gamma"]]["weight"] == 1
+    assert not graph.has_edge(nodes["alpha"], nodes["gamma"])
+    assert not graph.has_edge(nodes["beta"], nodes["gamma"])
+    assert graph.graph["skipped_low_support_edge_count"] == 2
     assert graph.degree(nodes["delta"]) == 0
     assert graph.nodes[nodes["alpha"]]["paper_count"] == 3
     assert graph.nodes[nodes["alpha"]]["paper_ids"] == [

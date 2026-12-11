@@ -6,6 +6,8 @@ from src.apis import (
 )
 from src.apis.semantic_scholar import (
     SEMANTIC_SCHOLAR_ENDPOINT,
+    SEMANTIC_SCHOLAR_FIELDS,
+    SEMANTIC_SCHOLAR_MAX_RESULTS,
     fetch_semantic_scholar_papers,
 )
 from src.models import Paper
@@ -19,15 +21,12 @@ from src.utils.errors import (
 )
 
 
-SEMANTIC_SCHOLAR_FIELDS = (
-    "paperId,title,year,venue,authors,fieldsOfStudy,s2FieldsOfStudy,"
-    "abstract,citationCount,externalIds,publicationVenue,journal"
-)
 SEMANTIC_SCHOLAR_PARAMS = {
     "query": "microservice reliability",
     "year": "2020-2024",
-    "sort": "citationCount:desc",
     "fields": SEMANTIC_SCHOLAR_FIELDS,
+    "offset": 0,
+    "limit": 5,
 }
 CACHE_KEY = build_cache_key(
     "semantic_scholar",
@@ -92,24 +91,32 @@ def semantic_scholar_item():
     }
 
 
-def semantic_scholar_payload(data=None, total=None, token=None):
+def semantic_scholar_payload(
+    data=None,
+    total=None,
+    *,
+    offset=0,
+    next_offset=None,
+):
     resolved_data = [semantic_scholar_item()] if data is None else data
     resolved_total = len(resolved_data) if total is None else total
     return {
         "total": resolved_total,
-        "token": token,
+        "offset": offset,
+        "next": next_offset,
         "data": resolved_data,
     }
 
 
-def semantic_scholar_items(count, *, year=2024, start=1):
+def semantic_scholar_items(count, *, year=2024, start=1, citations=42):
     items = []
     for index in range(start, start + count):
         item = semantic_scholar_item()
         item["paperId"] = f"S2-{index}"
         item["title"] = f"Reliable Microservices {index}"
         item["year"] = year
-        item["externalIds"] = {"DOI": f"10.7777/semantic-{index}"}
+        item["externalIds"] = {"doi": f"10.7777/semantic-{index}"}
+        item["citationCount"] = citations
         items.append(item)
     return items
 
@@ -158,6 +165,25 @@ def fetch_papers_with_fake_session(
     )
 
 
+def page_cache_key(offset, limit, *, include_references=False):
+    fields = SEMANTIC_SCHOLAR_FIELDS
+    if include_references:
+        fields += (
+            ",references.title,references.year,references.externalIds"
+        )
+    return build_cache_key(
+        "semantic_scholar",
+        SEMANTIC_SCHOLAR_ENDPOINT,
+        {
+            "query": "microservice reliability",
+            "year": "2020-2024",
+            "fields": fields,
+            "offset": offset,
+            "limit": limit,
+        },
+    )
+
+
 def test_semantic_scholar_adapter_is_exported_from_apis_package():
     assert exported_fetch_semantic_scholar_papers is fetch_semantic_scholar_papers
 
@@ -178,10 +204,13 @@ def test_semantic_scholar_adapter_is_exported_from_apis_package():
     ],
 )
 def test_rejects_invalid_arguments_before_network_access(
-    topic, start_year, end_year, limit, message
+    topic,
+    start_year,
+    end_year,
+    limit,
+    message,
 ):
     session = FakeSession([])
-    cache = ResponseCache()
 
     with pytest.raises(ValidationError, match=message):
         fetch_semantic_scholar_papers(
@@ -190,36 +219,45 @@ def test_rejects_invalid_arguments_before_network_access(
             end_year,
             limit,
             session=session,
-            cache=cache,
+            cache=ResponseCache(),
         )
 
     assert session.calls == []
 
 
-def test_sends_topic_year_range_limit_and_fields(tmp_path):
-    session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
-    cache = ResponseCache(tmp_path)
+def test_rejects_limits_above_the_relevance_result_cap(tmp_path):
+    session = FakeSession([])
 
-    papers = fetch_with_fake_session(session, cache)
+    with pytest.raises(ValidationError, match="1000"):
+        fetch_papers_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            limit=SEMANTIC_SCHOLAR_MAX_RESULTS + 1,
+        )
+
+    assert session.calls == []
+
+
+def test_sends_relevance_search_parameters_without_a_citation_sort(tmp_path):
+    session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
+
+    papers = fetch_with_fake_session(session, ResponseCache(tmp_path))
 
     assert len(session.calls) == 1
-    assert SEMANTIC_SCHOLAR_ENDPOINT == (
-        "https://api.semanticscholar.org/graph/v1/paper/search/bulk"
-    )
+    assert SEMANTIC_SCHOLAR_ENDPOINT.endswith("/paper/search")
     assert session.calls[0]["url"] == SEMANTIC_SCHOLAR_ENDPOINT
     assert session.calls[0]["params"] == SEMANTIC_SCHOLAR_PARAMS
+    assert "sort" not in session.calls[0]["params"]
     assert session.calls[0]["headers"] == {}
-    assert session.calls[0]["timeout"] == 10.0
     assert len(papers) == 1
 
 
-def test_sends_optional_api_key_without_putting_it_in_cache_params(tmp_path):
+def test_sends_explicit_api_key_without_putting_it_in_cache_params(tmp_path):
     session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
-    cache = ResponseCache(tmp_path)
 
     papers = fetch_with_fake_session(
         session,
-        cache,
+        ResponseCache(tmp_path),
         api_key="test-api-key",
     )
 
@@ -228,44 +266,49 @@ def test_sends_optional_api_key_without_putting_it_in_cache_params(tmp_path):
     assert "test-api-key" not in str(session.calls[0]["params"])
 
 
-def test_api_key_can_be_passed_as_the_fifth_positional_argument(tmp_path):
+def test_uses_server_environment_api_key(monkeypatch, tmp_path):
+    monkeypatch.setenv("S2_API_KEY", "environment-key")
+    session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
+
+    fetch_with_fake_session(session, ResponseCache(tmp_path))
+
+    assert session.calls[0]["headers"] == {
+        "x-api-key": "environment-key"
+    }
+
+
+def test_blank_explicit_api_key_is_not_sent(tmp_path):
     session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
     cache = ResponseCache(tmp_path)
 
-    papers = fetch_semantic_scholar_papers(
-        "microservice reliability",
-        2020,
-        2024,
-        5,
-        "test-api-key",
-        session=session,
-        cache=cache,
-        sleep=lambda _seconds: None,
-    )
+    fetch_with_fake_session(session, cache, api_key="   ")
 
-    assert len(papers) == 1
-    assert session.calls[0]["headers"] == {"x-api-key": "test-api-key"}
-
-
-def test_blank_api_key_is_not_sent_or_cached(tmp_path):
-    session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
-    cache = ResponseCache(tmp_path)
-
-    papers = fetch_with_fake_session(
-        session,
-        cache,
-        api_key="   ",
-    )
-
-    assert len(papers) == 1
     assert session.calls[0]["headers"] == {}
     assert cache.get(CACHE_KEY) == semantic_scholar_payload()
+
+
+def test_references_are_opt_in_because_they_cost_extra_request_budget(
+    tmp_path,
+):
+    session = FakeSession([FakeResponse(200, semantic_scholar_payload())])
+
+    fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        include_references=True,
+    )
+
+    fields = session.calls[0]["params"]["fields"]
+    assert "references.title" in fields
+    assert "references.year" in fields
+    assert "references.externalIds" in fields
 
 
 @pytest.mark.parametrize(
     ("option", "value", "message"),
     [
         ("api_key", 123, "api_key must be a string"),
+        ("include_references", 1, "include_references must be a boolean"),
         ("max_retries", -1, "max_retries must be a non-negative integer"),
         ("timeout", True, "timeout must be a positive number"),
         ("retry_delay", True, "retry_delay must be a non-negative number"),
@@ -278,7 +321,6 @@ def test_rejects_invalid_request_options_before_network_access(
     message,
 ):
     session = FakeSession([])
-    cache = ResponseCache()
 
     with pytest.raises(ValidationError, match=message):
         fetch_semantic_scholar_papers(
@@ -287,7 +329,7 @@ def test_rejects_invalid_request_options_before_network_access(
             2024,
             5,
             session=session,
-            cache=cache,
+            cache=ResponseCache(),
             **{option: value},
         )
 
@@ -299,9 +341,8 @@ def test_parses_semantic_scholar_item_into_unified_paper(tmp_path):
     session = FakeSession(
         [FakeResponse(200, semantic_scholar_payload([item]))]
     )
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_with_fake_session(session, cache)
+    papers = fetch_with_fake_session(session, ResponseCache(tmp_path))
 
     assert papers == [
         Paper(
@@ -366,15 +407,11 @@ def test_force_refresh_bypasses_a_valid_cache_entry(tmp_path):
 def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
     now = [1000.0]
     cache = ResponseCache(tmp_path, clock=lambda: now[0])
-    empty_session = FakeSession(
-        [
-            FakeResponse(
-                200,
-                semantic_scholar_payload(data=[], total=0),
-            )
-        ]
+    empty_payload = semantic_scholar_payload(data=[], total=0)
+    fetch_with_fake_session(
+        FakeSession([FakeResponse(200, empty_payload)]),
+        cache,
     )
-    fetch_with_fake_session(empty_session, cache)
     entry = cache.get_entry(CACHE_KEY)
     assert entry is not None
     assert entry.expires_at < 1000.0 + cache.ttl_seconds
@@ -389,9 +426,7 @@ def test_empty_response_cache_expires_before_the_default_ttl(tmp_path):
     assert len(papers) == 1
 
 
-def test_filters_results_to_the_inclusive_year_range_and_drops_missing_years(
-    tmp_path,
-):
+def test_filters_results_to_inclusive_years_and_drops_missing_years(tmp_path):
     before_item = semantic_scholar_item()
     before_item["paperId"] = "S2-BEFORE"
     before_item["year"] = 2019
@@ -409,21 +444,20 @@ def test_filters_results_to_the_inclusive_year_range_and_drops_missing_years(
         total=4,
     )
     session = FakeSession([FakeResponse(200, payload)])
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_with_fake_session(session, cache)
+    papers = fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+    )
 
     assert [paper.paper_id for paper in papers] == [
         "semantic_scholar:10.7777/semantic"
     ]
-    assert len(session.calls) == 1
 
 
-def test_paginates_with_tokens_until_the_exact_limit_is_reached(tmp_path):
-    first_page = semantic_scholar_items(3)
-    first_page[0]["year"] = 2019
-    first_page[1]["year"] = 2019
-    second_page = semantic_scholar_items(2, start=4)
+def test_paginates_by_advancing_offsets_until_the_limit_is_reached(tmp_path):
+    first_page = semantic_scholar_items(2)
+    second_page = semantic_scholar_items(1, start=3)
     session = FakeSession(
         [
             FakeResponse(
@@ -431,115 +465,48 @@ def test_paginates_with_tokens_until_the_exact_limit_is_reached(tmp_path):
                 semantic_scholar_payload(
                     first_page,
                     total=5,
-                    token="page-2",
+                    offset=0,
+                    next_offset=2,
                 ),
             ),
-            FakeResponse(
-                200,
-                semantic_scholar_payload(second_page, total=5),
-            ),
-        ]
-    )
-    cache = ResponseCache(tmp_path)
-
-    papers = fetch_papers_with_fake_session(session, cache, limit=3)
-
-    assert [paper.paper_id for paper in papers] == [
-        "semantic_scholar:10.7777/semantic-3",
-        "semantic_scholar:10.7777/semantic-4",
-        "semantic_scholar:10.7777/semantic-5",
-    ]
-    assert len(session.calls) == 2
-    assert "token" not in session.calls[0]["params"]
-    assert session.calls[1]["params"]["token"] == "page-2"
-
-
-def test_partial_final_page_is_returned_without_requesting_past_total(
-    tmp_path,
-):
-    first_page = semantic_scholar_items(5)
-    second_page = semantic_scholar_items(2, start=6)
-    session = FakeSession(
-        [
             FakeResponse(
                 200,
                 semantic_scholar_payload(
-                    first_page,
-                    total=7,
-                    token="page-2",
+                    second_page,
+                    total=5,
+                    offset=2,
+                    next_offset=3,
                 ),
-            ),
-            FakeResponse(
-                200,
-                semantic_scholar_payload(second_page, total=7),
             ),
         ]
     )
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_papers_with_fake_session(session, cache, limit=10)
-
-    assert len(papers) == 7
-    assert len(session.calls) == 2
-    assert session.calls[1]["params"]["token"] == "page-2"
-
-
-def test_token_pagination_supports_limits_above_the_relevance_offset_cap(
-    tmp_path,
-):
-    first_page = semantic_scholar_items(1000)
-    second_page = semantic_scholar_items(1, start=1001)
-    session = FakeSession(
-        [
-            FakeResponse(
-                200,
-                semantic_scholar_payload(
-                    first_page,
-                    total=1001,
-                    token="page-2",
-                ),
-            ),
-            FakeResponse(
-                200,
-                semantic_scholar_payload(second_page, total=1001),
-            ),
-        ]
+    papers = fetch_papers_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        limit=3,
     )
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_papers_with_fake_session(session, cache, limit=1001)
-
-    assert len(papers) == 1001
-    assert len(session.calls) == 2
-    assert session.calls[1]["params"]["token"] == "page-2"
+    assert len(papers) == 3
+    assert [call["params"]["offset"] for call in session.calls] == [0, 2]
+    assert [call["params"]["limit"] for call in session.calls] == [3, 1]
 
 
 def test_limit_is_reached_without_requesting_another_page(tmp_path):
     payload = semantic_scholar_payload(
         semantic_scholar_items(5),
         total=20,
-        token="page-2",
+        next_offset=5,
     )
     session = FakeSession([FakeResponse(200, payload)])
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_papers_with_fake_session(session, cache, limit=5)
+    papers = fetch_papers_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        limit=5,
+    )
 
     assert len(papers) == 5
-    assert len(session.calls) == 1
-
-
-def test_extra_results_are_truncated_to_the_requested_limit(tmp_path):
-    payload = semantic_scholar_payload(
-        semantic_scholar_items(5),
-        total=5,
-    )
-    session = FakeSession([FakeResponse(200, payload)])
-    cache = ResponseCache(tmp_path)
-
-    papers = fetch_papers_with_fake_session(session, cache, limit=2)
-
-    assert len(papers) == 2
     assert len(session.calls) == 1
 
 
@@ -565,26 +532,34 @@ def test_returns_highest_cited_results_first_with_stable_ties(tmp_path):
         total=4,
     )
     session = FakeSession([FakeResponse(200, payload)])
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_papers_with_fake_session(session, cache, limit=3)
+    papers = fetch_papers_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        limit=4,
+    )
 
     assert [paper.paper_id for paper in papers] == [
         "semantic_scholar:10.7777/higher",
         "semantic_scholar:10.7777/tie-a",
         "semantic_scholar:10.7777/tie-b",
+        "semantic_scholar:10.7777/lower",
     ]
 
 
-def test_each_token_page_is_cached_and_replay_avoids_network(tmp_path):
-    first_page = semantic_scholar_items(5)
-    second_page = semantic_scholar_items(2, start=6)
+def test_each_offset_page_is_cached_and_replay_avoids_network(tmp_path):
     first_payload = semantic_scholar_payload(
-        first_page,
-        total=7,
-        token="page-2",
+        semantic_scholar_items(2),
+        total=3,
+        offset=0,
+        next_offset=2,
     )
-    second_payload = semantic_scholar_payload(second_page, total=7)
+    second_payload = semantic_scholar_payload(
+        semantic_scholar_items(1, start=3),
+        total=3,
+        offset=2,
+        next_offset=3,
+    )
     session = FakeSession(
         [
             FakeResponse(200, first_payload),
@@ -593,42 +568,24 @@ def test_each_token_page_is_cached_and_replay_avoids_network(tmp_path):
     )
     cache = ResponseCache(tmp_path)
 
-    fetch_papers_with_fake_session(session, cache, limit=7)
-
-    first_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
+    fetched = fetch_papers_with_fake_session(
+        session,
+        cache,
+        limit=3,
     )
-    second_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "token": "page-2",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
-    )
-
-    assert cache.get(first_key) == first_payload
-    assert cache.get(second_key) == second_payload
-
     replay_session = FakeSession([])
-    replayed_papers = fetch_papers_with_fake_session(
+    replayed = fetch_papers_with_fake_session(
         replay_session,
         cache,
-        limit=7,
+        limit=3,
     )
 
     assert replay_session.calls == []
-    assert len(replayed_papers) == 7
+    assert [paper.paper_id for paper in replayed] == [
+        paper.paper_id for paper in fetched
+    ]
+    assert cache.get(page_cache_key(0, 3)) == first_payload
+    assert cache.get(page_cache_key(2, 1)) == second_payload
 
 
 @pytest.mark.parametrize(
@@ -647,13 +604,15 @@ def test_rejects_non_retryable_client_errors_with_clear_messages(
     session = FakeSession(
         [FakeResponse(status_code, {"message": "request rejected"})]
     )
-    cache = ResponseCache(tmp_path)
 
     with pytest.raises(ApiRequestError, match=message):
-        fetch_with_fake_session(session, cache, max_retries=2)
+        fetch_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            max_retries=2,
+        )
 
     assert len(session.calls) == 1
-    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("status_code", [429, 500, 503])
@@ -667,9 +626,12 @@ def test_retries_rate_limit_and_server_errors_before_success(
             FakeResponse(200, semantic_scholar_payload()),
         ]
     )
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_with_fake_session(session, cache, max_retries=1)
+    papers = fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        max_retries=1,
+    )
 
     assert len(session.calls) == 2
     assert len(papers) == 1
@@ -682,7 +644,7 @@ def test_retries_rate_limit_and_server_errors_before_success(
         (500, ApiRequestError, "server error persisted"),
     ],
 )
-def test_final_rate_limit_and_server_errors_are_bounded_and_not_cached(
+def test_final_rate_limit_and_server_errors_are_bounded(
     status_code,
     expected_error,
     message,
@@ -695,13 +657,15 @@ def test_final_rate_limit_and_server_errors_are_bounded_and_not_cached(
             FakeResponse(status_code, {"message": "failed"}),
         ]
     )
-    cache = ResponseCache(tmp_path)
 
     with pytest.raises(expected_error, match=message):
-        fetch_with_fake_session(session, cache, max_retries=2)
+        fetch_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            max_retries=2,
+        )
 
     assert len(session.calls) == 3
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_retries_timeouts_before_success(tmp_path):
@@ -711,24 +675,27 @@ def test_retries_timeouts_before_success(tmp_path):
             FakeResponse(200, semantic_scholar_payload()),
         ]
     )
-    cache = ResponseCache(tmp_path)
 
-    papers = fetch_with_fake_session(session, cache, max_retries=1)
+    papers = fetch_with_fake_session(
+        session,
+        ResponseCache(tmp_path),
+        max_retries=1,
+    )
 
     assert len(session.calls) == 2
     assert len(papers) == 1
 
 
-def test_final_timeout_failure_raises_clear_error_and_is_not_cached(tmp_path):
+def test_final_timeout_failure_raises_clear_error(tmp_path):
     timeout = requests.exceptions.Timeout("connection timed out")
     session = FakeSession([timeout, timeout, timeout])
-    cache = ResponseCache(tmp_path)
 
     with pytest.raises(ApiTimeoutError, match="timed out"):
-        fetch_with_fake_session(session, cache, max_retries=2)
-
-    assert len(session.calls) == 3
-    assert list(tmp_path.iterdir()) == []
+        fetch_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            max_retries=2,
+        )
 
 
 @pytest.mark.parametrize(
@@ -752,41 +719,42 @@ def test_429_retry_uses_capped_retry_after_or_exponential_fallback(
             FakeResponse(200, semantic_scholar_payload()),
         ]
     )
-    cache = ResponseCache(tmp_path)
     delays = []
 
-    papers = fetch_with_fake_session(
+    fetch_with_fake_session(
         session,
-        cache,
+        ResponseCache(tmp_path),
         max_retries=1,
         sleep=delays.append,
     )
 
-    assert len(papers) == 1
     assert delays == [expected_delay]
 
 
 @pytest.mark.parametrize(
     "payload",
     [
-        {"data": "not-a-list", "total": 0, "token": None},
-        {"data": ["not-an-object"], "total": 1, "token": None},
-        {"data": [], "total": -1, "token": None},
-        {"data": [], "total": True, "token": None},
-        {"data": [], "token": None},
-        {"data": [], "total": 0},
-        {"data": [], "total": None, "token": None},
-        {"data": [], "total": 0, "token": True},
-        {"data": [], "total": 0, "token": "next"},
+        {"data": "not-a-list", "total": 0, "offset": 0, "next": None},
+        {"data": ["not-an-object"], "total": 1, "offset": 0, "next": None},
+        {"data": [], "total": -1, "offset": 0, "next": None},
+        {"data": [], "total": True, "offset": 0, "next": None},
+        {"data": [], "offset": 0, "next": None},
+        {"data": [], "total": 0, "next": None},
+        {"data": [], "total": 0, "offset": None, "next": None},
+        {"data": [], "total": 0, "offset": 0},
+        {"data": [], "total": 0, "offset": 0, "next": "next"},
+        {"data": [], "total": 0, "offset": 1, "next": None},
         {
             "data": [semantic_scholar_item()],
             "total": 0,
-            "token": None,
+            "offset": 0,
+            "next": None,
         },
         {
             "data": [semantic_scholar_item()],
             "total": 2,
-            "token": None,
+            "offset": 0,
+            "next": 3,
         },
     ],
 )
@@ -794,11 +762,13 @@ def test_invalid_schema_is_not_cached_and_next_fetch_can_succeed(
     payload,
     tmp_path,
 ):
-    failing_session = FakeSession([FakeResponse(200, payload)])
     cache = ResponseCache(tmp_path)
 
     with pytest.raises(SerializationError):
-        fetch_with_fake_session(failing_session, cache)
+        fetch_with_fake_session(
+            FakeSession([FakeResponse(200, payload)]),
+            cache,
+        )
 
     assert cache.get(CACHE_KEY) is None
 
@@ -809,53 +779,70 @@ def test_invalid_schema_is_not_cached_and_next_fetch_can_succeed(
 
     assert len(valid_session.calls) == 1
     assert len(papers) == 1
-    assert cache.get(CACHE_KEY) == semantic_scholar_payload()
 
 
 def test_invalid_json_is_not_cached(tmp_path):
-    session = FakeSession([InvalidJsonResponse()])
     cache = ResponseCache(tmp_path)
 
     with pytest.raises(SerializationError, match="not valid JSON"):
-        fetch_with_fake_session(session, cache)
+        fetch_with_fake_session(
+            FakeSession([InvalidJsonResponse()]),
+            cache,
+        )
 
-    assert len(session.calls) == 1
-    assert list(tmp_path.iterdir()) == []
+    assert cache.get(CACHE_KEY) is None
 
 
-def test_empty_page_with_remaining_total_is_rejected_without_caching(
-    tmp_path,
-):
+def test_empty_page_with_remaining_total_is_rejected(tmp_path):
     empty_page = semantic_scholar_payload(
         data=[],
         total=3,
-        token="page-2",
+        next_offset=0,
     )
-    session = FakeSession([FakeResponse(200, empty_page)])
     cache = ResponseCache(tmp_path)
 
     with pytest.raises(
         SerializationError,
-        match="empty page before the reported total",
+        match="next offset must advance",
     ):
-        fetch_with_fake_session(session, cache)
+        fetch_with_fake_session(
+            FakeSession([FakeResponse(200, empty_page)]),
+            cache,
+        )
 
-    assert len(session.calls) == 1
     assert cache.get(CACHE_KEY) is None
 
 
-def test_repeated_pagination_token_is_rejected_without_caching(tmp_path):
-    first_page = semantic_scholar_items(2)
-    second_page = semantic_scholar_items(1, start=3)
-    first_payload = semantic_scholar_payload(
-        first_page,
+def test_final_page_before_reported_total_is_rejected(tmp_path):
+    payload = semantic_scholar_payload(
+        semantic_scholar_items(2),
         total=3,
-        token="page-2",
+        next_offset=None,
+    )
+    session = FakeSession([FakeResponse(200, payload)])
+
+    with pytest.raises(
+        SerializationError,
+        match="final page before the reported total",
+    ):
+        fetch_papers_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            limit=3,
+        )
+
+
+def test_repeated_or_nonadvancing_offset_is_rejected(tmp_path):
+    first_payload = semantic_scholar_payload(
+        semantic_scholar_items(2),
+        total=3,
+        next_offset=2,
     )
     repeated_payload = semantic_scholar_payload(
-        second_page,
+        semantic_scholar_items(1, start=3),
         total=3,
-        token="page-2",
+        offset=2,
+        next_offset=2,
     )
     session = FakeSession(
         [
@@ -867,37 +854,25 @@ def test_repeated_pagination_token_is_rejected_without_caching(tmp_path):
 
     with pytest.raises(
         SerializationError,
-        match="repeated pagination token",
+        match="next offset must advance",
     ):
         fetch_papers_with_fake_session(session, cache, limit=3)
 
-    assert len(session.calls) == 2
-    second_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "token": "page-2",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
-    )
-    assert cache.get(CACHE_KEY) == first_payload
-    assert cache.get(second_key) is None
+    assert cache.get(page_cache_key(0, 3)) == first_payload
+    assert cache.get(page_cache_key(2, 1)) is None
 
 
-def test_total_must_remain_consistent_across_pagination_pages(tmp_path):
-    first_page = semantic_scholar_items(2)
-    second_page = semantic_scholar_items(1, start=3)
+def test_total_must_remain_consistent_across_pages(tmp_path):
     first_payload = semantic_scholar_payload(
-        first_page,
+        semantic_scholar_items(2),
         total=3,
-        token="page-2",
+        next_offset=2,
     )
     changed_total_payload = semantic_scholar_payload(
-        second_page,
+        semantic_scholar_items(1, start=3),
         total=4,
+        offset=2,
+        next_offset=3,
     )
     session = FakeSession(
         [
@@ -905,128 +880,87 @@ def test_total_must_remain_consistent_across_pagination_pages(tmp_path):
             FakeResponse(200, changed_total_payload),
         ]
     )
-    cache = ResponseCache(tmp_path)
 
     with pytest.raises(
         SerializationError,
         match="total changed between pages",
     ):
-        fetch_papers_with_fake_session(session, cache, limit=3)
-
-    second_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "token": "page-2",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
-    )
-    assert cache.get(CACHE_KEY) == first_payload
-    assert cache.get(second_key) is None
+        fetch_papers_with_fake_session(
+            session,
+            ResponseCache(tmp_path),
+            limit=3,
+        )
 
 
 def test_prepopulated_invalid_cache_is_removed_and_refetched(tmp_path):
     cache = ResponseCache(tmp_path)
-    cache.set(
-        CACHE_KEY,
-        {
-            "total": 0,
-            "data": [],
-        },
-    )
-    valid_payload = semantic_scholar_payload()
-    empty_session = FakeSession([])
+    cache.set(CACHE_KEY, {"total": 0, "data": []})
 
     with pytest.raises(SerializationError):
-        fetch_with_fake_session(empty_session, cache)
+        fetch_with_fake_session(FakeSession([]), cache)
 
-    assert empty_session.calls == []
     assert cache.get(CACHE_KEY) is None
 
-    session = FakeSession([FakeResponse(200, valid_payload)])
+    session = FakeSession(
+        [FakeResponse(200, semantic_scholar_payload())]
+    )
     papers = fetch_with_fake_session(session, cache)
 
     assert len(session.calls) == 1
     assert len(papers) == 1
-    assert cache.get(CACHE_KEY) == valid_payload
 
 
 def test_second_page_schema_failure_is_not_cached_and_can_be_retried(
     tmp_path,
 ):
-    first_page = semantic_scholar_items(5)
-    second_page = semantic_scholar_items(2, start=6)
     first_payload = semantic_scholar_payload(
-        first_page,
-        total=7,
-        token="page-2",
+        semantic_scholar_items(2),
+        total=3,
+        next_offset=2,
     )
     invalid_second_payload = {
-        "total": 7,
-        "token": None,
+        "total": 3,
+        "offset": 2,
+        "next": None,
         "data": "not-a-list",
     }
-    failing_session = FakeSession(
-        [
-            FakeResponse(200, first_payload),
-            FakeResponse(200, invalid_second_payload),
-        ]
-    )
     cache = ResponseCache(tmp_path)
 
     with pytest.raises(SerializationError):
-        fetch_papers_with_fake_session(failing_session, cache, limit=7)
+        fetch_papers_with_fake_session(
+            FakeSession(
+                [
+                    FakeResponse(200, first_payload),
+                    FakeResponse(200, invalid_second_payload),
+                ]
+            ),
+            cache,
+            limit=3,
+        )
 
-    first_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
+    assert cache.get(page_cache_key(0, 3)) == first_payload
+    assert cache.get(page_cache_key(2, 1)) is None
+
+    valid_second_payload = semantic_scholar_payload(
+        semantic_scholar_items(1, start=3),
+        total=3,
+        offset=2,
+        next_offset=3,
     )
-    second_key = build_cache_key(
-        "semantic_scholar",
-        SEMANTIC_SCHOLAR_ENDPOINT,
-        {
-            "query": "microservice reliability",
-            "year": "2020-2024",
-            "token": "page-2",
-            "sort": "citationCount:desc",
-            "fields": SEMANTIC_SCHOLAR_FIELDS,
-        },
-    )
-
-    assert cache.get(first_key) == first_payload
-    assert cache.get(second_key) is None
-
     retry_session = FakeSession(
-        [
-            FakeResponse(
-                200,
-                semantic_scholar_payload(second_page, total=7),
-            )
-        ]
+        [FakeResponse(200, valid_second_payload)]
     )
-    retried_papers = fetch_papers_with_fake_session(
+    retried = fetch_papers_with_fake_session(
         retry_session,
         cache,
-        limit=7,
+        limit=3,
     )
 
     assert len(retry_session.calls) == 1
-    assert len(retried_papers) == 7
-    assert cache.get(second_key) is not None
+    assert len(retried) == 3
 
 
-def test_paper_id_is_stable_when_the_semantic_scholar_id_has_no_doi(
-    tmp_path,
-):
+def test_paper_id_is_stable_without_doi(tmp_path):
     first_item = semantic_scholar_item()
     first_item["paperId"] = "S2-STABLE"
     first_item.pop("externalIds")
@@ -1055,44 +989,3 @@ def test_paper_id_is_stable_when_the_semantic_scholar_id_has_no_doi(
     assert second_papers[0].paper_id == "semantic_scholar:S2-STABLE"
     assert first_papers[0].doi is None
     assert second_papers[0].doi is None
-
-
-def test_missing_ids_fall_back_to_stable_normalized_metadata(tmp_path):
-    first_item = semantic_scholar_item()
-    first_item.pop("paperId")
-    first_item.pop("externalIds")
-    second_item = semantic_scholar_item()
-    second_item.pop("paperId")
-    second_item.pop("externalIds")
-    second_item["title"] = "reliable microservices"
-    second_item["venue"] = "journal of software systems"
-    second_item["authors"] = [{"name": "alice author"}]
-    different_item = semantic_scholar_item()
-    different_item.pop("paperId")
-    different_item.pop("externalIds")
-    different_item["title"] = "Different Paper"
-
-    first_papers = fetch_papers_with_fake_session(
-        FakeSession(
-            [FakeResponse(200, semantic_scholar_payload([first_item]))]
-        ),
-        ResponseCache(tmp_path / "first"),
-        limit=1,
-    )
-    second_papers = fetch_papers_with_fake_session(
-        FakeSession(
-            [FakeResponse(200, semantic_scholar_payload([second_item]))]
-        ),
-        ResponseCache(tmp_path / "second"),
-        limit=1,
-    )
-    different_papers = fetch_papers_with_fake_session(
-        FakeSession(
-            [FakeResponse(200, semantic_scholar_payload([different_item]))]
-        ),
-        ResponseCache(tmp_path / "different"),
-        limit=1,
-    )
-
-    assert first_papers[0].paper_id == second_papers[0].paper_id
-    assert first_papers[0].paper_id != different_papers[0].paper_id

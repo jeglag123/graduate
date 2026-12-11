@@ -61,6 +61,23 @@ def normalize_paper(raw: dict[str, Any], source: str) -> Paper:
     )
 
 
+def normalize_paper_for_year_range(
+    raw: dict[str, Any],
+    source: str,
+    start_year: int,
+    end_year: int,
+) -> Paper | None:
+    """Normalize a record and retain it only for the requested year range.
+
+    All adapters use this boundary so missing or invalid years are handled
+    consistently instead of leaking source-specific records into analysis.
+    """
+    paper = normalize_paper(raw, source)
+    if paper.year is None or not start_year <= paper.year <= end_year:
+        return None
+    return paper
+
+
 def _normalize_source(source: Any) -> str:
     if not isinstance(source, str):
         raise ValidationError("source must be a supported API name")

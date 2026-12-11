@@ -86,6 +86,41 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         for row in report_rows
         if row["section"] == "关键词"
     ]
+    author_rows = [
+        (
+            row["item"],
+            _detail_value(row["details"], "机构"),
+            row["value"],
+            _detail_value(row["details"], "来源"),
+            _detail_value(row["details"], "疑似同一作者"),
+        )
+        for row in report_rows
+        if row["section"] == "作者与机构"
+    ]
+    venue_rows = [
+        (
+            row["item"],
+            row["value"],
+            _detail_value(row["details"], "平均被引"),
+            _detail_value(row["details"], "来源"),
+        )
+        for row in report_rows
+        if row["section"] == "期刊与会议"
+    ]
+    citation_rows = [
+        (
+            row["item"],
+            row["value"],
+            row["details"],
+        )
+        for row in report_rows
+        if row["section"] == "引用覆盖"
+    ]
+    graph_scale_rows = [
+        (row["item"], row["value"])
+        for row in report_rows
+        if row["section"] == "关键词图规模"
+    ]
     suggestion_rows = [
         (
             row["item"],
@@ -138,6 +173,33 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
             ),
             keyword_rows,
         ),
+        "## 作者与机构",
+        "",
+        _markdown_table(
+            (
+                "作者",
+                "机构",
+                "论文数",
+                "来源",
+                "疑似同一作者",
+            ),
+            author_rows,
+        ),
+        "## 期刊与会议",
+        "",
+        _markdown_table(
+            ("名称", "论文数", "平均被引", "来源"),
+            venue_rows,
+        ),
+        "## 引用覆盖",
+        "",
+        _markdown_table(
+            ("指标", "值", "说明"),
+            citation_rows,
+        ),
+        "## 关键词图规模",
+        "",
+        _markdown_table(("构图指标", "值"), graph_scale_rows),
         "## 选题线索",
         "",
         _markdown_table(
@@ -159,6 +221,7 @@ def _write_markdown(path: Path, result: PipelineResult) -> None:
         "- 选题线索来自当前输入的频次、增长率、图中心性和引用支持，不是自动发现的研究空白。",
         "- 增长率采用最新两个观测年份之间的 CAGR，按实际年份跨度年化；零基期首次出现词标记为新兴。",
         "- 缺失年份不按 0 年补齐；未匹配到去重论文的引用记录不进入引用图。",
+        "- 引用记录数与引用图唯一边数分开统计，多条来源记录可折叠为同一条有向边。",
         "- 报告需要结合原文阅读、领域判断和人工文献核验后使用。",
         "",
     ]
@@ -192,7 +255,16 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
             "重复率",
             f"{result.duplicate_rate:.1%}",
         ),
-        _row("统计摘要", "可匹配引用边", str(result.citation_count)),
+        _row(
+            "统计摘要",
+            "引用记录数",
+            str(result.citation_record_count),
+        ),
+        _row(
+            "统计摘要",
+            "引用图唯一边数",
+            str(result.citation_edge_count),
+        ),
     ]
     if result.unmatched_citation_count:
         rows.append(
@@ -200,6 +272,41 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
                 "统计摘要",
                 "未匹配引用记录",
                 str(result.unmatched_citation_count),
+            )
+        )
+    rows.append(
+        _row(
+            "引用覆盖",
+            "引用记录数",
+            str(result.citation_record_count),
+            "匹配到去重论文的 Citation 记录",
+        )
+    )
+    rows.append(
+        _row(
+            "引用覆盖",
+            "引用图唯一边数",
+            str(result.citation_edge_count),
+            "按有向端点折叠后的图边数",
+        )
+    )
+    rows.append(
+        _row(
+            "引用覆盖",
+            "未匹配引用记录",
+            str(result.unmatched_citation_count),
+            "不进入引用图",
+        )
+    )
+    for reason, count in sorted(
+        result.unmatched_citation_reasons.items()
+    ):
+        rows.append(
+            _row(
+                "引用覆盖",
+                "未匹配原因",
+                str(count),
+                reason,
             )
         )
 
@@ -234,6 +341,37 @@ def _report_rows(result: PipelineResult) -> list[dict[str, str]]:
                 message,
             )
         )
+    for author in result.authors:
+        rows.append(
+            _row(
+                "作者与机构",
+                author.name,
+                str(len(set(author.paper_ids))),
+                (
+                    f"机构={author.affiliation or ''};"
+                    f"来源={'; '.join(author.source)};"
+                    "疑似同一作者="
+                    f"{'; '.join(author.suspected_author_ids)}"
+                ),
+            )
+        )
+    for venue in result.venues:
+        rows.append(
+            _row(
+                "期刊与会议",
+                venue.name,
+                str(venue.paper_count),
+                (
+                    f"平均被引={venue.average_citation_count:.2f};"
+                    f"来源={'; '.join(venue.source)}"
+                ),
+            )
+        )
+    for key, value in sorted(result.keyword_graph_stats.items()):
+        if isinstance(value, (str, int, float, bool)):
+            rows.append(
+                _row("关键词图规模", str(key), str(value))
+            )
     for year, count in result.trend_report.papers_by_year.items():
         rows.append(
             _row("年度趋势", str(year), str(count), "去重后论文数")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import requests
 
 from src.models import Paper
-from src.processing.normalize import normalize_paper
+from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -21,12 +22,20 @@ from src.utils.errors import (
 
 
 SEMANTIC_SCHOLAR_ENDPOINT = (
-    "https://api.semanticscholar.org/graph/v1/paper/search/bulk"
+    "https://api.semanticscholar.org/graph/v1/paper/search"
 )
 SEMANTIC_SCHOLAR_FIELDS = (
     "paperId,title,year,venue,authors,fieldsOfStudy,s2FieldsOfStudy,"
     "abstract,citationCount,externalIds,publicationVenue,journal"
 )
+SEMANTIC_SCHOLAR_REFERENCE_FIELDS = (
+    "references.title,references.year,references.externalIds"
+)
+SEMANTIC_SCHOLAR_MAX_RESULTS = 1000
+SEMANTIC_SCHOLAR_MAX_PER_PAGE = 100
+
+# Nested references materially increase response size and request cost. They
+# are opt-in so ordinary topic searches do not spend that budget by default.
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
@@ -40,6 +49,7 @@ def fetch_semantic_scholar_papers(
     limit: int,
     api_key: str | None = None,
     *,
+    include_references: bool = False,
     session: requests.Session | None = None,
     cache: ResponseCache | None = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
@@ -55,6 +65,7 @@ def fetch_semantic_scholar_papers(
         end_year,
         limit,
         api_key,
+        include_references,
         max_retries,
         timeout,
         retry_delay,
@@ -73,6 +84,7 @@ def fetch_semantic_scholar_papers(
                 end_year,
                 limit,
                 headers,
+                include_references,
                 response_cache,
                 max_retries,
                 timeout,
@@ -88,6 +100,7 @@ def fetch_semantic_scholar_papers(
         end_year,
         limit,
         headers,
+        include_references,
         response_cache,
         max_retries,
         timeout,
@@ -104,6 +117,7 @@ def _fetch_pages(
     end_year: int,
     limit: int,
     headers: dict[str, str],
+    include_references: bool,
     response_cache: ResponseCache,
     max_retries: int,
     timeout: float,
@@ -111,18 +125,25 @@ def _fetch_pages(
     force_refresh: bool,
     sleep: Callable[[float], None],
 ) -> list[Paper]:
-    token: str | None = None
-    seen_tokens: set[str] = set()
+    papers: list[Paper] = []
+    seen_paper_ids: set[str] = set()
+    seen_offsets: set[int] = set()
     seen_items = 0
     expected_total: int | None = None
-    papers: list[Paper] = []
+    offset = 0
 
     while len(papers) < limit:
+        requested_limit = min(
+            SEMANTIC_SCHOLAR_MAX_PER_PAGE,
+            limit - len(papers),
+        )
         params = _page_params(
             topic,
             start_year,
             end_year,
-            token,
+            offset,
+            requested_limit,
+            include_references,
         )
         cache_key = build_cache_key(
             "semantic_scholar",
@@ -145,7 +166,11 @@ def _fetch_pages(
         )
 
         try:
-            items, total, next_token = _parse_page(payload)
+            items, total, page_offset, next_offset = _parse_page(
+                payload,
+                requested_limit,
+                offset,
+            )
             if expected_total is None:
                 expected_total = total
             elif total != expected_total:
@@ -156,47 +181,63 @@ def _fetch_pages(
                 raise SerializationError(
                     "Semantic Scholar returned more items than its reported total"
                 )
-            if not items and next_token is not None:
+            if not items and next_offset is not None:
                 raise SerializationError(
                     "Semantic Scholar returned an empty page before "
                     "the reported total"
                 )
-            if next_token is None and seen_items + len(items) != total:
+            if not items and seen_items < total:
+                raise SerializationError(
+                    "Semantic Scholar returned an empty page before "
+                    "the reported total"
+                )
+            if (
+                next_offset is None
+                and len(papers) < limit
+                and seen_items + len(items) < total
+            ):
                 raise SerializationError(
                     "Semantic Scholar reached the final page before "
                     "the reported total"
                 )
-            if next_token is not None and next_token in seen_tokens:
+            if page_offset != offset:
                 raise SerializationError(
-                    "Semantic Scholar returned a repeated pagination token"
+                    "Semantic Scholar returned an unexpected page offset"
                 )
-            filtered_papers = [
-                paper
-                for paper in (
-                    normalize_paper(item, "semantic_scholar")
-                    for item in items
+            if next_offset is not None and next_offset in seen_offsets:
+                raise SerializationError(
+                    "Semantic Scholar returned a repeated pagination offset"
                 )
-                if (
-                    paper.year is not None
-                    and start_year <= paper.year <= end_year
+            for item in items:
+                paper = normalize_paper_for_year_range(
+                    item,
+                    "semantic_scholar",
+                    start_year,
+                    end_year,
                 )
-            ]
-            papers.extend(filtered_papers)
+                if paper is None or paper.paper_id in seen_paper_ids:
+                    continue
+                seen_paper_ids.add(paper.paper_id)
+                papers.append(paper)
+                if len(papers) >= limit:
+                    break
         except Exception:
             response_cache.delete(cache_key)
             raise
 
         seen_items += len(items)
-        if len(papers) >= limit:
+        if next_offset is None or seen_items >= total or not items:
             break
-        if next_token is None:
-            break
-        seen_tokens.add(next_token)
-        token = next_token
+        seen_offsets.add(next_offset)
+        offset = next_offset
 
     return sorted(
         papers,
-        key=lambda paper: (-paper.citation_count, paper.paper_id),
+        key=lambda paper: (
+            -paper.citation_count,
+            paper.paper_id.casefold(),
+            paper.paper_id,
+        ),
     )[:limit]
 
 
@@ -206,6 +247,7 @@ def _validate_arguments(
     end_year: int,
     limit: int,
     api_key: str | None,
+    include_references: bool,
     max_retries: int,
     timeout: float,
     retry_delay: float,
@@ -222,8 +264,15 @@ def _validate_arguments(
         raise ValidationError("start_year must be less than or equal to end_year")
     if not _is_int(limit) or limit <= 0:
         raise ValidationError("limit must be a positive integer")
+    if limit > SEMANTIC_SCHOLAR_MAX_RESULTS:
+        raise ValidationError(
+            "limit must be less than or equal to 1000 for "
+            "Semantic Scholar relevance search"
+        )
     if api_key is not None and not isinstance(api_key, str):
         raise ValidationError("api_key must be a string or None")
+    if not isinstance(include_references, bool):
+        raise ValidationError("include_references must be a boolean")
     if not _is_int(max_retries) or max_retries < 0:
         raise ValidationError("max_retries must be a non-negative integer")
     if (
@@ -252,20 +301,25 @@ def _page_params(
     topic: str,
     start_year: int,
     end_year: int,
-    token: str | None,
+    offset: int,
+    limit: int,
+    include_references: bool,
 ) -> dict[str, Any]:
-    params = {
+    fields = SEMANTIC_SCHOLAR_FIELDS
+    if include_references:
+        fields = f"{fields},{SEMANTIC_SCHOLAR_REFERENCE_FIELDS}"
+    return {
         "query": topic.strip(),
         "year": f"{start_year}-{end_year}",
-        "sort": "citationCount:desc",
-        "fields": SEMANTIC_SCHOLAR_FIELDS,
+        "fields": fields,
+        "offset": offset,
+        "limit": limit,
     }
-    if token is not None:
-        params["token"] = token
-    return params
 
 
 def _request_headers(api_key: str | None) -> dict[str, str]:
+    if api_key is None:
+        api_key = os.environ.get("S2_API_KEY")
     if api_key is None:
         return {}
     cleaned = api_key.strip()
@@ -352,7 +406,9 @@ def _fetch_json_with_retries(
 
 def _parse_page(
     payload: dict[str, Any],
-) -> tuple[list[dict[str, Any]], int, str | None]:
+    requested_limit: int,
+    expected_offset: int,
+) -> tuple[list[dict[str, Any]], int, int, int | None]:
     if not isinstance(payload, dict):
         raise SerializationError(
             "Semantic Scholar payload must be a JSON object"
@@ -361,6 +417,10 @@ def _parse_page(
     if not isinstance(items, list):
         raise SerializationError(
             "Semantic Scholar payload data must be a list"
+        )
+    if len(items) > requested_limit:
+        raise SerializationError(
+            "Semantic Scholar returned more items than requested"
         )
 
     for item in items:
@@ -378,18 +438,38 @@ def _parse_page(
         raise SerializationError(
             "Semantic Scholar total must be a non-negative integer"
         )
-    if "token" not in payload:
+    if "offset" not in payload:
         raise SerializationError(
-            "Semantic Scholar payload has no pagination token"
+            "Semantic Scholar payload has no pagination offset"
         )
-    token = payload.get("token")
-    if token is None:
-        return items, total, None
-    if not isinstance(token, str) or not token.strip():
+    page_offset = payload.get("offset")
+    if not _is_int(page_offset) or page_offset < 0:
         raise SerializationError(
-            "Semantic Scholar pagination token must be a non-empty string or null"
+            "Semantic Scholar offset must be a non-negative integer"
         )
-    return items, total, token.strip()
+    if page_offset != expected_offset:
+        raise SerializationError(
+            "Semantic Scholar returned an unexpected page offset"
+        )
+    if "next" not in payload:
+        raise SerializationError(
+            "Semantic Scholar payload has no next offset"
+        )
+    next_offset = payload.get("next")
+    if next_offset is not None:
+        if not _is_int(next_offset) or next_offset <= page_offset:
+            raise SerializationError(
+                "Semantic Scholar next offset must advance or be null"
+            )
+        if next_offset != page_offset + len(items):
+            raise SerializationError(
+                "Semantic Scholar next offset does not match the returned page"
+            )
+        if next_offset > total:
+            raise SerializationError(
+                "Semantic Scholar next offset exceeds total"
+            )
+    return items, total, page_offset, next_offset
 
 
 def _retry_delay(
@@ -417,4 +497,10 @@ def _is_empty_semantic_scholar_payload(payload: Any) -> bool:
     if not isinstance(payload, dict):
         return False
     items = payload.get("data")
-    return isinstance(items, list) and not items
+    total = payload.get("total")
+    return (
+        isinstance(items, list)
+        and not items
+        and _is_int(total)
+        and total == 0
+    )

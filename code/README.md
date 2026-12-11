@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-12 已完成。当前系统支持：
+Batch 1-14 已完成。当前系统支持：
 
 1. Crossref、OpenAlex、Semantic Scholar 和 arXiv 四源检索；
 2. 统一论文模型、保守去重和来源追溯；
@@ -12,7 +12,7 @@ Batch 1-12 已完成。当前系统支持：
 6. Markdown 与 CSV 报告导出；
 7. 本地 fixture 的离线端到端演示。
 
-Batch 12 已补齐 `run_pipeline`、`export_report`、前端导出按钮和最终验收记录。
+Batch 14 已补齐分页 Adapter、逐源 Pipeline 状态、作者/期刊主结果和引用口径诊断。
 
 ## 环境与运行
 
@@ -27,6 +27,17 @@ streamlit run app.py
 默认浏览器地址为 `http://localhost:8501`。
 
 界面可配置研究主题、起止年份、数据来源和每源返回上限。提交后，系统并行调用所选 Adapter，记录每个来源的成功、空结果或失败状态，再对成功返回的论文执行去重和分析。
+
+Semantic Scholar 可选使用服务端 API Key。Key 只从进程环境读取或由调用方显式传入，不写入缓存和报告：
+
+```powershell
+$env:S2_API_KEY = "your-key"
+streamlit run app.py
+```
+
+Semantic Scholar 使用相关度优先检索，最多返回前 1,000 条，再在结果内按引用数排序。默认不请求嵌套 `references`；如直接调用 Adapter，可使用 `include_references=True` 开启。该选项会增加响应体积和请求成本，普通主题检索不建议默认开启。
+
+Crossref 按 1,000 条一页分页抓取，每页独立缓存；达到请求上限或 Crossref 报告的总量后停止，不会把单页上限当作完整结果。
 
 如果本机已有其他服务占用 8501，可显式指定端口：
 
@@ -104,7 +115,9 @@ code/
 - 部分来源失败时，统计明确标注只基于成功来源；全部失败时返回可查询的失败结果。
 - 年度趋势不把缺失年份补成 0。
 - 关键词图只展示连接度和覆盖度较高的一部分节点；悬停可查看完整指标。
+- 关键词图复用一次关键词抽取，每篇最多使用 10 个词项，并要求共现边至少覆盖 2 篇论文；实际规模记录在 `keyword_graph_stats`。
 - 引用图方向为“引用论文 -> 被引论文”，仅展示能够匹配到当前结果集论文 ID 的引用边。
+- “引用记录数”和“引用图唯一边数”分开统计；未匹配记录及原因进入 `PipelineResult` 和导出报告。
 
 ## 前端验收说明
 
@@ -112,7 +125,8 @@ Batch 12 对工作台做了压缩布局、单层表单容器、可自动换行�
 
 ## 已知限制
 
-- 引用边取决于来源响应是否包含可匹配的 `reference`、`references` 或 `referenced_works` 字段；当前 UI 未提供 Semantic Scholar API Key 配置。
+- 引用边取决于来源响应是否包含可匹配的 `reference`、`references` 或 `referenced_works` 字段；Semantic Scholar 的 `references` 字段默认关闭，因为嵌套数据会增加请求成本。
+- 当前 UI 没有 Key 输入框；Semantic Scholar Key 通过服务端 `S2_API_KEY` 环境变量或 Adapter 参数提供。
 - 真实学术 API 的连通性、限流时序和大样本字段漂移仍需在具备网络条件时手动验证。
 - 当前统计和图分析面向单次交互式检索，尚未加入正式实验数据规模基准。
 - 三个研究方向已提供可复现入口，但未执行正式 500-2000 篇规模实验。

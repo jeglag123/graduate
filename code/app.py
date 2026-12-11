@@ -129,7 +129,7 @@ def _render_metrics(result: MultiSourceFetchResult) -> None:
             border=True,
         )
         st.metric(
-            "可匹配引用边",
+            "引用记录",
             f"{result.citation_count:,}",
             border=True,
         )
@@ -379,7 +379,7 @@ def _render_citations(
         return
     if result.citation_count == 0:
         st.info(
-            "当前来源响应未提供可匹配到结果集的引用边。",
+            "当前来源响应未提供可匹配到结果集的引用记录。",
             icon=":material/info:",
         )
         return

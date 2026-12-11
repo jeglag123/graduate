@@ -1,8 +1,9 @@
-"""Offline pipeline from standardized papers to analysis products."""
+"""Offline pipeline from standardized papers to traceable analysis products."""
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,8 +19,14 @@ from src.analysis import (
     extract_keywords,
     recommend_topics,
 )
-from src.models import Citation, Keyword, Paper
-from src.processing import DeduplicateResult, deduplicate_papers
+from src.apis.aggregator import SourceFetchResult
+from src.models import Author, Citation, Keyword, Paper, Venue
+from src.processing import (
+    DeduplicateResult,
+    align_authors,
+    align_venues,
+    deduplicate_papers,
+)
 from src.utils.errors import ValidationError
 
 
@@ -44,6 +51,29 @@ class PipelineResult:
     source_statuses: dict[str, str] = field(default_factory=dict)
     source_errors: dict[str, str] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    authors: list[Author] = field(default_factory=list)
+    venues: list[Venue] = field(default_factory=list)
+    citation_record_count: int = 0
+    citation_edge_count: int = 0
+    unmatched_citation_reasons: dict[str, int] = field(
+        default_factory=dict
+    )
+    keyword_graph_stats: dict[str, Any] = field(default_factory=dict)
+    source_results: list[SourceFetchResult] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.citation_record_count == 0 and self.citations:
+            self.citation_record_count = len(self.citations)
+        if (
+            self.citation_edge_count == 0
+            and self.citation_graph is not None
+        ):
+            self.citation_edge_count = self.citation_graph.number_of_edges()
+        if (
+            not self.keyword_graph_stats
+            and self.keyword_graph is not None
+        ):
+            self.keyword_graph_stats = dict(self.keyword_graph.graph)
 
     @property
     def total_count(self) -> int:
@@ -63,7 +93,8 @@ class PipelineResult:
 
     @property
     def citation_count(self) -> int:
-        return len(self.citations)
+        """Backward-compatible count of matched citation records."""
+        return self.citation_record_count
 
 
 def run_pipeline(
@@ -74,43 +105,123 @@ def run_pipeline(
     citations: list[Citation] | None = None,
     *,
     top_n: int = 5,
+    source_results: list[SourceFetchResult] | None = None,
+    citation_unmatched_reasons: Mapping[str, int] | None = None,
 ) -> PipelineResult:
-    """Deduplicate and analyze a bounded, already-fetched paper collection."""
+    """Deduplicate and analyze a bounded collection without hiding failures."""
     normalized_topic = _validate_topic(topic)
     _validate_years(start_year, end_year)
     _validate_papers(papers)
     citation_records = [] if citations is None else citations
     _validate_citations(citation_records)
+    validated_sources = _validate_source_results(source_results)
+    external_unmatched = _validate_reason_counts(
+        citation_unmatched_reasons
+    )
     if not _is_positive_int(top_n):
         raise ValidationError("top_n must be a positive integer")
 
     deduplicate_result = deduplicate_papers(papers)
     unique_papers = deduplicate_result.unique_papers
-    remapped_citations, unmatched_count = _remap_citations(
+    remapped_citations, local_unmatched = _remap_citations(
         citation_records,
         unique_papers,
     )
-
-    keywords = extract_keywords(unique_papers, top_n=None)
-    trend_report = analyze_trends(unique_papers, keywords)
-    keyword_graph = build_keyword_graph(unique_papers)
-    citation_graph = build_citation_graph(remapped_citations)
-    readiness_messages = explain_suggestion_readiness(
-        trend_report,
-        keyword_graph,
-        citation_graph,
-        unique_papers,
-        top_n=top_n,
-    )
-    suggestions = recommend_topics(
-        trend_report,
-        keyword_graph,
-        citation_graph,
-        unique_papers,
-        top_n=top_n,
+    unmatched_reasons = _merge_reason_counts(
+        local_unmatched,
+        external_unmatched,
     )
 
-    source_counts = _source_counts(papers)
+    errors: dict[str, str] = {}
+    authors = _run_component(
+        "authors",
+        errors,
+        lambda: align_authors(unique_papers),
+        fallback=[],
+    )
+    venues = _run_component(
+        "venues",
+        errors,
+        lambda: align_venues(unique_papers),
+        fallback=[],
+    )
+
+    keywords: list[Keyword] = []
+    trend_report = _empty_trend_report()
+    keyword_graph = _empty_keyword_graph()
+    citation_graph = nx.DiGraph()
+    suggestions: list[TopicSuggestion] = []
+    readiness_messages: list[str] = []
+
+    keywords_ok = True
+    try:
+        keywords = extract_keywords(unique_papers, top_n=None)
+    except Exception as exc:
+        keywords_ok = False
+        errors["keywords"] = _error_text(exc)
+
+    trend_ok = False
+    if keywords_ok:
+        trend_report = _run_component(
+            "trend",
+            errors,
+            lambda: analyze_trends(unique_papers, keywords),
+            fallback=_empty_trend_report(),
+        )
+        trend_ok = "trend" not in errors
+
+    graph_ok = False
+    if keywords_ok:
+        keyword_graph = _run_component(
+            "keyword_graph",
+            errors,
+            lambda: build_keyword_graph(
+                unique_papers,
+                keywords=keywords,
+            ),
+            fallback=_empty_keyword_graph(),
+        )
+        graph_ok = "keyword_graph" not in errors
+
+    citation_graph = _run_component(
+        "citation_graph",
+        errors,
+        lambda: build_citation_graph(remapped_citations),
+        fallback=nx.DiGraph(),
+    )
+    citation_graph_ok = "citation_graph" not in errors
+
+    if trend_ok and graph_ok and citation_graph_ok:
+        try:
+            readiness_messages = explain_suggestion_readiness(
+                trend_report,
+                keyword_graph,
+                citation_graph,
+                unique_papers,
+                top_n=top_n,
+            )
+        except Exception as exc:
+            errors["readiness"] = _error_text(exc)
+        try:
+            suggestions = recommend_topics(
+                trend_report,
+                keyword_graph,
+                citation_graph,
+                unique_papers,
+                top_n=top_n,
+            )
+        except Exception as exc:
+            errors["suggestions"] = _error_text(exc)
+    else:
+        readiness_messages = [
+            "趋势、关键词图或引用图分析未完成，暂不能生成选题建议。"
+        ]
+
+    source_counts = _source_counts(papers, validated_sources)
+    source_statuses, source_errors = _source_metadata(
+        validated_sources,
+        source_counts,
+    )
     return PipelineResult(
         topic=normalized_topic,
         start_year=start_year,
@@ -125,12 +236,33 @@ def run_pipeline(
         citation_graph=citation_graph,
         suggestions=suggestions,
         readiness_messages=readiness_messages,
-        unmatched_citation_count=unmatched_count,
-        source_statuses={
-            source: "success" if count > 0 else "empty"
-            for source, count in source_counts.items()
-        },
+        unmatched_citation_count=sum(unmatched_reasons.values()),
+        source_statuses=source_statuses,
+        source_errors=source_errors,
+        errors=errors,
+        authors=authors,
+        venues=venues,
+        citation_record_count=len(remapped_citations),
+        citation_edge_count=citation_graph.number_of_edges(),
+        unmatched_citation_reasons=unmatched_reasons,
+        keyword_graph_stats=dict(keyword_graph.graph),
+        source_results=list(validated_sources),
     )
+
+
+def _run_component(
+    name: str,
+    errors: dict[str, str],
+    operation: Any,
+    *,
+    fallback: Any,
+) -> Any:
+    try:
+        value = operation()
+    except Exception as exc:
+        errors[name] = _error_text(exc)
+        return fallback
+    return value
 
 
 def _validate_topic(value: Any) -> str:
@@ -166,10 +298,48 @@ def _validate_citations(value: Any) -> None:
         raise ValidationError("citations must contain Citation instances")
 
 
+def _validate_source_results(
+    value: list[SourceFetchResult] | None,
+) -> list[SourceFetchResult]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValidationError("source_results must be a list or None")
+    if any(not isinstance(result, SourceFetchResult) for result in value):
+        raise ValidationError(
+            "source_results must contain SourceFetchResult instances"
+        )
+    return list(value)
+
+
+def _validate_reason_counts(
+    value: Mapping[str, int] | None,
+) -> dict[str, int]:
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ValidationError(
+            "citation_unmatched_reasons must be a mapping or None"
+        )
+    result: dict[str, int] = {}
+    for reason, count in value.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValidationError(
+                "citation unmatched reasons must be non-empty strings"
+            )
+        if not _is_int(count) or count < 0:
+            raise ValidationError(
+                "citation unmatched reason counts must be non-negative integers"
+            )
+        if count:
+            result[reason.strip()] = count
+    return dict(sorted(result.items()))
+
+
 def _remap_citations(
     citations: list[Citation],
     papers: list[Paper],
-) -> tuple[list[Citation], int]:
+) -> tuple[list[Citation], dict[str, int]]:
     paper_ids = {
         paper_id
         for paper in papers
@@ -187,7 +357,7 @@ def _remap_citations(
                 aliases[merged_id] = paper.paper_id
 
     remapped: list[Citation] = []
-    unmatched = 0
+    reasons: Counter[str] = Counter()
     for citation in sorted(
         citations,
         key=lambda item: (
@@ -197,10 +367,27 @@ def _remap_citations(
             str(item.target_paper_id or "").casefold(),
         ),
     ):
-        cited_id = aliases.get(_clean_id(citation.source_paper_id) or "")
-        citing_id = aliases.get(_clean_id(citation.target_paper_id) or "")
-        if cited_id is None or citing_id is None:
-            unmatched += 1
+        source_id = _clean_id(citation.source_paper_id)
+        target_id = _clean_id(citation.target_paper_id)
+        cited_id = aliases.get(source_id or "")
+        citing_id = aliases.get(target_id or "")
+        if source_id is None and target_id is None:
+            reasons["citation_endpoint_ids_missing"] += 1
+            continue
+        if source_id is None:
+            reasons["source_paper_id_missing"] += 1
+            continue
+        if target_id is None:
+            reasons["target_paper_id_missing"] += 1
+            continue
+        if cited_id is None and citing_id is None:
+            reasons["citation_endpoints_not_found"] += 1
+            continue
+        if cited_id is None:
+            reasons["source_paper_not_found"] += 1
+            continue
+        if citing_id is None:
+            reasons["target_paper_not_found"] += 1
             continue
         remapped.append(
             Citation(
@@ -213,16 +400,82 @@ def _remap_citations(
                 source=citation.source,
             )
         )
-    return remapped, unmatched
+    return remapped, dict(sorted(reasons.items()))
 
 
-def _source_counts(papers: list[Paper]) -> dict[str, int]:
+def _merge_reason_counts(*groups: Mapping[str, int]) -> dict[str, int]:
+    merged: Counter[str] = Counter()
+    for group in groups:
+        merged.update(group)
+    return {
+        reason: merged[reason]
+        for reason in sorted(merged)
+        if merged[reason]
+    }
+
+
+def _source_counts(
+    papers: list[Paper],
+    source_results: list[SourceFetchResult],
+) -> dict[str, int]:
     counts: Counter[str] = Counter()
     for paper in papers:
         for source in paper.source:
             if isinstance(source, str) and source.strip():
                 counts[source.strip().casefold()] += 1
+    for result in source_results:
+        counts.setdefault(result.source, 0)
     return dict(sorted(counts.items()))
+
+
+def _source_metadata(
+    source_results: list[SourceFetchResult],
+    source_counts: dict[str, int],
+) -> tuple[dict[str, str], dict[str, str]]:
+    statuses = {
+        result.source: result.status
+        for result in source_results
+    }
+    if not source_results:
+        for source, count in source_counts.items():
+            statuses[source] = "success" if count > 0 else "empty"
+    errors = {
+        result.source: result.error_message or ""
+        for result in source_results
+        if result.status == "failed"
+    }
+    return dict(sorted(statuses.items())), dict(sorted(errors.items()))
+
+
+def _empty_trend_report() -> TrendReport:
+    return TrendReport(
+        papers_by_year={},
+        keyword_frequency_by_year={},
+        rising_keywords=[],
+        stable_keywords=[],
+        declining_keywords=[],
+    )
+
+
+def _empty_keyword_graph() -> nx.Graph:
+    graph = nx.Graph(
+        graph_type="keyword_cooccurrence",
+        directed=False,
+        paper_count=0,
+        keyword_count=0,
+        node_count=0,
+        edge_count=0,
+        candidate_edge_count=0,
+        candidate_pair_count=0,
+        skipped_low_support_edge_count=0,
+        truncated_paper_count=0,
+        truncated_keyword_assignment_count=0,
+    )
+    return graph
+
+
+def _error_text(exc: Exception) -> str:
+    return str(exc).strip() or exc.__class__.__name__
 
 
 def _is_int(value: Any) -> bool:

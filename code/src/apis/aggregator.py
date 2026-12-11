@@ -53,6 +53,11 @@ class MultiSourceFetchResult:
     papers: list[Paper]
     citations: list[Citation]
     deduplicate_result: DeduplicateResult
+    citation_record_count: int = 0
+    unmatched_citation_count: int = 0
+    unmatched_citation_reasons: dict[str, int] = field(
+        default_factory=dict
+    )
 
     @property
     def total_fetched(self) -> int:
@@ -107,6 +112,16 @@ class MultiSourceFetchResult:
             for result in self.source_results
             if result.status == "failed"
         ]
+
+
+@dataclass(frozen=True)
+class CitationExtractionResult:
+    """Matched citation records plus traceable extraction diagnostics."""
+
+    citations: list[Citation]
+    candidate_reference_count: int
+    unmatched_citation_count: int
+    unmatched_citation_reasons: dict[str, int]
 
 
 DEFAULT_SOURCE_FETCHERS: dict[str, SourceFetcher] = {
@@ -177,7 +192,7 @@ def fetch_papers(
             statuses.append(status)
 
     deduplicate_result = deduplicate_papers(combined)
-    citations = extract_citations_from_papers(
+    citation_extraction = extract_citations_with_diagnostics(
         deduplicate_result.unique_papers
     )
     return MultiSourceFetchResult(
@@ -187,8 +202,15 @@ def fetch_papers(
         requested_limit_per_source=limit_per_source,
         source_results=statuses,
         papers=deduplicate_result.unique_papers,
-        citations=citations,
+        citations=citation_extraction.citations,
         deduplicate_result=deduplicate_result,
+        citation_record_count=len(citation_extraction.citations),
+        unmatched_citation_count=(
+            citation_extraction.unmatched_citation_count
+        ),
+        unmatched_citation_reasons=dict(
+            citation_extraction.unmatched_citation_reasons
+        ),
     )
 
 
@@ -308,12 +330,24 @@ def _supports_keyword(fetcher: SourceFetcher, name: str) -> bool:
 
 def extract_citations_from_papers(papers: list[Paper]) -> list[Citation]:
     """Extract links whose cited endpoint is present in the supplied papers."""
+    return extract_citations_with_diagnostics(papers).citations
+
+
+def extract_citations_with_diagnostics(
+    papers: list[Paper],
+) -> CitationExtractionResult:
+    """Extract citation records and retain unmatched-reference reasons."""
     if not isinstance(papers, list):
         raise ValidationError("papers must be a list")
     if any(not isinstance(paper, Paper) for paper in papers):
         raise ValidationError("papers must contain Paper instances")
     if not papers:
-        return []
+        return CitationExtractionResult(
+            citations=[],
+            candidate_reference_count=0,
+            unmatched_citation_count=0,
+            unmatched_citation_reasons={},
+        )
 
     aliases: dict[str, set[str]] = {}
     for paper in papers:
@@ -322,15 +356,43 @@ def extract_citations_from_papers(papers: list[Paper]) -> list[Citation]:
 
     by_id = {paper.paper_id: paper for paper in papers}
     citations: dict[tuple[str, str, str], Citation] = {}
+    candidate_reference_count = 0
+    unmatched_reasons: dict[str, int] = {}
     for paper in sorted(
         papers,
         key=lambda item: (item.paper_id.casefold(), item.paper_id),
     ):
         for record_source, raw in _source_raw_records(paper):
             for reference in _reference_values(raw, record_source):
+                candidate_reference_count += 1
+                reference_keys = _reference_identifier_keys(reference)
                 cited_ids: set[str] = set()
-                for key in _reference_identifier_keys(reference):
+                for key in reference_keys:
                     cited_ids.update(aliases.get(key, set()))
+                if not reference_keys:
+                    _increment_reason(
+                        unmatched_reasons,
+                        "reference_identifier_missing",
+                    )
+                    continue
+                if not cited_ids:
+                    _increment_reason(
+                        unmatched_reasons,
+                        "reference_not_in_result_set",
+                    )
+                    continue
+                if len(cited_ids) > 1:
+                    _increment_reason(
+                        unmatched_reasons,
+                        "ambiguous_reference",
+                    )
+                    continue
+                if cited_ids == {paper.paper_id}:
+                    _increment_reason(
+                        unmatched_reasons,
+                        "self_citation",
+                    )
+                    continue
                 for cited_id in sorted(
                     cited_ids,
                     key=lambda value: (value.casefold(), value),
@@ -348,7 +410,7 @@ def extract_citations_from_papers(papers: list[Paper]) -> list[Citation]:
                         target_paper_id=paper.paper_id,
                         source=record_source,
                     )
-    return [
+    ordered = [
         citations[key]
         for key in sorted(
             citations,
@@ -362,6 +424,16 @@ def extract_citations_from_papers(papers: list[Paper]) -> list[Citation]:
             ),
         )
     ]
+    return CitationExtractionResult(
+        citations=ordered,
+        candidate_reference_count=candidate_reference_count,
+        unmatched_citation_count=sum(unmatched_reasons.values()),
+        unmatched_citation_reasons=dict(sorted(unmatched_reasons.items())),
+    )
+
+
+def _increment_reason(reasons: dict[str, int], reason: str) -> None:
+    reasons[reason] = reasons.get(reason, 0) + 1
 
 
 def _paper_identifier_keys(paper: Paper) -> set[str]:

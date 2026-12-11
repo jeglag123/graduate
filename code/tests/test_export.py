@@ -56,7 +56,8 @@ def test_export_report_writes_rereadable_markdown_with_consistent_statistics(tmp
     assert summary["原始论文记录"] == "8"
     assert summary["去重后论文"] == "7"
     assert summary["重复记录"] == "1"
-    assert summary["可匹配引用边"] == "3"
+    assert summary["引用记录数"] == "3"
+    assert summary["引用图唯一边数"] == "3"
 
     suggestions_section = text.split("## 选题线索", 1)[1].split("## ", 1)[0]
     suggestion_rows = parse_markdown_table(suggestions_section)
@@ -88,7 +89,8 @@ def test_export_report_writes_rereadable_csv_with_consistent_statistics(tmp_path
     assert summary["原始论文记录"] == "8"
     assert summary["去重后论文"] == "7"
     assert summary["重复记录"] == "1"
-    assert summary["可匹配引用边"] == "3"
+    assert summary["引用记录数"] == "3"
+    assert summary["引用图唯一边数"] == "3"
     keyword_terms = {
         row["item"]
         for row in rows

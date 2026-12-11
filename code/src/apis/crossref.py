@@ -9,7 +9,7 @@ from typing import Any
 import requests
 
 from src.models import Paper
-from src.processing.normalize import normalize_paper
+from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -21,6 +21,7 @@ from src.utils.errors import (
 
 
 CROSSREF_ENDPOINT = "https://api.crossref.org/works"
+CROSSREF_MAX_PER_PAGE = 1000
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
@@ -53,33 +54,72 @@ def fetch_crossref_papers(
         force_refresh,
         sleep,
     )
-    params = {
-        "query": topic.strip(),
-        "filter": (
-            f"from-pub-date:{start_year}-01-01,"
-            f"until-pub-date:{end_year}-12-31"
-        ),
-        "rows": limit,
-    }
-    cache_key = build_cache_key("crossref", CROSSREF_ENDPOINT, params)
     response_cache = ResponseCache() if cache is None else cache
 
     if session is None:
         with requests.Session() as active_session:
-            payload = response_cache.get_or_fetch(
-                cache_key,
-                lambda: _fetch_json_with_retries(
-                    active_session,
-                    params,
-                    max_retries,
-                    timeout,
-                    retry_delay,
-                    sleep,
-                ),
-                force_refresh=force_refresh,
-                is_empty=_is_empty_crossref_payload,
+            return _fetch_pages(
+                active_session,
+                topic,
+                start_year,
+                end_year,
+                limit,
+                response_cache,
+                max_retries,
+                timeout,
+                retry_delay,
+                force_refresh,
+                sleep,
             )
-    else:
+
+    return _fetch_pages(
+        session,
+        topic,
+        start_year,
+        end_year,
+        limit,
+        response_cache,
+        max_retries,
+        timeout,
+        retry_delay,
+        force_refresh,
+        sleep,
+    )
+
+
+def _fetch_pages(
+    session: requests.Session,
+    topic: str,
+    start_year: int,
+    end_year: int,
+    limit: int,
+    response_cache: ResponseCache,
+    max_retries: int,
+    timeout: float,
+    retry_delay: float,
+    force_refresh: bool,
+    sleep: Callable[[float], None],
+) -> list[Paper]:
+    papers: list[Paper] = []
+    seen_paper_ids: set[str] = set()
+    seen_items = 0
+    expected_total: int | None = None
+    offset = 0
+
+    while len(papers) < limit:
+        rows = min(CROSSREF_MAX_PER_PAGE, limit - len(papers))
+        params = _page_params(
+            topic,
+            start_year,
+            end_year,
+            rows,
+            offset,
+        )
+        cache_key = build_cache_key(
+            "crossref",
+            CROSSREF_ENDPOINT,
+            params,
+        )
         payload = response_cache.get_or_fetch(
             cache_key,
             lambda: _fetch_json_with_retries(
@@ -94,11 +134,63 @@ def fetch_crossref_papers(
             is_empty=_is_empty_crossref_payload,
         )
 
-    try:
-        return _parse_crossref_response(payload, limit)
-    except Exception:
-        response_cache.delete(cache_key)
-        raise
+        try:
+            items, total = _parse_crossref_page(payload, rows)
+            if expected_total is None:
+                expected_total = total
+            elif total != expected_total:
+                raise SerializationError(
+                    "Crossref total-results changed between pages"
+                )
+            if seen_items + len(items) > total:
+                raise SerializationError(
+                    "Crossref returned more items than its reported total"
+                )
+            if not items and seen_items < min(limit, total):
+                raise SerializationError(
+                    "Crossref returned an empty page before the reported total"
+                )
+
+            for item in items:
+                paper = _parse_crossref_item(
+                    item,
+                    start_year,
+                    end_year,
+                )
+                if paper is None or paper.paper_id in seen_paper_ids:
+                    continue
+                seen_paper_ids.add(paper.paper_id)
+                papers.append(paper)
+                if len(papers) >= limit:
+                    break
+        except Exception:
+            response_cache.delete(cache_key)
+            raise
+
+        seen_items += len(items)
+        offset += len(items)
+        if not items or offset >= total:
+            break
+
+    return papers[:limit]
+
+
+def _page_params(
+    topic: str,
+    start_year: int,
+    end_year: int,
+    rows: int,
+    offset: int,
+) -> dict[str, Any]:
+    return {
+        "query": topic.strip(),
+        "filter": (
+            f"from-pub-date:{start_year}-01-01,"
+            f"until-pub-date:{end_year}-12-31"
+        ),
+        "rows": rows,
+        "offset": offset,
+    }
 
 
 def _validate_arguments(
@@ -124,9 +216,17 @@ def _validate_arguments(
         raise ValidationError("limit must be a positive integer")
     if not _is_int(max_retries) or max_retries < 0:
         raise ValidationError("max_retries must be a non-negative integer")
-    if not isinstance(timeout, (int, float)) or timeout <= 0:
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or timeout <= 0
+    ):
         raise ValidationError("timeout must be a positive number")
-    if not isinstance(retry_delay, (int, float)) or retry_delay < 0:
+    if (
+        isinstance(retry_delay, bool)
+        or not isinstance(retry_delay, (int, float))
+        or retry_delay < 0
+    ):
         raise ValidationError("retry_delay must be a non-negative number")
     if not isinstance(force_refresh, bool):
         raise ValidationError("force_refresh must be a boolean")
@@ -191,16 +291,35 @@ def _fetch_json_with_retries(
     raise ApiRequestError("Crossref request retries were exhausted")
 
 
-def _parse_crossref_response(payload: dict[str, Any], limit: int) -> list[Paper]:
+def _parse_crossref_page(
+    payload: dict[str, Any],
+    requested_rows: int,
+) -> tuple[list[dict[str, Any]], int]:
     if not isinstance(payload, dict):
         raise SerializationError("Crossref payload must be a JSON object")
     message = payload.get("message")
     if not isinstance(message, dict):
         raise SerializationError("Crossref payload has no message object")
+    if "total-results" not in message:
+        raise SerializationError("Crossref message has no total-results")
+    total = message.get("total-results")
+    if not _is_int(total) or total < 0:
+        raise SerializationError(
+            "Crossref total-results must be a non-negative integer"
+        )
     items = message.get("items")
     if not isinstance(items, list):
         raise SerializationError("Crossref message items must be a list")
-    return [_parse_crossref_item(item) for item in items[:limit]]
+    if len(items) > requested_rows:
+        raise SerializationError(
+            "Crossref returned more items than requested"
+        )
+    for item in items:
+        if not isinstance(item, dict):
+            raise SerializationError(
+                "Crossref item must be a JSON object"
+            )
+    return items, total
 
 
 def _retry_delay(
@@ -224,11 +343,20 @@ def _retry_delay(
     return max(0.0, min(seconds, MAX_RETRY_AFTER_SECONDS))
 
 
-def _parse_crossref_item(item: dict[str, Any]) -> Paper:
+def _parse_crossref_item(
+    item: dict[str, Any],
+    start_year: int,
+    end_year: int,
+) -> Paper | None:
     if not isinstance(item, dict):
         raise SerializationError("Crossref item must be a JSON object")
     try:
-        return normalize_paper(item, "crossref")
+        return normalize_paper_for_year_range(
+            item,
+            "crossref",
+            start_year,
+            end_year,
+        )
     except ValidationError as exc:
         raise SerializationError("Invalid Crossref item") from exc
 
@@ -240,4 +368,10 @@ def _is_empty_crossref_payload(payload: Any) -> bool:
     if not isinstance(message, dict):
         return False
     items = message.get("items")
-    return isinstance(items, list) and not items
+    total = message.get("total-results")
+    return (
+        isinstance(items, list)
+        and not items
+        and _is_int(total)
+        and total == 0
+    )

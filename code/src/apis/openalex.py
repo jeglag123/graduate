@@ -9,7 +9,7 @@ from typing import Any
 import requests
 
 from src.models import Paper
-from src.processing.normalize import normalize_paper
+from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -125,9 +125,20 @@ def _fetch_pages(
         )
         try:
             results = _parse_openalex_results(payload)
-            page_papers = [_parse_openalex_item(item) for item in results[:remaining]]
+            page_papers = [
+                paper
+                for paper in (
+                    _parse_openalex_item(
+                        item,
+                        start_year,
+                        end_year,
+                    )
+                    for item in results[:remaining]
+                )
+                if paper is not None
+            ]
             next_cursor = _next_cursor(payload)
-            if not page_papers and next_cursor is not None:
+            if not results and next_cursor is not None:
                 raise SerializationError(
                     "OpenAlex returned an empty page with another cursor"
                 )
@@ -302,11 +313,20 @@ def _next_cursor(payload: dict[str, Any]) -> str | None:
     return cleaned
 
 
-def _parse_openalex_item(item: dict[str, Any]) -> Paper:
+def _parse_openalex_item(
+    item: dict[str, Any],
+    start_year: int,
+    end_year: int,
+) -> Paper | None:
     if not isinstance(item, dict):
         raise SerializationError("OpenAlex work must be a JSON object")
     try:
-        return normalize_paper(item, "openalex")
+        return normalize_paper_for_year_range(
+            item,
+            "openalex",
+            start_year,
+            end_year,
+        )
     except ValidationError as exc:
         raise SerializationError("Invalid OpenAlex work") from exc
 

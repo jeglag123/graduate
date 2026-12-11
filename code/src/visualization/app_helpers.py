@@ -19,6 +19,7 @@ from src.analysis import (
 from src.apis import MultiSourceFetchResult
 from src.models import Keyword
 from src.pipeline import PipelineResult
+from src.processing import align_authors, align_venues
 
 
 @dataclass
@@ -55,7 +56,10 @@ def build_analysis_bundle(
         bundle.errors["trend"] = _error_text(exc)
 
     try:
-        bundle.keyword_graph = build_keyword_graph(papers)
+        bundle.keyword_graph = build_keyword_graph(
+            papers,
+            keywords=bundle.keywords,
+        )
     except Exception as exc:
         bundle.errors["keyword_graph"] = _error_text(exc)
 
@@ -96,6 +100,19 @@ def build_pipeline_result_from_fetch_result(
     bundle: AnalysisBundle,
 ) -> PipelineResult:
     """Convert a stable UI analysis state into the export pipeline result."""
+    errors = dict(bundle.errors)
+    try:
+        authors = align_authors(result.papers)
+    except Exception as exc:
+        authors = []
+        errors["authors"] = _error_text(exc)
+    try:
+        venues = align_venues(result.papers)
+    except Exception as exc:
+        venues = []
+        errors["venues"] = _error_text(exc)
+    keyword_graph = bundle.keyword_graph
+    citation_graph = bundle.citation_graph
     return PipelineResult(
         topic=result.topic,
         start_year=result.start_year,
@@ -118,11 +135,29 @@ def build_pipeline_result_from_fetch_result(
         deduplicate_result=result.deduplicate_result,
         keywords=bundle.keywords,
         trend_report=bundle.trend_report,
-        keyword_graph=bundle.keyword_graph,
-        citation_graph=bundle.citation_graph,
+        keyword_graph=keyword_graph,
+        citation_graph=citation_graph,
         suggestions=bundle.suggestions,
         readiness_messages=bundle.readiness_messages,
-        errors=dict(bundle.errors),
+        errors=errors,
+        authors=authors,
+        venues=venues,
+        citation_record_count=len(result.citations),
+        citation_edge_count=(
+            citation_graph.number_of_edges()
+            if citation_graph is not None
+            else 0
+        ),
+        unmatched_citation_count=result.unmatched_citation_count,
+        unmatched_citation_reasons=dict(
+            result.unmatched_citation_reasons
+        ),
+        keyword_graph_stats=(
+            dict(keyword_graph.graph)
+            if keyword_graph is not None
+            else {}
+        ),
+        source_results=list(result.source_results),
     )
 
 

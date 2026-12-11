@@ -268,8 +268,7 @@ def test_openalex_uses_unified_year_and_keyword_normalization(
         ResponseCache(tmp_path),
     )
 
-    assert papers[0].year is None
-    assert papers[0].keywords == ["reliable systems"]
+    assert papers == []
 
 
 def test_pagination_requests_only_the_remaining_limit_on_the_next_page(tmp_path):

@@ -131,9 +131,11 @@ def test_venue_round_trips_through_json():
         paper_ids=["paper-1", "paper-2"],
         paper_count=2,
         average_citation_count=3.5,
+        source=["crossref", "openalex"],
     )
 
     assert Venue.from_dict(roundtrip_json(venue)) == venue
+    assert venue.source == ["crossref", "openalex"]
 
 
 def test_keyword_round_trips_and_keeps_missing_growth_rate():

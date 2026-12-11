@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 import requests
 
 from src.models import Paper
-from src.processing.normalize import normalize_paper
+from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
     ApiRequestError,
@@ -287,12 +287,13 @@ def _parse_arxiv_feed(
             continue
         processed += 1
         item = _parse_arxiv_entry(entry)
-        paper = normalize_paper(item, "arxiv")
-        if paper.year is None:
-            raise SerializationError(
-                f"arXiv entry {paper.paper_id} has no parsable year"
-            )
-        if start_year <= paper.year <= end_year:
+        paper = normalize_paper_for_year_range(
+            item,
+            "arxiv",
+            start_year,
+            end_year,
+        )
+        if paper is not None:
             papers.append(paper)
         else:
             filtered += 1

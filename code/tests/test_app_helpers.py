@@ -997,7 +997,7 @@ def test_streamlit_app_hides_export_buttons_when_analysis_is_incomplete(
         lambda topic, start_year, end_year, sources, limit, **kwargs: ui_result,
     )
 
-    def broken_keyword_graph(_papers):
+    def broken_keyword_graph(_papers, **_kwargs):
         raise RuntimeError("keyword graph failed")
 
     monkeypatch.setattr(
@@ -1236,7 +1236,7 @@ def test_analysis_bundle_helper_isolates_one_component_failure(monkeypatch):
         fetchers=fetchers,
     )
 
-    def broken_keyword_graph(_papers):
+    def broken_keyword_graph(_papers, **_kwargs):
         raise RuntimeError("keyword graph failed")
 
     monkeypatch.setattr(
