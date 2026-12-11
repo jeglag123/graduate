@@ -24,7 +24,7 @@
 | 5 | 论文去重 | DONE | `5e87ec9` | `python -m pytest` → 157 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 6 | Semantic Scholar Adapter | DONE | `ff74f33` | `python -m pytest` → 221 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 7 | arXiv Adapter | DONE | `63d06bd` | `python -m pytest` → 286 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
-| 8 | 关键词与趋势分析 | PENDING | - | - |
+| 8 | 关键词与趋势分析 | DONE | `936c128` | `python -m pytest` → 331 passed；`python -m compileall src tests` → exit 0；一次双子代理 Reviewer 完成且问题已修复 |
 | 9 | 关键词图与引用网络 | PENDING | - | - |
 | 10 | 选题建议 | PENDING | - | - |
 | 11 | Streamlit 主界面 | PENDING | - | - |
@@ -358,4 +358,62 @@ exit 0
 
 - Batch 7 单元测试全部使用 fake session 和本地 fixture，不访问真实网络；真实 arXiv API 连通性、真实限流时序和大样本字段漂移验证未执行。
 - 关键词与趋势分析属于 Batch 8，本批次未实现。
+
+
+### Batch 8：关键词抽取与年度趋势分析
+
+**状态：** DONE
+
+**完成时间：** 2026-12-11
+
+**提交：**
+
+- `936c12875d0be6822f9e04b387745e316701ae57`：新增可维护停用词与中式学术词典、关键词文本归一化、论文级词频去重、稳定排序、年度关键词频次、趋势阈值与不可解释数据分类，以及 45 个离线分析测试。
+
+**实现：**
+
+- 新增 `extract_keywords(papers, top_n=50) -> list[Keyword]`，从论文自带关键词、题名和摘要抽取词项。
+- 关键词采用 Unicode NFKC、大小写折叠、HTML 清理和标点分隔；英文使用保守复数/拼写映射，中文使用可维护词典做确定性最长匹配。
+- 同一论文在关键词、题名、摘要或重复输入记录中多次出现同一词项时，只计一次；缺失年份保留论文 ID，但不生成 0 年频次。
+- 英文/中文停用词、中文分词词项和常见词形映射分别维护在 `src/analysis/stopwords.py`，便于后续人工扩充。
+- `extract_keywords` 按年度文档频次、论文覆盖数和词项字典序稳定排序；`top_n` 只截断返回结果，不改变词频、关联论文或增长率。
+- 新增 `analyze_trends(papers, keywords) -> TrendReport`，统计已有年份的论文数量，排除重复论文 ID，并对没有有效年份的记录保持缺失语义。
+- 趋势使用最近两个有观测的年份计算 `(recent - previous) / previous`；至少需要两个有效观测年份且基期频次为正，否则进入 `insufficient_data_keywords`。
+- 分类阈值为 `growth_rate > 0.10` 时 rising、`growth_rate < -0.10` 时 declining，闭区间 `[-0.10, 0.10]` 为 stable；阈值通过 `TrendThresholds` 随报告返回。
+- 重复归一化 Keyword 记录先按论文 ID 与频次签名去重；能从 `papers` 推断论文年份时按论文身份合并，无法推断年份时仅对不相交论文集合求和，重叠记录保守回退，避免重复来源放大统计。
+- 无有效归一化词项（纯标点或仅停用词）不会进入趋势分类；单年、零基期、负频次和非法年份均不会崩溃或产生无限增长率。
+- 现有 `Keyword` 模型的 `keyword_id / term / paper_ids / frequency_by_year / growth_rate` 已满足本批次接口，因此未改变模型 schema。
+
+**验证命令与结果：**
+
+```text
+cd code
+python -m pytest tests/test_keywords.py tests/test_trends.py -q
+45 passed
+
+python -m pytest
+331 passed in 0.86s
+
+python -m compileall src tests
+exit 0
+
+git diff --cached --check
+exit 0
+```
+
+**Reviewer 记录：**
+
+本批次只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题，Reviewer 均为只读审查。
+
+- Reviewer A 发现：重复 Keyword 使用 `max()` 会低估不相交论文记录的年度频次；`paper_ids` 仅按 casefold 排序时大小写并列不稳定；批次状态尚未记录。
+- Reviewer B 发现：无标点中文文本会形成整段词项；宽泛复数规则会破坏 `bias`、`news`、`theses`、`axes`；纯标点或停用词可被当作趋势词；案例并列排序不稳定；批次状态尚未记录。
+- Reviewer A 另指出 `get_stopwords(extra)` 虽暴露但未接入抽取接口，容易误导维护者。
+
+上述 Important 与 Minor 问题均先补失败测试再修复：新增中文词典最长匹配、保守词形映射、无效词项过滤、论文身份感知的 Keyword 合并、完整字符串排序决胜和对应回归测试；移除了未接入的运行时 stopword 扩展接口。修复后重新运行聚焦测试、完整测试、编译和差异检查。未开启第二次 Reviewer，无未处理 Review finding。
+
+**遗留项：**
+
+- Batch 8 测试全部为本地离线测试，不访问真实学术 API 或真实文献样本；中文分词是领域词典最长匹配，不是通用中文 NLP 分词，未登录词和部分歧义仍可能造成词项粒度偏差。
+- 关键词频次采用“论文是否包含该词”的文档频次，不统计同一论文内的原始重复出现次数；正式实验需用真实主题语料评估停用词与领域词典覆盖度。
+- 关键词共现图与引用网络属于 Batch 9；可解释选题建议属于 Batch 10，本批次未实现。
 
