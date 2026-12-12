@@ -18,6 +18,12 @@ from src.processing import empty_quality_report
 
 DEFAULT_RESULT_PAPER_LIMIT = 500
 DEFAULT_RESULT_KEYWORD_LIMIT = 200
+DEFAULT_RESULT_CITATION_LIMIT = 1000
+DEFAULT_RESULT_AUTHOR_LIMIT = 500
+DEFAULT_RESULT_VENUE_LIMIT = 200
+DEFAULT_RESULT_KEYWORD_NODE_LIMIT = 200
+DEFAULT_RESULT_CITATION_NODE_LIMIT = 500
+DEFAULT_RESULT_GRAPH_EDGE_LIMIT = 1000
 
 
 def utc_now_iso() -> str:
@@ -65,17 +71,29 @@ def serialize_job(job: Any) -> dict[str, Any]:
 
 def serialize_source_progress(source: Any) -> dict[str, Any]:
     """Serialize one source progress record."""
-    paper_count = int(getattr(source, "paper_count", 0))
+    quality_retained_count = int(
+        getattr(
+            source,
+            "quality_retained_count",
+            getattr(source, "retained_count", 0),
+        )
+    )
+    filtered_count = int(getattr(source, "filtered_count", 0))
     return {
         "source": source.source,
         "status": source.status,
-        "paper_count": paper_count,
-        "retained_count": int(
-            getattr(source, "retained_count", paper_count)
+        "fetched_count": int(
+            getattr(
+                source,
+                "fetched_count",
+                quality_retained_count + filtered_count,
+            )
         ),
-        "filtered_count": int(
-            getattr(source, "filtered_count", 0)
+        "quality_retained_count": quality_retained_count,
+        "deduplicated_count": int(
+            getattr(source, "deduplicated_count", 0)
         ),
+        "filtered_count": filtered_count,
         "filter_reasons": dict(
             sorted(
                 (getattr(source, "filter_reasons", None) or {}).items()
@@ -99,10 +117,39 @@ def serialize_pipeline_result(
     keyword_limit: int = DEFAULT_RESULT_KEYWORD_LIMIT,
 ) -> dict[str, Any]:
     """Convert a complete pipeline result into the public JSON contract."""
-    keyword_graph = serialize_graph(result.keyword_graph, directed=False)
-    citation_graph = serialize_graph(result.citation_graph, directed=True)
     bounded_papers = result.papers[: max(0, int(paper_limit))]
-    bounded_keywords = result.keywords[: max(0, int(keyword_limit))]
+    returned_paper_ids = {
+        paper.paper_id for paper in bounded_papers
+    }
+    bounded_keywords = _bounded_keywords(
+        result.keywords,
+        returned_paper_ids,
+        keyword_limit,
+    )
+    bounded_citations = [
+        citation
+        for citation in result.citations
+        if citation.source_paper_id in returned_paper_ids
+        and citation.target_paper_id in returned_paper_ids
+    ][:DEFAULT_RESULT_CITATION_LIMIT]
+    bounded_authors = _bounded_authors(
+        result.authors,
+        returned_paper_ids,
+        DEFAULT_RESULT_AUTHOR_LIMIT,
+    )
+    bounded_venues = _bounded_venues(
+        result.venues,
+        returned_paper_ids,
+        DEFAULT_RESULT_VENUE_LIMIT,
+    )
+    keyword_graph = _bound_keyword_graph(
+        serialize_graph(result.keyword_graph, directed=False),
+        returned_paper_ids,
+    )
+    citation_graph = _bound_citation_graph(
+        serialize_graph(result.citation_graph, directed=True),
+        returned_paper_ids,
+    )
     source_results = {
         source.source: source for source in result.source_results
     }
@@ -120,6 +167,11 @@ def serialize_pipeline_result(
             "end_year": result.end_year,
         },
         "summary": {
+            "fetched_count": result.quality_report.total_fetched_count,
+            "quality_retained_count": (
+                result.quality_report.total_quality_retained_count
+            ),
+            "deduplicated_count": result.unique_count,
             "total_count": result.deduplicate_result.total_count,
             "unique_count": result.unique_count,
             "duplicate_count": result.duplicate_count,
@@ -137,11 +189,22 @@ def serialize_pipeline_result(
                     source,
                     "success" if result.source_counts.get(source, 0) else "empty",
                 ),
-                "paper_count": result.source_counts.get(source, 0),
-                "retained_count": (
-                    quality_sources[source].retained_count
+                "fetched_count": (
+                    quality_sources[source].fetched_count
                     if source in quality_sources
-                    else source_results[source].retained_count
+                    else source_results[source].fetched_count
+                    if source in source_results
+                    else 0
+                ),
+                "quality_retained_count": (
+                    quality_sources[source].quality_retained_count
+                    if source in quality_sources
+                    else source_results[source].quality_retained_count
+                    if source in source_results
+                    else result.source_counts.get(source, 0)
+                ),
+                "deduplicated_count": (
+                    source_results[source].deduplicated_count
                     if source in source_results
                     else result.source_counts.get(source, 0)
                 ),
@@ -183,9 +246,16 @@ def serialize_pipeline_result(
             )
         ],
         "papers": [serialize_paper(paper) for paper in bounded_papers],
-        "citations": [serialize_citation(citation) for citation in result.citations],
-        "authors": [serialize_author(author) for author in result.authors],
-        "venues": [serialize_venue(venue) for venue in result.venues],
+        "citations": [
+            serialize_citation(citation)
+            for citation in bounded_citations
+        ],
+        "authors": [
+            serialize_author(author) for author in bounded_authors
+        ],
+        "venues": [
+            serialize_venue(venue) for venue in bounded_venues
+        ],
         "keywords": [
             serialize_keyword(keyword)
             for keyword in bounded_keywords
@@ -198,13 +268,34 @@ def serialize_pipeline_result(
         "limits": {
             "papers": max(0, int(paper_limit)),
             "keywords": max(0, int(keyword_limit)),
+            "citations": DEFAULT_RESULT_CITATION_LIMIT,
+            "authors": DEFAULT_RESULT_AUTHOR_LIMIT,
+            "venues": DEFAULT_RESULT_VENUE_LIMIT,
+            "keyword_graph_nodes": DEFAULT_RESULT_KEYWORD_NODE_LIMIT,
+            "citation_graph_nodes": DEFAULT_RESULT_CITATION_NODE_LIMIT,
+            "graph_edges": DEFAULT_RESULT_GRAPH_EDGE_LIMIT,
         },
         "totals": {
             "papers": result.unique_count,
             "keywords": len(result.keywords),
+            "citations": len(result.citations),
+            "authors": len(result.authors),
+            "venues": len(result.venues),
+            "keyword_graph_nodes": result.keyword_graph.number_of_nodes(),
+            "keyword_graph_edges": result.keyword_graph.number_of_edges(),
+            "citation_graph_nodes": result.citation_graph.number_of_nodes(),
+            "citation_graph_edges": result.citation_graph.number_of_edges(),
         },
         "suggestions": [
-            serialize_suggestion(suggestion) for suggestion in result.suggestions
+            {
+                **serialize_suggestion(suggestion),
+                "representative_paper_ids": [
+                    paper_id
+                    for paper_id in suggestion.representative_paper_ids
+                    if paper_id in returned_paper_ids
+                ],
+            }
+            for suggestion in result.suggestions
         ],
         "diagnostics": {
             "errors": dict(sorted(result.errors.items())),
@@ -216,6 +307,155 @@ def serialize_pipeline_result(
         "quality_report": result.quality_report.to_dict(),
         "generated_at": utc_now_iso(),
     }
+
+
+def _bounded_keywords(
+    keywords: list[Keyword],
+    returned_paper_ids: set[str],
+    limit: int,
+) -> list[Keyword]:
+    bounded: list[Keyword] = []
+    for keyword in keywords:
+        paper_ids = [
+            paper_id
+            for paper_id in keyword.paper_ids
+            if paper_id in returned_paper_ids
+        ]
+        if not paper_ids:
+            continue
+        bounded.append(
+            Keyword(
+                keyword_id=keyword.keyword_id,
+                term=keyword.term,
+                paper_ids=paper_ids,
+                frequency_by_year=dict(keyword.frequency_by_year),
+                growth_rate=keyword.growth_rate,
+            )
+        )
+        if len(bounded) >= max(0, int(limit)):
+            break
+    return bounded
+
+
+def _bounded_authors(
+    authors: list[Author],
+    returned_paper_ids: set[str],
+    limit: int,
+) -> list[Author]:
+    bounded: list[Author] = []
+    for author in authors:
+        paper_ids = [
+            paper_id
+            for paper_id in author.paper_ids
+            if paper_id in returned_paper_ids
+        ]
+        if not paper_ids:
+            continue
+        bounded.append(
+            Author(
+                author_id=author.author_id,
+                name=author.name,
+                aliases=list(author.aliases),
+                affiliation=author.affiliation,
+                paper_ids=paper_ids,
+                source=list(author.source),
+                suspected_author_ids=list(
+                    author.suspected_author_ids
+                ),
+            )
+        )
+        if len(bounded) >= max(0, int(limit)):
+            break
+    return bounded
+
+
+def _bounded_venues(
+    venues: list[Venue],
+    returned_paper_ids: set[str],
+    limit: int,
+) -> list[Venue]:
+    bounded: list[Venue] = []
+    for venue in venues:
+        paper_ids = [
+            paper_id
+            for paper_id in venue.paper_ids
+            if paper_id in returned_paper_ids
+        ]
+        if not paper_ids:
+            continue
+        bounded.append(
+            Venue(
+                venue_id=venue.venue_id,
+                name=venue.name,
+                paper_ids=paper_ids,
+                paper_count=len(paper_ids),
+                average_citation_count=venue.average_citation_count,
+                source=list(venue.source),
+            )
+        )
+        if len(bounded) >= max(0, int(limit)):
+            break
+    return bounded
+
+
+def _bound_keyword_graph(
+    graph: dict[str, Any],
+    returned_paper_ids: set[str],
+) -> dict[str, Any]:
+    nodes: list[dict[str, Any]] = []
+    for node in graph.get("nodes", []):
+        if not isinstance(node, dict):
+            continue
+        raw_paper_ids = node.get("paper_ids")
+        paper_ids = (
+            [
+                paper_id
+                for paper_id in raw_paper_ids
+                if isinstance(paper_id, str)
+                and paper_id in returned_paper_ids
+            ]
+            if isinstance(raw_paper_ids, list)
+            else []
+        )
+        if not paper_ids:
+            continue
+        nodes.append({**node, "paper_ids": paper_ids})
+        if len(nodes) >= DEFAULT_RESULT_KEYWORD_NODE_LIMIT:
+            break
+    node_ids = {
+        str(node.get("node_id"))
+        for node in nodes
+        if node.get("node_id") is not None
+    }
+    edges = [
+        edge
+        for edge in graph.get("edges", [])
+        if isinstance(edge, dict)
+        and str(edge.get("source")) in node_ids
+        and str(edge.get("target")) in node_ids
+    ][:DEFAULT_RESULT_GRAPH_EDGE_LIMIT]
+    return {**graph, "nodes": nodes, "edges": edges}
+
+
+def _bound_citation_graph(
+    graph: dict[str, Any],
+    returned_paper_ids: set[str],
+) -> dict[str, Any]:
+    nodes = [
+        node
+        for node in graph.get("nodes", [])
+        if isinstance(node, dict)
+        and str(node.get("node_id")) in returned_paper_ids
+    ][:DEFAULT_RESULT_CITATION_NODE_LIMIT]
+    node_ids = {str(node.get("node_id")) for node in nodes}
+    edges = [
+        edge
+        for edge in graph.get("edges", [])
+        if isinstance(edge, dict)
+        and str(edge.get("source")) in node_ids
+        and str(edge.get("target")) in node_ids
+    ][:DEFAULT_RESULT_GRAPH_EDGE_LIMIT]
+    return {**graph, "nodes": nodes, "edges": edges}
 
 
 def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -250,6 +490,32 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
         for paper in normalized["papers"]
     ]
     _normalize_legacy_sources(normalized)
+    if isinstance(summary, dict):
+        quality = normalized["quality_report"]
+        summary.setdefault(
+            "fetched_count",
+            _non_negative_int(
+                quality.get("total_fetched_count"),
+                0,
+            ),
+        )
+        summary.setdefault(
+            "quality_retained_count",
+            _non_negative_int(
+                quality.get(
+                    "total_quality_retained_count",
+                    quality.get("total_retained_count"),
+                ),
+                _non_negative_int(summary.get("total_count"), 0),
+            ),
+        )
+        summary.setdefault(
+            "deduplicated_count",
+            _non_negative_int(
+                quality.get("total_deduplicated_count"),
+                _non_negative_int(summary.get("unique_count"), 0),
+            ),
+        )
     if not isinstance(normalized.get("totals"), dict):
         unique_count = (
             summary.get("unique_count")
@@ -264,6 +530,7 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
             ),
             "keywords": len(raw_keywords),
         }
+    _normalize_public_boundary(normalized)
     return normalized
 
 
@@ -285,8 +552,11 @@ def _serialize_source_fetch_result(source: Any) -> dict[str, Any]:
     return {
         "source": source.source,
         "status": source.status,
-        "paper_count": int(source.paper_count),
-        "retained_count": int(source.retained_count),
+        "fetched_count": int(source.fetched_count),
+        "quality_retained_count": int(
+            source.quality_retained_count
+        ),
+        "deduplicated_count": int(source.deduplicated_count),
         "filtered_count": int(source.filtered_count),
         "filter_reasons": dict(
             sorted((source.filter_reasons or {}).items())
@@ -334,14 +604,116 @@ def _normalize_legacy_sources(payload: dict[str, Any]) -> None:
         if not isinstance(source, dict):
             continue
         normalized = dict(source)
-        normalized.setdefault("retained_count", normalized.get("paper_count", 0))
-        normalized.setdefault("filtered_count", 0)
+        filtered_count = _non_negative_int(
+            normalized.get("filtered_count"),
+            0,
+        )
+        quality_retained_count = _non_negative_int(
+            normalized.get(
+                "quality_retained_count",
+                normalized.get(
+                    "retained_count",
+                    normalized.get("paper_count"),
+                ),
+            ),
+            0,
+        )
+        normalized["fetched_count"] = _non_negative_int(
+            normalized.get("fetched_count"),
+            quality_retained_count + filtered_count,
+        )
+        normalized["quality_retained_count"] = quality_retained_count
+        normalized["deduplicated_count"] = _non_negative_int(
+            normalized.get("deduplicated_count"),
+            0,
+        )
+        normalized["filtered_count"] = filtered_count
+        normalized.pop("paper_count", None)
+        normalized.pop("retained_count", None)
         normalized.setdefault("filter_reasons", {})
         normalized.setdefault("elapsed_ms", 0.0)
         normalized.setdefault("retryable", False)
         normalized.setdefault("error_code", None)
         normalized_sources.append(normalized)
     payload["sources"] = normalized_sources
+
+
+def _normalize_public_boundary(payload: dict[str, Any]) -> None:
+    papers = payload.get("papers")
+    bounded_papers = papers if isinstance(papers, list) else []
+    returned_paper_ids = {
+        paper["paper_id"]
+        for paper in bounded_papers
+        if isinstance(paper, dict)
+        and isinstance(paper.get("paper_id"), str)
+    }
+    for key in ("authors", "venues", "keywords"):
+        rows = payload.get(key)
+        if not isinstance(rows, list):
+            payload[key] = []
+            continue
+        bounded_rows = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            paper_ids = [
+                paper_id
+                for paper_id in (
+                    row.get("paper_ids")
+                    if isinstance(row.get("paper_ids"), list)
+                    else []
+                )
+                if paper_id in returned_paper_ids
+            ]
+            if not paper_ids:
+                continue
+            normalized_row = {**row, "paper_ids": paper_ids}
+            if key == "venues":
+                normalized_row["paper_count"] = len(paper_ids)
+            bounded_rows.append(normalized_row)
+        payload[key] = bounded_rows
+
+    citations = payload.get("citations")
+    payload["citations"] = [
+        citation
+        for citation in (citations if isinstance(citations, list) else [])
+        if isinstance(citation, dict)
+        and citation.get("citing_paper_id") in returned_paper_ids
+        and citation.get("cited_paper_id") in returned_paper_ids
+    ][:DEFAULT_RESULT_CITATION_LIMIT]
+
+    graphs = payload.get("graphs")
+    if isinstance(graphs, dict):
+        keyword_graph = graphs.get("keywords")
+        if isinstance(keyword_graph, dict):
+            graphs["keywords"] = _bound_keyword_graph(
+                keyword_graph,
+                returned_paper_ids,
+            )
+        citation_graph = graphs.get("citations")
+        if isinstance(citation_graph, dict):
+            graphs["citations"] = _bound_citation_graph(
+                citation_graph,
+                returned_paper_ids,
+            )
+
+    suggestions = payload.get("suggestions")
+    if isinstance(suggestions, list):
+        for suggestion in suggestions:
+            if not isinstance(suggestion, dict):
+                continue
+            representative_ids = suggestion.get(
+                "representative_paper_ids"
+            )
+            suggestion["representative_paper_ids"] = [
+                paper_id
+                for paper_id in (
+                    representative_ids
+                    if isinstance(representative_ids, list)
+                    else []
+                )
+                if paper_id in returned_paper_ids
+            ]
 
 
 def _non_negative_int(value: Any, fallback: int) -> int:

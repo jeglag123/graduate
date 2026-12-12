@@ -32,8 +32,9 @@ export function buildSourceCsv(rows: SourceProgress[]): string {
     [
       "source",
       "status",
-      "paper_count",
-      "retained_count",
+      "fetched_count",
+      "quality_retained_count",
+      "deduplicated_count",
       "filtered_count",
       "elapsed_ms",
       "retryable",
@@ -42,8 +43,9 @@ export function buildSourceCsv(rows: SourceProgress[]): string {
     rows.map((row) => [
       row.source,
       row.status,
-      row.paper_count,
-      row.retained_count,
+      row.fetched_count,
+      row.quality_retained_count,
+      row.deduplicated_count,
       row.filtered_count,
       row.elapsed_ms ?? "",
       row.retryable,
@@ -171,7 +173,8 @@ function buildCsv(
 }
 
 function csvCell(value: string | number | boolean): string {
-  const text = String(value);
+  const raw = String(value);
+  const text = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return /[|",\r\n]/.test(text)
     ? `"${text.replaceAll('"', '""')}"`
     : text;

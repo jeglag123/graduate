@@ -105,24 +105,14 @@ export function WorkspacePage({
   }
 
   function handleErrorRetry() {
-    if (workspace.error?.code === "poll_failed") {
-      workspace.retryPolling();
-      return;
-    }
-    void workspace.startNewSearch();
-    onViewChange("overview");
-    window.setTimeout(() => {
-      document
-        .querySelector<HTMLInputElement>('input[name="topic"]')
-        ?.focus();
-    }, 0);
+    workspace.retryError();
   }
 
   return (
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
       <p className="sr-only" role="status" aria-live="polite">
         {workspace.result
-          ? `检索完成，已加载 ${workspace.result.summary.unique_count} 篇去重论文。`
+          ? `检索完成，已加载 ${workspace.result.summary.deduplicated_count} 篇去重论文。`
           : ""}
       </p>
       <div className="min-w-0 space-y-5">
@@ -142,12 +132,14 @@ export function WorkspacePage({
           <WorkspaceErrorPanel
             error={workspace.error}
             onRetry={
-              workspace.error.canRetry || showPollingError
+              workspace.error.retryAction || showPollingError
                 ? handleErrorRetry
                 : undefined
             }
             onDismiss={
-              showPollingError ? undefined : workspace.clearError
+              workspace.error.retryAction || showPollingError
+                ? undefined
+                : workspace.clearError
             }
           />
         ) : null}
@@ -181,7 +173,9 @@ export function WorkspacePage({
 
         {!jobIsActive &&
         !workspace.isResultLoading &&
-        !workspace.result ? (
+        !workspace.result &&
+        !workspace.recoveryJobId &&
+        !workspace.error?.retryAction ? (
           <SearchForm
             value={draft}
             onChange={setDraft}

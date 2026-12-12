@@ -105,6 +105,16 @@ export function NetworkNodes({
             >
               {truncateForSvg(item.label, item.labelWidth)}
             </text>
+            <circle
+              data-network-hit-area="true"
+              cx={item.x}
+              cy={item.y}
+              r={Math.max(30, item.radius + 12)}
+              fill="transparent"
+              stroke="none"
+              pointerEvents="all"
+              aria-hidden="true"
+            />
           </g>
         );
       })}

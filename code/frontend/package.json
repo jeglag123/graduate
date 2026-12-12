@@ -1,7 +1,7 @@
 {
   "name": "wenmai-research-atlas",
   "private": true,
-  "version": "0.23.0",
+  "version": "0.24.0",
   "type": "module",
   "scripts": {
     "acceptance:browser": "node scripts/batch23-acceptance.mjs",

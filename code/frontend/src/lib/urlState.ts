@@ -47,6 +47,16 @@ export function syncWorkspaceUrl(
   window.history.replaceState(null, "", next);
 }
 
+export function shouldPreserveRestoredWorkspaceUrl(
+  currentUrl: string,
+  recoveryJobId: string | null,
+): boolean {
+  return Boolean(
+    recoveryJobId &&
+      jobIdFromUrl(currentUrl) === recoveryJobId,
+  );
+}
+
 function withoutWorkspaceState(currentUrl: string): string {
   const url = parseUrl(currentUrl);
   url.searchParams.delete(JOB_QUERY_KEY);

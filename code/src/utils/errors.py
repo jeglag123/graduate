@@ -13,6 +13,18 @@ class SerializationError(AcademicPlatformError):
     """Raised when a model cannot be serialized or deserialized."""
 
 
+class CooperativeStop(AcademicPlatformError):
+    """Base class for cooperative cancellation or deadline termination."""
+
+
+class OperationCancelledError(CooperativeStop):
+    """Raised when a cooperative operation observes cancellation."""
+
+
+class DeadlineExceededError(CooperativeStop):
+    """Raised when an operation reaches its absolute deadline."""
+
+
 class ApiRequestError(AcademicPlatformError):
     """Raised when an academic API request fails."""
 

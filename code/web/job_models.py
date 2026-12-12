@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any, Mapping
 
-from src.utils.errors import ValidationError
+from src.utils.errors import CooperativeStop, ValidationError
 
 if TYPE_CHECKING:
     from web.jobs import JobManager
@@ -35,7 +35,7 @@ _RESTRICTED_NETWORK_MARKERS = (
 )
 
 
-class JobError(Exception):
+class JobError(CooperativeStop):
     """Base class for expected job API failures."""
 
 
@@ -74,8 +74,9 @@ class SourceProgressState:
 
     source: str
     status: str = "queued"
-    paper_count: int = 0
-    retained_count: int = 0
+    fetched_count: int = 0
+    quality_retained_count: int = 0
+    deduplicated_count: int = 0
     filtered_count: int = 0
     filter_reasons: dict[str, int] = field(default_factory=dict)
     elapsed_seconds: float | None = None
@@ -89,8 +90,9 @@ class SourceProgressState:
         return {
             "source": self.source,
             "status": self.status,
-            "paper_count": self.paper_count,
-            "retained_count": self.retained_count,
+            "fetched_count": self.fetched_count,
+            "quality_retained_count": self.quality_retained_count,
+            "deduplicated_count": self.deduplicated_count,
             "filtered_count": self.filtered_count,
             "filter_reasons": dict(sorted(self.filter_reasons.items())),
             "elapsed_seconds": self.elapsed_seconds,
@@ -102,15 +104,30 @@ class SourceProgressState:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SourceProgressState":
-        return cls(
-            source=str(data["source"]),
-            status=str(data.get("status", "queued")),
-            paper_count=int(data.get("paper_count", 0)),
-            retained_count=int(
+        fetched_count = int(
+            data.get(
+                "fetched_count",
+                int(data.get("paper_count", 0))
+                + int(data.get("filtered_count", 0)),
+            )
+        )
+        quality_retained_count = int(
+            data.get(
+                "quality_retained_count",
                 data.get(
                     "retained_count",
                     data.get("paper_count", 0),
-                )
+                ),
+            )
+        )
+        return cls(
+            source=str(data["source"]),
+            status=str(data.get("status", "queued")),
+            fetched_count=max(0, fetched_count),
+            quality_retained_count=max(0, quality_retained_count),
+            deduplicated_count=max(
+                0,
+                int(data.get("deduplicated_count", 0)),
             ),
             filtered_count=int(data.get("filtered_count", 0)),
             filter_reasons={
@@ -134,6 +151,16 @@ class SourceProgressState:
             error=optional_str(data.get("error")),
             error_code=optional_str(data.get("error_code")),
         )
+
+    @property
+    def paper_count(self) -> int:
+        """Backward-compatible alias used by legacy internal consumers."""
+        return self.quality_retained_count
+
+    @property
+    def retained_count(self) -> int:
+        """Backward-compatible alias used by legacy internal consumers."""
+        return self.quality_retained_count
 
 
 @dataclass
@@ -288,12 +315,12 @@ class JobExecutionContext:
         self,
         source: str,
         status: str,
-        paper_count: int,
+        fetched_count: int,
+        quality_retained_count: int,
         error: str | None = None,
         error_code: str | None = None,
         elapsed_ms: float | None = None,
         retryable: bool = False,
-        retained_count: int | None = None,
         filtered_count: int = 0,
         filter_reasons: dict[str, int] | None = None,
     ) -> None:
@@ -301,12 +328,12 @@ class JobExecutionContext:
             self.job_id,
             source,
             status,
-            paper_count,
+            fetched_count,
+            quality_retained_count,
             error,
             error_code,
             elapsed_ms,
             retryable,
-            retained_count,
             filtered_count,
             filter_reasons,
         )
@@ -314,6 +341,19 @@ class JobExecutionContext:
     @property
     def remaining_seconds(self) -> float:
         return max(0.0, self._deadline - time.monotonic())
+
+    @property
+    def deadline_monotonic(self) -> float:
+        return self._deadline
+
+    def cancel_requested(self) -> bool:
+        return self._manager._cancellation_requested(self.job_id)
+
+    def checkpoint(self) -> None:
+        if self.remaining_seconds <= 0:
+            raise JobTimedOutError("任务超过总超时预算")
+        if self.cancel_requested():
+            raise JobCancelledError("任务已取消")
 
 
 def find_source(record: JobRecord, source_name: str) -> SourceProgressState:
@@ -326,11 +366,12 @@ def find_source(record: JobRecord, source_name: str) -> SourceProgressState:
 def finish_source(
     source: SourceProgressState,
     status: str | None = None,
+    fetched_count: int | None = None,
+    quality_retained_count: int | None = None,
     error: str | None = None,
     error_code: str | None = None,
     elapsed_ms: float | None = None,
     retryable: bool = False,
-    retained_count: int | None = None,
     filtered_count: int = 0,
     filter_reasons: dict[str, int] | None = None,
 ) -> None:
@@ -340,11 +381,13 @@ def finish_source(
         source.error = error
     if error_code is not None:
         source.error_code = error_code
-    source.retained_count = (
-        max(0, int(retained_count))
-        if retained_count is not None
-        else max(source.retained_count, source.paper_count)
-    )
+    if fetched_count is not None:
+        source.fetched_count = max(0, int(fetched_count))
+    if quality_retained_count is not None:
+        source.quality_retained_count = max(
+            0,
+            int(quality_retained_count),
+        )
     if filtered_count is not None:
         source.filtered_count = max(0, int(filtered_count))
     if filter_reasons is not None:

@@ -7,6 +7,7 @@ import type {
 export function workspaceErrorFromException(
   caught: unknown,
   fallbackTitle: string,
+  retryAction?: WorkspaceErrorState["retryAction"],
 ): WorkspaceErrorState {
   if (caught instanceof ApiError) {
     return {
@@ -15,12 +16,14 @@ export function workspaceErrorFromException(
       code: caught.code,
       fieldErrors: caught.fieldErrors,
       canRetry: caught.isNetworkError,
+      retryAction,
     };
   }
   return {
     title: fallbackTitle,
     message: caught instanceof Error ? caught.message : "发生未知错误",
     canRetry: true,
+    retryAction,
   };
 }
 

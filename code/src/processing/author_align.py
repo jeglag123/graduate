@@ -7,7 +7,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from typing import Any
+from typing import Any, Callable
 
 from src.models import Author, Paper
 from src.utils.errors import ValidationError
@@ -37,18 +37,24 @@ class _AuthorMention:
 def align_authors(
     papers: list[Paper],
     allow_fuzzy: bool = True,
+    *,
+    check_stop: Callable[[], None] | None = None,
 ) -> list[Author]:
     """Align authors without merging uncertain identities."""
     if not isinstance(papers, list):
         raise ValidationError("papers must be a list")
     if not isinstance(allow_fuzzy, bool):
         raise ValidationError("allow_fuzzy must be a boolean")
+    if check_stop is not None and not callable(check_stop):
+        raise ValidationError("check_stop must be callable or None")
 
     candidates: dict[
         tuple[str, str | None, str | None, int | None],
         _AuthorCandidate,
     ] = {}
-    for paper in papers:
+    for paper_index, paper in enumerate(papers):
+        if check_stop is not None and paper_index % 256 == 0:
+            check_stop()
         if not isinstance(paper, Paper):
             raise ValidationError("papers must contain Paper instances")
         paper_sources = _paper_sources(paper)
@@ -106,7 +112,7 @@ def align_authors(
     ]
 
     if allow_fuzzy:
-        _mark_suspected_links(authors)
+        _mark_suspected_links(authors, check_stop=check_stop)
     return authors
 
 
@@ -364,13 +370,74 @@ def _clean_affiliation_list(value: str | None) -> str | None:
     return "; ".join(sorted(set(cleaned), key=str.casefold)) or None
 
 
-def _mark_suspected_links(authors: list[Author]) -> None:
-    for left_index, left in enumerate(authors):
-        for right in authors[left_index + 1 :]:
-            if not _should_mark_suspected(left, right):
-                continue
-            _append_unique(left.suspected_author_ids, right.author_id)
-            _append_unique(right.suspected_author_ids, left.author_id)
+def _mark_suspected_links(
+    authors: list[Author],
+    *,
+    check_stop: Callable[[], None] | None = None,
+) -> None:
+    buckets: dict[tuple[str, ...], list[int]] = {}
+    for index, author in enumerate(authors):
+        if check_stop is not None and index % 256 == 0:
+            check_stop()
+        keys = _suspected_candidate_keys(author.name)
+        for key in keys:
+            buckets.setdefault(key, []).append(index)
+
+    compared: set[tuple[int, int]] = set()
+    comparison_count = 0
+    for indices in buckets.values():
+        if len(indices) < 2:
+            continue
+        for left_position, left_index in enumerate(indices):
+            for right_index in indices[left_position + 1 :]:
+                pair = (
+                    min(left_index, right_index),
+                    max(left_index, right_index),
+                )
+                if pair in compared:
+                    continue
+                compared.add(pair)
+                comparison_count += 1
+                if (
+                    check_stop is not None
+                    and comparison_count % 256 == 0
+                ):
+                    check_stop()
+                left = authors[pair[0]]
+                right = authors[pair[1]]
+                if not _should_mark_suspected(left, right):
+                    continue
+                _append_unique(left.suspected_author_ids, right.author_id)
+                _append_unique(right.suspected_author_ids, left.author_id)
+
+
+def _suspected_candidate_keys(name: str) -> list[tuple[str, ...]]:
+    tokens = _name_tokens(name)
+    if not tokens:
+        return []
+    keys = [
+        ("name", " ".join(tokens)),
+        ("tokens", *sorted(tokens)),
+    ]
+    if len(tokens) >= 2:
+        keys.extend(
+            [
+                (
+                    "surname-initial",
+                    tokens[-1],
+                    tokens[0][0],
+                ),
+                (
+                    "first-token-last-initial",
+                    tokens[0][0],
+                    tokens[0],
+                    tokens[-1][0],
+                ),
+            ]
+        )
+    elif len(tokens[0]) >= 2:
+        keys.append(("single", tokens[0]))
+    return keys
 
 
 def _should_mark_suspected(left: Author, right: Author) -> bool:

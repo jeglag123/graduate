@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-23 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留；Batch 23 的最终双智能体复核由总调度员统一执行。
+Batch 1-24 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留；Batch 24 已修复最终审查提出的 Critical/Important 与低质量标记 Minor。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -15,13 +15,17 @@ Batch 1-23 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.
 - `web.jobs` 公共导入兼容，内部拆分为任务模型、持久化、执行器和生命周期编排；
 - ASGI lifespan 启动恢复、孤儿结果清理、30 天/100 条终态任务保留上限；
 - 刷新后恢复活跃任务，新建检索前取消旧任务，最近查询可恢复任务结果；
-- 单一 canonical `graphs` 结果字段，论文默认最多 500 条、关键词默认最多 200 条，并返回总数；
+- 单一 canonical `graphs` 结果字段，论文默认最多 500 条、关键词默认最多 200 条；citations/authors/venues/graphs 只引用已返回论文，并返回独立上限与完整总数；
+- `fetched_count`、`quality_retained_count`、`deduplicated_count` 在任务、结果、概览和 CSV 中统一口径；
 - 强制刷新、可配置总超时和 Semantic Scholar 引用元数据成本开关；
 - 论文作者为空时省略作者行，详情只提示一次；列表显示紧凑元数据完整度；
 - 论文清单支持年份、来源、最低被引、完整度筛选和稳定排序，并提供当前结果内的作者/期刊排行；
-- 部分来源失败时可只重试失败来源，并合并父任务已成功结果；
+- 部分来源失败时可只重试失败来源，并合并父任务已成功结果；完整快照缺失时明确返回 409，不退化为公开 500 篇结果；
 - `job/view` 分享链接可恢复任务和当前分析视图，图表与来源支持当前可见数据 CSV；
-- 高级设置可显式包含低质量记录，默认仍由质量门过滤；
+- 高级设置可显式包含低质量记录，默认仍由质量门过滤；开启后显示后端 `quality_flags`；
+- 作者疑似链接使用候选桶与协作式 deadline/cancel，2,000/5,000 作者实测约 0.022/0.059 秒；同名未确定身份聚合为待核验组；
+- 四源共享绝对 deadline，分页、重试和退避前统一检查；轮询、结果加载、分享恢复和下载失败分别重试；
+- 前后端 CSV 对公式起始字符做安全处理，390px SVG 网络节点具有至少 40×40px 透明命中区；
 - 六类视图 ID、任务状态判断和工作区错误映射均只有一个前端入口；
 - 失败来源在任务进度和结果 JSON 中统一保留 `error_code`；
 - 1440×900、768×1024、390×844 已完成检索、六类视图、详情抽屉、部分失败和低质量开关的浏览器矩阵，记录见 `doc/FINAL_ACCEPTANCE.md`。
@@ -151,9 +155,9 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 32 passed、TypeScript 检查通过、生产构建通过、完整 pytest `585 passed`、编译通过。
+当前验证结果：`npm test` 39 passed、TypeScript 检查通过、生产构建通过、完整 pytest `609 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.23.0`，FastAPI 健康版本 `batch-23`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.24.0`，FastAPI 健康版本 `batch-24`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 ## 文档
 

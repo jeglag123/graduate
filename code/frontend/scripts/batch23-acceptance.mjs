@@ -17,8 +17,8 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a2691f-4e61-7881-aafc-2484fd0be035",
-    "batch23",
+    "01a2695e-9565-79b3-ad0e-d2bb27458dcc",
+    "batch24",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -83,7 +83,12 @@ async function main() {
       status: "passed",
       ...demoDownloads,
     });
-
+    const downloadRetry = await verifyDownloadRetry(page, demoJobId);
+    report.checks.push({
+      name: "download-failure-retry",
+      status: "passed",
+      ...downloadRetry,
+    });
     await page.getByRole("button", { name: "新建检索" }).first().click();
     await expectSearchPage(page);
     await configureSources(page, ["crossref", "openalex"]);
@@ -118,6 +123,12 @@ async function main() {
       ...mergeChecks,
     });
     await capture(page, "1440x900-retry-completed");
+    const pollRetry = await verifyPollingRetry(browser);
+    report.checks.push({
+      name: "polling-failure-retry",
+      status: "passed",
+      ...pollRetry,
+    });
 
     const conflictChecks = await verifyRetryConflicts(page);
     report.checks.push({
@@ -148,6 +159,24 @@ async function main() {
       jobId: retryJobId,
       view: "citations",
     });
+    const restoreRetry = await verifyRestoreRetry(
+      browser,
+      retryJobId,
+    );
+    report.checks.push({
+      name: "restore-failure-retry",
+      status: "passed",
+      ...restoreRetry,
+    });
+    const resultRetry = await verifyResultRetry(
+      browser,
+      retryJobId,
+    );
+    report.checks.push({
+      name: "result-load-retry",
+      status: "passed",
+      ...resultRetry,
+    });
 
     await openLowQualitySearch(page);
     await page
@@ -160,11 +189,17 @@ async function main() {
     report.jobs.lowQuality = lowQualityJobId;
     await page.getByRole("tab", { name: "论文" }).click();
     await page.getByText("IEEE Computer Society", { exact: true }).waitFor();
+    await page.getByText("低质量记录", { exact: true }).first().waitFor();
+    await page.getByText("IEEE 前页", { exact: true }).first().waitFor();
+    await capture(page, "1440x900-low-quality-flags", {
+      fullPage: true,
+    });
     report.checks.push({
       name: "low-quality-opt-in",
       status: "passed",
       jobId: lowQualityJobId,
       visibleTitle: "IEEE Computer Society",
+      qualityFlags: ["低质量记录", "IEEE 前页"],
     });
 
     for (const viewport of VIEWPORTS) {
@@ -183,7 +218,7 @@ async function main() {
       "utf8",
     );
     console.log(
-      `Batch 23 acceptance passed: ${report.screenshots.length} screenshots`,
+      `Batch 24 acceptance passed: ${report.screenshots.length} screenshots`,
     );
     console.log(`Report: ${path.join(OUTPUT_DIR, "acceptance-report.json")}`);
   } finally {
@@ -411,6 +446,222 @@ async function verifyCsvDownloads(page, jobId) {
 }
 
 
+async function verifyDownloadRetry(page, jobId) {
+  let failed = false;
+  const pattern = `**/api/jobs/${jobId}/report*`;
+  await page.route(pattern, async (route) => {
+    if (!failed) {
+      failed = true;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          detail: {
+            code: "report_temporarily_unavailable",
+            message: "temporary report failure",
+          },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.getByTitle("下载 CSV 报告").click();
+  await page.getByText("重试下载", { exact: true }).waitFor();
+  await capture(page, "1440x900-download-retry");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByText("重试下载", { exact: true }).click(),
+  ]);
+  assert.match(await download.suggestedFilename(), /\.csv$/);
+  await page.unroute(pattern);
+  return {
+    jobId,
+    retried: true,
+  };
+}
+
+
+async function verifyPollingRetry(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  let failures = 0;
+  try {
+    await page.goto(BASE_URL, { waitUntil: "networkidle" });
+    await expectSearchPage(page);
+    await configureSources(page, ["openalex"]);
+    await page
+      .locator('input[name="topic"]')
+      .fill("blocked retry polling recovery");
+    await page.route("**/api/jobs/*", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (
+        request.method() === "GET" &&
+        /^\/api\/jobs\/[a-f0-9]{32}$/.test(path) &&
+        failures < 3
+      ) {
+        failures += 1;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            detail: {
+              code: "poll_temporarily_unavailable",
+              message: "temporary polling failure",
+            },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "开始检索" }).click();
+    await page.waitForFunction(
+      () =>
+        /^[a-f0-9]{32}$/.test(
+          new URL(window.location.href).searchParams.get("job") ?? "",
+        ),
+      undefined,
+      { timeout: 10_000 },
+    );
+    const jobId = await currentJobId(page);
+    assert.ok(jobId);
+    await page.getByText("任务进度暂时无法更新", {
+      exact: true,
+    }).waitFor({ timeout: 15_000 });
+    await capture(page, "1440x900-poll-retry");
+    assert.equal(await currentJobId(page), jobId);
+    assert.equal(
+      new URL(page.url()).searchParams.get("view"),
+      "overview",
+    );
+    await page.getByRole("button", { name: "重试" }).click();
+    await waitForJobStatus(page, "completed");
+    assert.equal(await currentJobId(page), jobId);
+    return {
+      jobId,
+      failures,
+    };
+  } finally {
+    await page.unroute("**/api/jobs/*");
+    await context.close();
+  }
+}
+
+
+async function verifyRestoreRetry(browser, jobId) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  let failed = false;
+  const pattern = `**/api/jobs/${jobId}`;
+  try {
+    await page.route(pattern, async (route) => {
+      if (route.request().method() === "GET" && !failed) {
+        failed = true;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            detail: {
+              code: "restore_temporarily_unavailable",
+              message: "temporary restore failure",
+            },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto(workspaceUrl(jobId, "citations"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("上次任务恢复失败", {
+      exact: true,
+    }).waitFor();
+    await capture(page, "1440x900-restore-retry");
+    assert.equal(await currentJobId(page), jobId);
+    assert.equal(
+      new URL(page.url()).searchParams.get("view"),
+      "citations",
+    );
+    await page.getByRole("button", { name: "重试" }).click();
+    await waitForResult(page);
+    assert.equal(await currentJobId(page), jobId);
+    assert.equal(
+      await page.getByRole("tab", { name: "引用" }).getAttribute(
+        "aria-selected",
+      ),
+      "true",
+    );
+    return {
+      jobId,
+      urlPreserved: true,
+    };
+  } finally {
+    await page.unroute(pattern);
+    await context.close();
+  }
+}
+
+
+async function verifyResultRetry(browser, jobId) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  let failed = false;
+  const pattern = `**/api/jobs/${jobId}/result`;
+  try {
+    await page.route(pattern, async (route) => {
+      if (!failed) {
+        failed = true;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            detail: {
+              code: "result_temporarily_unavailable",
+              message: "temporary result failure",
+            },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto(workspaceUrl(jobId, "citations"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("结果读取失败", {
+      exact: true,
+    }).waitFor();
+    await capture(page, "1440x900-result-retry");
+    assert.equal(await currentJobId(page), jobId);
+    await page.getByRole("button", { name: "重试" }).click();
+    await waitForResult(page);
+    assert.equal(await currentJobId(page), jobId);
+    assert.equal(
+      await page.getByRole("tab", { name: "引用" }).getAttribute(
+        "aria-selected",
+      ),
+      "true",
+    );
+    return {
+      jobId,
+      workspaceRetained: true,
+    };
+  } finally {
+    await page.unroute(pattern);
+    await context.close();
+  }
+}
+
+
 function citationCsvHeader(content) {
   return content.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0];
 }
@@ -554,7 +805,7 @@ async function checkPage(page, label) {
     const appRoot = document.getElementById("root");
     const appIsInert = Boolean(appRoot?.inert);
     const interactiveSelector =
-      "button, a[href], select, summary, " +
+      "button, [role='button'], a[href], select, summary, " +
       "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(.sr-only), " +
       "label:has(input[type=checkbox])";
     const interactive = Array.from(
@@ -584,6 +835,15 @@ async function checkPage(page, label) {
       );
     };
     const baseInteractives = interactive.filter(baseVisible);
+    const roleButtonSizes = baseInteractives
+      .filter((element) => element.getAttribute("role") === "button")
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          width: box.width,
+          height: box.height,
+        };
+      });
     const undersized = baseInteractives
       .map((element) => {
         const box = element.getBoundingClientRect();
@@ -730,6 +990,13 @@ async function checkPage(page, label) {
       outside,
       clippedText,
       overlapCandidates,
+      roleButtonCount: roleButtonSizes.length,
+      roleButtonMinWidth: roleButtonSizes.length
+        ? Math.min(...roleButtonSizes.map((item) => item.width))
+        : null,
+      roleButtonMinHeight: roleButtonSizes.length
+        ? Math.min(...roleButtonSizes.map((item) => item.height))
+        : null,
     };
   });
   assert.ok(

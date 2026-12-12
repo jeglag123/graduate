@@ -283,7 +283,13 @@ def _write_csv(
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS)
         writer.writeheader()
-        writer.writerows(_report_rows(result, metadata))
+        writer.writerows(
+            {
+                key: _csv_safe_cell(value)
+                for key, value in row.items()
+            }
+            for row in _report_rows(result, metadata)
+        )
 
 
 def _report_rows(
@@ -306,8 +312,13 @@ def _report_rows(
         ),
         _row(
             "统计摘要",
-            "原始论文记录",
-            str(result.deduplicate_result.total_count),
+            "抓取记录",
+            str(result.quality_report.total_fetched_count),
+        ),
+        _row(
+            "统计摘要",
+            "质量保留记录",
+            str(result.quality_report.total_quality_retained_count),
         ),
         _row("统计摘要", "去重后论文", str(result.unique_count)),
         _row("统计摘要", "重复记录", str(result.duplicate_count)),
@@ -391,6 +402,14 @@ def _report_rows(
     )
     for source in sources:
         count = result.source_counts.get(source, 0)
+        source_result = next(
+            (
+                item
+                for item in result.source_results
+                if item.source == source
+            ),
+            None,
+        )
         status = result.source_statuses.get(
             source,
             "success" if count > 0 else "empty",
@@ -402,6 +421,13 @@ def _report_rows(
                 str(count),
                 (
                     f"状态={_source_status_label(status)};"
+                    "抓取="
+                    f"{source_result.fetched_count if source_result else 0};"
+                    "质量保留="
+                    f"{source_result.quality_retained_count if source_result else 0};"
+                    f"去重贡献={count};"
+                    "质量过滤="
+                    f"{source_result.filtered_count if source_result else 0};"
                     f"错误={result.source_errors.get(source, '')}"
                 ),
             )
@@ -564,6 +590,13 @@ def _row(
         "value": str(value),
         "details": str(details),
     }
+
+
+def _csv_safe_cell(value: Any) -> str:
+    text = str(value)
+    if text.startswith(("=", "+", "-", "@")):
+        return "'" + text
+    return text
 
 
 def _markdown_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:

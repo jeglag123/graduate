@@ -53,7 +53,8 @@ def test_export_report_writes_rereadable_markdown_with_consistent_statistics(tmp
         cells[0]: cells[1]
         for cells in parse_markdown_table(summary_section)
     }
-    assert summary["原始论文记录"] == "8"
+    assert summary["抓取记录"] == "8"
+    assert summary["质量保留记录"] == "8"
     assert summary["去重后论文"] == "7"
     assert summary["重复记录"] == "1"
     assert summary["引用记录数"] == "3"
@@ -86,7 +87,8 @@ def test_export_report_writes_rereadable_csv_with_consistent_statistics(tmp_path
         for row in rows
         if row["section"] == "统计摘要"
     }
-    assert summary["原始论文记录"] == "8"
+    assert summary["抓取记录"] == "8"
+    assert summary["质量保留记录"] == "8"
     assert summary["去重后论文"] == "7"
     assert summary["重复记录"] == "1"
     assert summary["引用记录数"] == "3"

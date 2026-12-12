@@ -41,6 +41,7 @@
 | 22 | 失败重试与实用功能拓展 | DONE | `95a320f`, `8407053` + 文档收尾提交 | `npm test` → 29 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 584 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；刷新与分享链接浏览器验收通过 |
 | 23 | 集成、性能与最终交付 | DONE | `007c9fa` + 文档收尾提交 | `npm test` → 32 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 585 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；三视口浏览器/API 矩阵与截图通过 |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
+| 24 | 最终审查问题修复与重新验收 | DONE | 本批提交 | `npm test` → 39 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 609 passed；`python -m compileall src web app.py` → exit 0；FastAPI/Vite 双入口各 46 项检查、40 次截图断言通过 |
 
 ## 执行日志
 
@@ -1538,3 +1539,71 @@ exit 0
 - 代码与数据审查：从 `doc/CODE_AUDIT.md`、`src/apis/aggregator.py`、`web/serializers.py`、`web/job_runner.py` 和三视口验收报告开始。
 - 端到端与视觉审查：运行 `python scripts\batch23_acceptance_server.py --port 8043`，再在 `frontend` 运行 `npm run acceptance:browser`；截图目录为 `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`。
 - 真实联网限制仍需在非受限网络复验，不与假 fetcher 验收混淆。
+
+### Batch 24：最终审查问题修复与重新验收
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**基线：** `d1c2ba2`
+
+**实现：**
+
+- 作者疑似链接改为规范姓名/token/姓氏/首字母候选桶，2,000 与 5,000 作者分别约 0.022 秒与 0.059 秒；Pipeline 与候选比较支持协作式 deadline/cancel。
+- 质量门只在题名标记且缺作者、摘要、关键词、引用等证据时过滤；补齐 Copyright、Front Cover 和 Untitled 变体；占位题名保留独立标记。
+- 任务、结果、概览、Markdown/CSV 报告统一使用 `fetched_count`、`quality_retained_count`、`deduplicated_count`；来源 API 删除同名异义的 `paper_count`。
+- 公开结果对 citations、authors、venues、keywords、graphs 和代表论文执行已返回论文交集约束，并增加独立上限/完整 totals。
+- 疑似同名作者在排行中按连接组聚合为“身份待核验”，显示机构并合并论文范围。
+- 四源 Adapter 共用绝对截止时间；分页、重试、退避和请求前均检查 deadline/取消，超时后不再发起新页或新请求。
+- 前端将轮询、结果加载、分享恢复、下载失败拆成独立 retry；非轮询错误不再通过“新建检索”清空当前 workspace。
+- 前后端 CSV 对 `= + - @` 起始单元格加安全前缀。
+- retry 快照缺失返回 409 `retry_snapshot_unavailable`，不再静默使用公开 500 篇结果。
+- 390px SVG 网络节点增加透明命中圆；验收脚本扫描 `role="button"`，实测最小 52.62×48.57px。
+- 开启低质量记录后，论文列表与详情显示 `quality_flags` 中文标签。
+
+**TDD 记录：**
+
+- 新增 `tests/test_batch24_contracts.py`，先观察到质量门、统计字段、501 篇边界、快照缺失、CSV、deadline 和作者性能共 23 项失败，再实现转绿。
+- 前端新增 7 项失败契约，覆盖 CSV 公式、作者身份组、quality flags、SVG 命中区、retry action、URL 保留和统计口径，最终 39 项全部通过。
+
+**验证：**
+
+```text
+cd code
+python -m pytest
+609 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+python -m pyflakes src web tests/test_batch24_contracts.py
+exit 0
+
+python -m vulture src web app.py --min-confidence 80
+no findings
+
+cd frontend
+npm test
+39 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+```
+
+**浏览器验收：**
+
+- FastAPI 最新构建 `http://127.0.0.1:8043` 与 Vite `http://127.0.0.1:5173` 各执行同一套矩阵。
+- 每个入口 46 项检查、40 次截图断言（38 个唯一 PNG）、32 项三视口 DOM 扫描；最小 PNG 42,277 bytes。
+- 覆盖 demo、部分失败、失败来源合并、分享恢复、轮询/结果/恢复/下载 retry、CSV 和低质量 flags。
+- 390px 网络 `role="button"` 节点最小 52.62×48.57px，无横向溢出、裁切或控件重叠。
+- 截图：
+  `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
+  `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。

@@ -31,6 +31,8 @@ export interface PaperRank {
   paperIds: string[];
   paperCount: number;
   averageCitationCount: number;
+  uncertain?: boolean;
+  affiliations?: string[];
 }
 
 export function sortPapersByCitations(papers: Paper[]): Paper[] {
@@ -102,13 +104,85 @@ export function buildAuthorRankings(
   authors: Author[],
   limit = 5,
 ): PaperRank[] {
+  const returnedPaperIds = new Set(papers.map((paper) => paper.paper_id));
+  const eligible = authors.filter((author) =>
+    author.paper_ids.some((paperId) => returnedPaperIds.has(paperId)),
+  );
+  const parent = eligible.map((_author, index) => index);
+
+  function find(index: number): number {
+    let current = index;
+    while (parent[current] !== current) {
+      parent[current] = parent[parent[current]];
+      current = parent[current];
+    }
+    return current;
+  }
+
+  function union(left: number, right: number): void {
+    const leftRoot = find(left);
+    const rightRoot = find(right);
+    if (leftRoot !== rightRoot) {
+      parent[Math.max(leftRoot, rightRoot)] = Math.min(
+        leftRoot,
+        rightRoot,
+      );
+    }
+  }
+
+  const indexById = new Map(
+    eligible.map((author, index) => [author.author_id, index]),
+  );
+  for (let index = 0; index < eligible.length; index += 1) {
+    const author = eligible[index];
+    for (const suspectedId of author.suspected_author_ids) {
+      const suspectedIndex = indexById.get(suspectedId);
+      if (suspectedIndex !== undefined) {
+        union(index, suspectedIndex);
+      }
+    }
+    for (
+      let otherIndex = index + 1;
+      otherIndex < eligible.length;
+      otherIndex += 1
+    ) {
+      const other = eligible[otherIndex];
+      if (
+        normalizedName(author.name) === normalizedName(other.name) &&
+        (!author.affiliation || !other.affiliation)
+      ) {
+        union(index, otherIndex);
+      }
+    }
+  }
+
+  const groups = new Map<number, Author[]>();
+  eligible.forEach((author, index) => {
+    const root = find(index);
+    groups.set(root, [...(groups.get(root) ?? []), author]);
+  });
+  const entities = [...groups.values()].map((group) => {
+    const names = uniqueNonEmpty(group.map((author) => author.name));
+    const affiliations = uniqueNonEmpty(
+      group.map((author) => author.affiliation ?? ""),
+    );
+    const uncertain = group.length > 1;
+    return {
+      id: group
+        .map((author) => author.author_id)
+        .sort()
+        .join("|"),
+      label: uncertain
+        ? `${names.join(" / ")}（身份待核验）`
+        : (names[0] ?? ""),
+      paperIds: group.flatMap((author) => author.paper_ids),
+      uncertain,
+      affiliations,
+    };
+  });
   return buildEntityRankings(
     papers,
-    authors.map((author) => ({
-      id: author.author_id,
-      label: author.name,
-      paperIds: author.paper_ids,
-    })),
+    entities,
     limit,
   );
 }
@@ -149,6 +223,8 @@ function buildEntityRankings(
     id: string;
     label: string;
     paperIds: string[];
+    uncertain?: boolean;
+    affiliations?: string[];
   }>,
   limit: number,
 ): PaperRank[] {
@@ -176,6 +252,8 @@ function buildEntityRankings(
       paperIds,
       paperCount: paperIds.length,
       averageCitationCount: citations / paperIds.length,
+      uncertain: Boolean(entity.uncertain),
+      affiliations: [...(entity.affiliations ?? [])],
     });
   }
   return rankings
@@ -187,6 +265,14 @@ function buildEntityRankings(
         left.id.localeCompare(right.id),
     )
     .slice(0, Math.max(0, limit));
+}
+
+function normalizedName(value: string): string {
+  return value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+}
+
+function uniqueNonEmpty(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
 
 function comparePapers(

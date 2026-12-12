@@ -15,6 +15,12 @@ from urllib.parse import unquote, urlparse
 import requests
 
 from src.models import Paper
+from src.apis.deadline import (
+    bounded_timeout,
+    check_operation_guard,
+    sleep_before_retry,
+    validate_operation_guard,
+)
 from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
@@ -66,6 +72,8 @@ def fetch_arxiv_papers(
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
     force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> list[Paper]:
     """Fetch arXiv entries for a topic and inclusive year range."""
     _validate_arguments(
@@ -78,6 +86,8 @@ def fetch_arxiv_papers(
         retry_delay,
         force_refresh,
         sleep,
+        deadline,
+        stop_requested,
     )
     params = _request_params(topic, start_year, end_year, limit)
     cache_key = build_cache_key("arxiv", ARXIV_ENDPOINT, params)
@@ -93,6 +103,8 @@ def fetch_arxiv_papers(
                 timeout,
                 retry_delay,
                 sleep,
+                deadline,
+                stop_requested,
             ),
             force_refresh=force_refresh,
             is_empty=_is_empty_arxiv_feed,
@@ -126,6 +138,8 @@ def _validate_arguments(
     retry_delay: float,
     force_refresh: bool,
     sleep: Callable[[float], None],
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
         raise ValidationError("topic cannot be empty")
@@ -159,6 +173,7 @@ def _validate_arguments(
         raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
+    validate_operation_guard(deadline, stop_requested)
 
 
 def _is_int(value: Any) -> bool:
@@ -189,20 +204,28 @@ def _fetch_xml_with_retries(
     timeout: float,
     retry_delay: float,
     sleep: Callable[[float], None],
+    deadline: float | None,
+    stop_requested: Callable[[], bool] | None,
 ) -> str:
     for attempt in range(max_retries + 1):
+        check_operation_guard(deadline, stop_requested)
         try:
             response = session.get(
                 ARXIV_ENDPOINT,
                 params=params,
-                timeout=timeout,
+                timeout=bounded_timeout(timeout, deadline),
             )
         except requests.exceptions.Timeout as exc:
             if attempt >= max_retries:
                 raise ApiTimeoutError(
                     f"arXiv request timed out after {attempt + 1} attempts"
                 ) from exc
-            sleep(_retry_delay(None, attempt, retry_delay, None))
+            sleep_before_retry(
+                _retry_delay(None, attempt, retry_delay, None),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
 
         status_code = response.status_code
@@ -211,7 +234,17 @@ def _fetch_xml_with_retries(
                 raise RateLimitError(
                     f"arXiv rate limit persisted after {attempt + 1} attempts"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if 500 <= status_code < 600:
             if attempt >= max_retries:
@@ -219,7 +252,17 @@ def _fetch_xml_with_retries(
                     f"arXiv server error persisted after "
                     f"{attempt + 1} attempts: {status_code}"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if status_code < 200 or status_code >= 300:
             raise ApiRequestError(

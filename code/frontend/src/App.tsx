@@ -6,6 +6,7 @@ import { useServiceHealth } from "./hooks/useServiceHealth";
 import { useWorkspace } from "./hooks/useWorkspace";
 import {
   analysisViewFromUrl,
+  shouldPreserveRestoredWorkspaceUrl,
   syncWorkspaceUrl,
 } from "./lib/urlState";
 import type { AnalysisViewId } from "./types/api";
@@ -20,8 +21,21 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      shouldPreserveRestoredWorkspaceUrl(
+        window.location.href,
+        workspace.recoveryJobId,
+      )
+    ) {
+      return;
+    }
     syncWorkspaceUrl(workspace.job?.job_id ?? null, activeView);
-  }, [activeView, workspace.job?.job_id]);
+  }, [
+    activeView,
+    workspace.job?.job_id,
+    workspace.recoveryJobId,
+  ]);
 
   async function startNewSearch() {
     await workspace.startNewSearch();

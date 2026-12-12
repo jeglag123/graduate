@@ -58,8 +58,9 @@ export function SourceHealth({
       : selectedSources.map<SourceProgress>((source) => ({
           source,
           status: "queued",
-          paper_count: 0,
-          retained_count: 0,
+          fetched_count: 0,
+          quality_retained_count: 0,
+          deduplicated_count: 0,
           filtered_count: 0,
           filter_reasons: {},
           elapsed_seconds: null,
@@ -143,7 +144,7 @@ export function SourceHealth({
                     >
                       {source.status === "success" ||
                       source.status === "empty"
-                        ? `${source.retained_count} 保留 · ${source.filtered_count} 过滤 · ${formatSourceElapsed(source.elapsed_ms, source.elapsed_seconds)}`
+                        ? `${source.fetched_count} 抓取 · ${source.quality_retained_count} 质量保留 · ${source.deduplicated_count} 去重贡献 · ${source.filtered_count} 过滤 · ${formatSourceElapsed(source.elapsed_ms, source.elapsed_seconds)}`
                         : source.status === "running"
                           ? "正在等待响应"
                           : source.status === "queued"

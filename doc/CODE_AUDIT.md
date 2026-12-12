@@ -1,3 +1,48 @@
+# Batch 24 最终审查修复审计
+
+**审计日期：** 2026-12-12
+
+**修复基线：** `d1c2ba2`
+
+**范围：** 最终审查提出的 Critical、Important 与 Minor；四源 Adapter、作者对齐、质量门、Pipeline、任务生命周期、公开结果、CSV、React 恢复流程、排行、SVG 命中区和验收脚本。
+
+## 结论
+
+Batch 24 未发现可安全删除的新生产模块。本轮重点是把隐式行为改成可测试契约，并消除大结果集和失败恢复中的边界风险。
+
+主要结构变化：
+
+- 新增 `src/apis/deadline.py`，四源共用绝对 `deadline`、取消回调、请求超时裁剪和退避前检查。
+- 作者疑似链接先按规范姓名、token、姓氏和首字母分桶，只比较候选桶；每 256 个作者或候选对执行协作式停止检查。
+- 质量门将题名标记与真实证据分开判断；`placeholder_title` 成为独立 `quality_flag`。
+- 公开结果在 500 篇论文、200 个关键词窗口内重新约束 citations、authors、venues、keywords、graphs 和 suggestion 代表论文；独立上限列入 `limits`，完整总数列入 `totals`。
+- 统计字段统一为 `fetched_count`、`quality_retained_count`、`deduplicated_count`；`paper_count` 不再出现在任务/结果来源公开契约。
+- 前端错误增加 `retryAction`，轮询、结果加载、分享恢复分别执行对应重试；下载失败在导出组件内独立重试。
+- 移动网络节点增加透明 SVG 命中圆；390px 实测最小高度 48.57px、最小宽度 52.62px。
+
+## 性能
+
+作者疑似链接在同一 Windows/Python 环境测得：
+
+| 作者数 | 耗时 | 疑似链接数 |
+|---|---:|---:|
+| 2,000 | 0.021894 秒 | 0 |
+| 5,000 | 0.058513 秒 | 0 |
+
+回归测试使用子进程 5 秒硬上限，防止未来退化为全量两两比较而拖慢测试套件。
+
+## 验证
+
+- `python -m pytest`：609 passed，1 个既有 Starlette/httpx 弃用警告；
+- `npm test`：39 passed；
+- `npm run typecheck`、`npm run build`：exit 0；
+- `python -m compileall src web app.py`：exit 0；
+- `python -m pyflakes src web tests/test_batch24_contracts.py`：exit 0；
+- `python -m vulture src web app.py --min-confidence 80`：无输出；
+- FastAPI 与 Vite 两个入口各完成 46 项浏览器检查、40 次截图断言（38 个唯一 PNG），三视口 DOM 扫描均通过。
+
+真实外部学术 API 仍受当前网络策略影响；本批成功性证据来自 fake session、假 fetcher、本地 fixture 与浏览器自动化，不表示真实联网验收通过。
+
 # Batch 23 代码结构与冗余审计
 
 **审计日期：** 2026-12-12

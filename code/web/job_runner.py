@@ -21,7 +21,11 @@ from src.apis import (
 from src.models import Citation, Paper
 from src.pipeline import PipelineResult, run_pipeline
 from src.processing import apply_quality_gate
-from src.utils.errors import ValidationError
+from src.utils.errors import (
+    CooperativeStop,
+    DeadlineExceededError,
+    ValidationError,
+)
 from web.job_models import (
     JobExecutionContext,
     JobTimedOutError,
@@ -89,6 +93,7 @@ class PipelineRunner:
 
         if context.remaining_seconds <= 0:
             raise JobTimedOutError("任务超过总超时预算")
+        context.checkpoint()
         context.stage("analyzing", 85)
         extraction = extract_citations_with_diagnostics(papers)
         citations = _merge_citations(
@@ -113,6 +118,7 @@ class PipelineRunner:
                 statuses,
                 include_low_quality=context.include_low_quality,
             ),
+            check_stop=context.checkpoint,
         )
         if context.remaining_seconds <= 0:
             raise JobTimedOutError("任务超过总超时预算")
@@ -144,6 +150,7 @@ class PipelineRunner:
         papers: list[Paper] = []
         try:
             for source in context.sources:
+                context.checkpoint()
                 context.source_started(source)
                 fetcher = self.fetchers[source]
                 remaining = max(0.01, context.remaining_seconds)
@@ -198,7 +205,8 @@ class PipelineRunner:
                         result = SourceFetchResult(
                             source=source,
                             status=status,
-                            paper_count=len(source_papers),
+                            fetched_count=len(fetched_papers),
+                            quality_retained_count=len(source_papers),
                             elapsed_ms=elapsed_ms,
                             filtered_count=(
                                 quality.report.total_filtered_count
@@ -210,9 +218,9 @@ class PipelineRunner:
                         context.source_finished(
                             source,
                             status,
-                            len(source_papers),
+                            len(fetched_papers),
+                            quality_retained_count=len(source_papers),
                             elapsed_ms=elapsed_ms,
-                            retained_count=len(source_papers),
                             filtered_count=(
                                 quality.report.total_filtered_count
                             ),
@@ -221,6 +229,11 @@ class PipelineRunner:
                             ),
                         )
                     except Exception as exc:
+                        if isinstance(
+                            exc,
+                            (CooperativeStop, DeadlineExceededError),
+                        ):
+                            raise
                         error_code, message = classify_exception(
                             exc,
                             context.api_key,
@@ -228,7 +241,8 @@ class PipelineRunner:
                         result = SourceFetchResult(
                             source=source,
                             status="failed",
-                            paper_count=0,
+                            fetched_count=0,
+                            quality_retained_count=0,
                             error_type=exc.__class__.__name__,
                             error_message=message,
                             elapsed_ms=elapsed_ms,
@@ -240,9 +254,10 @@ class PipelineRunner:
                         context.source_finished(
                             source,
                             "failed",
-                            0,
-                            message,
-                            error_code,
+                            fetched_count=0,
+                            quality_retained_count=0,
+                            error=message,
+                            error_code=error_code,
                             elapsed_ms=elapsed_ms,
                             retryable=bool(
                                 getattr(exc, "retryable", False)
@@ -285,13 +300,17 @@ class PipelineRunner:
             context.source_finished(
                 source,
                 status,
-                count,
-                elapsed_ms=elapsed_ms,
-                retained_count=(
+                fetched_count=(
+                    source_quality.fetched_count
+                    if source_quality is not None
+                    else count
+                ),
+                quality_retained_count=(
                     source_quality.retained_count
                     if source_quality is not None
                     else count
                 ),
+                elapsed_ms=elapsed_ms,
                 filtered_count=(
                     source_quality.filtered_count
                     if source_quality is not None
@@ -307,7 +326,16 @@ class PipelineRunner:
                 SourceFetchResult(
                     source=source,
                     status=status,
-                    paper_count=count,
+                    fetched_count=(
+                        source_quality.fetched_count
+                        if source_quality is not None
+                        else count
+                    ),
+                    quality_retained_count=(
+                        source_quality.retained_count
+                        if source_quality is not None
+                        else count
+                    ),
                     elapsed_ms=elapsed_ms,
                     filtered_count=(
                         source_quality.filtered_count
@@ -346,6 +374,10 @@ def _invoke_fetcher(
     kwargs: dict[str, Any] = {}
     if _supports_keyword(fetcher, "timeout"):
         kwargs["timeout"] = max(0.01, remaining_seconds)
+    if _supports_keyword(fetcher, "deadline"):
+        kwargs["deadline"] = context.deadline_monotonic
+    if _supports_keyword(fetcher, "stop_requested"):
+        kwargs["stop_requested"] = context.cancel_requested
     if _supports_keyword(fetcher, "max_retries"):
         kwargs["max_retries"] = (
             1 if source == "semantic_scholar" else 0
@@ -425,14 +457,32 @@ def _load_retry_snapshot(
 def _source_result_from_snapshot(
     item: Mapping[str, Any],
 ) -> SourceFetchResult:
-    retained_count = _non_negative_int(
-        item.get("retained_count"),
-        _non_negative_int(item.get("paper_count"), 0),
+    quality_retained_count = _non_negative_int(
+        item.get(
+            "quality_retained_count",
+            item.get(
+                "retained_count",
+                item.get("paper_count"),
+            ),
+        ),
+        0,
+    )
+    filtered_count = _non_negative_int(
+        item.get("filtered_count"),
+        0,
     )
     return SourceFetchResult(
         source=str(item.get("source", "")),
         status=str(item.get("status", "failed")),
-        paper_count=retained_count,
+        fetched_count=_non_negative_int(
+            item.get("fetched_count"),
+            quality_retained_count + filtered_count,
+        ),
+        quality_retained_count=quality_retained_count,
+        deduplicated_count=_non_negative_int(
+            item.get("deduplicated_count"),
+            0,
+        ),
         error_message=(
             str(item["error"])
             if item.get("error")
@@ -440,10 +490,7 @@ def _source_result_from_snapshot(
         ),
         elapsed_ms=_non_negative_float(item.get("elapsed_ms")),
         retryable=bool(item.get("retryable", False)),
-        filtered_count=_non_negative_int(
-            item.get("filtered_count"),
-            0,
-        ),
+        filtered_count=filtered_count,
         filter_reasons={
             str(reason): _non_negative_int(count, 0)
             for reason, count in (

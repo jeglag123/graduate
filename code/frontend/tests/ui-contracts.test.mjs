@@ -876,8 +876,9 @@ test("visible trend and source CSV data stay identical to rendered inputs", asyn
     {
       source: "crossref",
       status: "success",
-      paper_count: 4,
-      retained_count: 3,
+      fetched_count: 4,
+      quality_retained_count: 3,
+      deduplicated_count: 2,
       filtered_count: 1,
       filter_reasons: { front_matter: 1 },
       elapsed_seconds: 0.25,
@@ -903,8 +904,8 @@ test("visible trend and source CSV data stay identical to rendered inputs", asyn
   assert.equal(
     buildSourceCsv(sources),
     [
-      "\ufeffsource,status,paper_count,retained_count,filtered_count,elapsed_ms,retryable,error",
-      "crossref,success,4,3,1,250,false,",
+      "\ufeffsource,status,fetched_count,quality_retained_count,deduplicated_count,filtered_count,elapsed_ms,retryable,error",
+      "crossref,success,4,3,2,1,250,false,",
     ].join("\r\n"),
   );
 });
@@ -1266,4 +1267,211 @@ test("workspace errors preserve structured network and timeout recovery", async 
   assert.equal(apiError.title, "恢复失败");
   assert.equal(apiError.code, "network_error");
   assert.equal(apiError.canRetry, true);
+});
+
+test("CSV cells neutralize spreadsheet formulas in every dataset", async () => {
+  const {
+    buildCitationCsv,
+    buildTopicCsv,
+  } = await loadModule("/src/lib/csv.ts");
+  const papers = new Map([
+    [
+      "citing",
+      paperFixture({
+        paper_id: "citing",
+        title: "=HYPERLINK(\"https://example.test\")",
+      }),
+    ],
+    [
+      "cited",
+      paperFixture({
+        paper_id: "cited",
+        title: "+SUM(1,1)",
+      }),
+    ],
+  ]);
+
+  const citationCsv = buildCitationCsv(
+    [{ source: "citing", target: "cited", weight: 1 }],
+    papers,
+  );
+  const topicCsv = buildTopicCsv([
+    {
+      title: "@malicious",
+      keywords: ["=keyword"],
+      representative_paper_ids: ["+paper"],
+      trend_evidence: "-trend",
+      reason: "+reason",
+      confidence: 0.5,
+      score_components: {
+        frequency: 0.5,
+        growth: 0.5,
+        centrality: 0.5,
+        citation: 0.5,
+      },
+      score_weights: {
+        frequency: 0.25,
+        growth: 0.25,
+        centrality: 0.25,
+        citation: 0.25,
+      },
+      signal_type: "heuristic",
+    },
+  ]);
+
+  assert.match(citationCsv, /'=HYPERLINK/);
+  assert.match(citationCsv, /'\+SUM/);
+  assert.match(topicCsv, /'@malicious/);
+  assert.match(topicCsv, /'\+reason/);
+  for (const line of [
+    ...citationCsv.split(/\r?\n/).slice(1),
+    ...topicCsv.split(/\r?\n/).slice(1),
+  ]) {
+    for (const cell of line.match(/"(?:[^"]|"")*"|[^,]+/g) ?? []) {
+      const value = cell.replace(/^"|"$/g, "").replaceAll('""', '"');
+      assert.doesNotMatch(value, /^[=+\-@]/);
+    }
+  }
+});
+
+test("same-name unresolved authors rank as one uncertain group", async () => {
+  const { buildAuthorRankings } = await loadModule(
+    "/src/lib/paperCollection.ts",
+  );
+  const firstPaper = paperFixture({ paper_id: "paper-1" });
+  const secondPaper = paperFixture({
+    paper_id: "paper-2",
+    title: "Second paper",
+  });
+  const firstAuthor = authorFixture({
+    author_id: "author-1",
+    name: "Alice Chen",
+    affiliation: null,
+    paper_ids: ["paper-1"],
+    suspected_author_ids: ["author-2"],
+  });
+  const secondAuthor = authorFixture({
+    author_id: "author-2",
+    name: "Alice Chen",
+    affiliation: null,
+    paper_ids: ["paper-2"],
+    suspected_author_ids: ["author-1"],
+  });
+
+  const ranks = buildAuthorRankings(
+    [firstPaper, secondPaper],
+    [firstAuthor, secondAuthor],
+  );
+
+  assert.equal(ranks.length, 1);
+  assert.equal(ranks[0].paperCount, 2);
+  assert.equal(ranks[0].uncertain, true);
+  assert.match(ranks[0].label, /身份待核验/);
+});
+
+test("low-quality paper badges expose backend quality flags", async () => {
+  const { PaperMetadataBadge } = await loadModule(
+    "/src/features/papers/PaperMetadataBadge.tsx",
+  );
+  const paper = paperFixture({
+    quality_flags: [
+      "low_quality_included",
+      "index_page",
+      "metadata_incomplete",
+    ],
+  });
+
+  const markup = render(
+    React.createElement(PaperMetadataBadge, { paper }),
+  );
+
+  assert.match(markup, /低质量记录/);
+  assert.match(markup, /索引页/);
+});
+
+test("network nodes expose a 48px SVG hit target", async () => {
+  const { NetworkGraph } = await loadModule(
+    "/src/charts/NetworkGraph.tsx",
+  );
+  const markup = render(
+    React.createElement(NetworkGraph, {
+      nodes: [
+        {
+          node_id: "paper-1",
+          label: "Reliable paper",
+          degree: 1,
+        },
+      ],
+      edges: [],
+      selectedId: null,
+      onSelect: () => {},
+      directed: true,
+      ariaLabel: "touch target graph",
+    }),
+  );
+
+  assert.match(markup, /data-network-hit-area="true"/);
+  assert.match(markup, /r="(?:2[4-9]|[3-9]\d+)"/);
+  assert.match(markup, /role="button"/);
+});
+
+test("workspace errors carry the retry action instead of reusing new search", async () => {
+  const { workspaceErrorFromException } = await loadModule(
+    "/src/lib/workspaceErrors.ts",
+  );
+  const { ApiError } = await loadModule("/src/api/client.ts");
+
+  for (const action of ["poll", "result", "restore"]) {
+    const error = workspaceErrorFromException(
+      new ApiError("temporary failure", {
+        status: 0,
+        code: `${action}_failed`,
+      }),
+      "temporary failure",
+      action,
+    );
+    assert.equal(error.retryAction, action);
+  }
+});
+
+test("restored job URLs are preserved until recovery settles", async () => {
+  const { shouldPreserveRestoredWorkspaceUrl } = await loadModule(
+    "/src/lib/urlState.ts",
+  );
+  const jobId = "a".repeat(32);
+  const url = `https://example.test/?job=${jobId}&view=citations`;
+
+  assert.equal(
+    shouldPreserveRestoredWorkspaceUrl(url, jobId),
+    true,
+  );
+  assert.equal(
+    shouldPreserveRestoredWorkspaceUrl(url, null),
+    false,
+  );
+});
+
+test("overview shows fetched, quality-retained, and deduplicated counts", async () => {
+  const { ResultsOverview } = await loadModule(
+    "/src/features/overview/ResultsOverview.tsx",
+  );
+  const result = baseResult({
+    summary: {
+      ...baseResult().summary,
+      fetched_count: 4,
+      quality_retained_count: 3,
+      deduplicated_count: 2,
+    },
+  });
+
+  const markup = render(
+    React.createElement(ResultsOverview, {
+      result,
+      onSelectView: () => {},
+      onSelectPaper: () => {},
+    }),
+  );
+
+  assert.match(markup, /抓取 4 篇/);
+  assert.match(markup, /质量保留 3 篇/);
 });

@@ -16,6 +16,7 @@ from src.utils.errors import ValidationError
 QUALITY_FLAG_METADATA_INCOMPLETE = "metadata_incomplete"
 QUALITY_FLAG_AUTHORS_MISSING = "authors_missing"
 QUALITY_FLAG_LOW_QUALITY_INCLUDED = "low_quality_included"
+QUALITY_FLAG_PLACEHOLDER_TITLE = "placeholder_title"
 
 REASON_IEEE_FRONT_MATTER = "ieee_computer_society_front_matter"
 REASON_COVER_PAGE = "cover_page"
@@ -25,10 +26,12 @@ REASON_FRONT_MATTER = "front_matter"
 REASON_INDEX_PAGE = "index_page"
 REASON_ISBN_PAGE = "isbn_page"
 REASON_PUBLISHER_NOTE = "publisher_note"
+REASON_PLACEHOLDER_TITLE = QUALITY_FLAG_PLACEHOLDER_TITLE
 
 _METADATA_FLAGS = {
     QUALITY_FLAG_METADATA_INCOMPLETE,
     QUALITY_FLAG_AUTHORS_MISSING,
+    QUALITY_FLAG_PLACEHOLDER_TITLE,
 }
 _NON_RESEARCH_EXACT = {
     "back cover": REASON_COVER_PAGE,
@@ -68,10 +71,17 @@ _NON_RESEARCH_EXACT = {
 _NON_RESEARCH_PREFIXES = (
     ("front matter", REASON_FRONT_MATTER),
     ("back matter", REASON_INDEX_PAGE),
+    ("front cover", REASON_COVER_PAGE),
+    ("back cover", REASON_COVER_PAGE),
+    ("copyright", REASON_FRONT_MATTER),
     ("table of contents", REASON_TABLE_OF_CONTENTS),
     ("editorial board", REASON_EDITORIAL_BOARD),
     ("author index", REASON_INDEX_PAGE),
     ("subject index", REASON_INDEX_PAGE),
+)
+_PLACEHOLDER_TITLE_PATTERN = re.compile(
+    r"^untitled(?: (?:crossref|openalex|semantic scholar|arxiv))? "
+    r"record(?: \d+)?$"
 )
 _RELATED_METADATA_KEYS = {
     "container-title",
@@ -108,6 +118,11 @@ class SourceQualityReport:
     elapsed_ms: float = 0.0
     retryable: bool = False
 
+    @property
+    def quality_retained_count(self) -> int:
+        """Canonical name for records retained before deduplication."""
+        return self.retained_count
+
 @dataclass(frozen=True)
 class QualityReport:
     """Aggregated quality-gate counts across all selected sources."""
@@ -118,18 +133,31 @@ class QualityReport:
     reason_counts: dict[str, int] = field(default_factory=dict)
     sources: list[SourceQualityReport] = field(default_factory=list)
     include_low_quality: bool = False
+    total_deduplicated_count: int = 0
+
+    @property
+    def total_quality_retained_count(self) -> int:
+        """Canonical name for quality-retained records."""
+        return self.total_retained_count
 
     def to_dict(self) -> dict[str, Any]:
         """Return the public JSON contract without losing compatibility."""
         return {
             "total_fetched_count": self.total_fetched_count,
+            "total_quality_retained_count": (
+                self.total_quality_retained_count
+            ),
             "total_retained_count": self.total_retained_count,
             "total_filtered_count": self.total_filtered_count,
+            "total_deduplicated_count": self.total_deduplicated_count,
             "reason_counts": dict(sorted(self.reason_counts.items())),
             "sources": [
                 {
                     "source": source.source,
                     "fetched_count": source.fetched_count,
+                    "quality_retained_count": (
+                        source.quality_retained_count
+                    ),
                     "retained_count": source.retained_count,
                     "filtered_count": source.filtered_count,
                     "reason_counts": dict(
@@ -171,15 +199,25 @@ class PaperQualityEvaluator:
             return QualityAssessment(False, (REASON_IEEE_FRONT_MATTER,))
 
         reason = _marker_reason(title_key)
-        if reason is not None:
-            return QualityAssessment(False, (reason,))
+        placeholder = _is_placeholder_title(title_key)
+        if (reason is not None or placeholder) and not _has_research_evidence(
+            prepared
+        ):
+            return QualityAssessment(
+                False,
+                (
+                    reason
+                    or (
+                        REASON_PLACEHOLDER_TITLE
+                        if placeholder
+                        else REASON_FRONT_MATTER
+                    ),
+                ),
+            )
 
         if (
             re.search(r"\bisbn\b", _plain_title(prepared.title)) is not None
-            and not prepared.authors
-            and not _has_abstract(prepared)
-            and not prepared.keywords
-            and prepared.citation_count == 0
+            and not _has_research_evidence(prepared)
         ):
             return QualityAssessment(False, (REASON_ISBN_PAGE,))
         return QualityAssessment(True)
@@ -219,6 +257,8 @@ def annotate_metadata_completeness(paper: Paper) -> Paper:
         flags.append(QUALITY_FLAG_METADATA_INCOMPLETE)
     if not completeness["authors"]:
         flags.append(QUALITY_FLAG_AUTHORS_MISSING)
+    if _is_placeholder_title(_title_key(paper.title)):
+        flags.append(QUALITY_FLAG_PLACEHOLDER_TITLE)
     if completeness == paper.metadata_completeness and flags == paper.quality_flags:
         return paper
     rebuilt = Paper.from_dict(paper.to_dict())
@@ -481,6 +521,19 @@ def _marker_reason(title_key: str) -> str | None:
         if title_key.startswith(prefix + " "):
             return reason
     return None
+
+
+def _is_placeholder_title(title_key: str) -> bool:
+    return _PLACEHOLDER_TITLE_PATTERN.fullmatch(title_key) is not None
+
+
+def _has_research_evidence(paper: Paper) -> bool:
+    return bool(
+        paper.authors
+        or _has_abstract(paper)
+        or paper.keywords
+        or paper.citation_count > 0
+    )
 
 
 def _plain_title(value: Any) -> str:

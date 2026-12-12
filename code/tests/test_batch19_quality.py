@@ -457,7 +457,9 @@ def test_result_contract_exposes_quality_and_source_reliability(tmp_path):
             time.sleep(0.01)
         assert status["status"] == "completed"
         source_progress = status["sources"][0]
-        assert source_progress["retained_count"] == 1
+        assert source_progress["fetched_count"] == 2
+        assert source_progress["quality_retained_count"] == 1
+        assert source_progress["deduplicated_count"] == 1
         assert source_progress["filtered_count"] == 1
         assert source_progress["elapsed_ms"] > 0
         assert source_progress["retryable"] is False

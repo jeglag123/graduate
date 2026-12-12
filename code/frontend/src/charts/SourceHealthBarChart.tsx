@@ -79,8 +79,8 @@ export function SourceHealthBarChart({
               cursor={{ fill: CHART_COLORS.surfaceStrong }}
             />
             <Bar
-              dataKey="paper_count"
-              name="保留数"
+              dataKey="quality_retained_count"
+              name="质量保留"
               unit="篇"
               minPointSize={3}
               radius={[0, 3, 3, 0]}
@@ -93,7 +93,7 @@ export function SourceHealthBarChart({
                 />
               ))}
               <LabelList
-                dataKey="paper_count"
+                dataKey="quality_retained_count"
                 position="right"
                 fill={CHART_COLORS.inkMuted}
                 fontSize={11}
@@ -137,7 +137,7 @@ export function SourceHealthBarChart({
           <li key={row.source} className="min-w-0">
             <span className="font-medium text-ink">{row.label}</span>
             <span className="ml-1">
-              {row.statusLabel} · {row.retained_count} /{" "}
+              {row.statusLabel} · {row.quality_retained_count} /{" "}
               {row.filtered_count}
             </span>
           </li>

@@ -1,4 +1,4 @@
-"""Deterministic FastAPI server for Batch 23 browser acceptance."""
+"""Deterministic FastAPI server for Batch 24 browser acceptance."""
 
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ def main() -> None:
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=Path(tempfile.mkdtemp(prefix="wenmai-batch23-")),
+        default=Path(tempfile.mkdtemp(prefix="wenmai-batch24-")),
     )
     args = parser.parse_args()
 

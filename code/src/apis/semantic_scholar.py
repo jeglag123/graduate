@@ -11,6 +11,12 @@ from typing import Any
 import requests
 
 from src.models import Paper
+from src.apis.deadline import (
+    bounded_timeout,
+    check_operation_guard,
+    sleep_before_retry,
+    validate_operation_guard,
+)
 from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
@@ -65,6 +71,8 @@ def fetch_semantic_scholar_papers(
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
     force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> list[Paper]:
     """Fetch Semantic Scholar papers for a topic and inclusive year range."""
     _validate_arguments(
@@ -79,6 +87,8 @@ def fetch_semantic_scholar_papers(
         retry_delay,
         force_refresh,
         sleep,
+        deadline,
+        stop_requested,
     )
     response_cache = ResponseCache() if cache is None else cache
     headers = _request_headers(api_key)
@@ -99,6 +109,8 @@ def fetch_semantic_scholar_papers(
                 retry_delay,
                 force_refresh,
                 sleep,
+                deadline,
+                stop_requested,
             )
 
     return _fetch_pages(
@@ -115,6 +127,8 @@ def fetch_semantic_scholar_papers(
         retry_delay,
         force_refresh,
         sleep,
+        deadline,
+        stop_requested,
     )
 
 
@@ -132,6 +146,8 @@ def _fetch_pages(
     retry_delay: float,
     force_refresh: bool,
     sleep: Callable[[float], None],
+    deadline: float | None,
+    stop_requested: Callable[[], bool] | None,
 ) -> list[Paper]:
     papers: list[Paper] = []
     seen_paper_ids: set[str] = set()
@@ -144,6 +160,7 @@ def _fetch_pages(
         len(papers) < limit
         and offset < SEMANTIC_SCHOLAR_MAX_RESULTS
     ):
+        check_operation_guard(deadline, stop_requested)
         requested_limit = min(
             SEMANTIC_SCHOLAR_MAX_PER_PAGE,
             limit - len(papers),
@@ -171,6 +188,8 @@ def _fetch_pages(
                 timeout,
                 retry_delay,
                 sleep,
+                deadline,
+                stop_requested,
             ),
             force_refresh=force_refresh,
             is_empty=_is_empty_semantic_scholar_payload,
@@ -264,6 +283,8 @@ def _validate_arguments(
     retry_delay: float,
     force_refresh: bool,
     sleep: Callable[[float], None],
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
         raise ValidationError("topic cannot be empty")
@@ -306,6 +327,7 @@ def _validate_arguments(
         raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
+    validate_operation_guard(deadline, stop_requested)
 
 
 def _is_int(value: Any) -> bool:
@@ -368,14 +390,17 @@ def _fetch_json_with_retries(
     timeout: float,
     retry_delay: float,
     sleep: Callable[[float], None],
+    deadline: float | None,
+    stop_requested: Callable[[], bool] | None,
 ) -> dict[str, Any]:
     for attempt in range(max_retries + 1):
+        check_operation_guard(deadline, stop_requested)
         try:
             response = session.get(
                 SEMANTIC_SCHOLAR_ENDPOINT,
                 params=params,
                 headers=headers,
-                timeout=timeout,
+                timeout=bounded_timeout(timeout, deadline),
             )
         except requests.exceptions.Timeout as exc:
             if attempt >= max_retries:
@@ -383,7 +408,12 @@ def _fetch_json_with_retries(
                     f"Semantic Scholar request timed out after "
                     f"{attempt + 1} attempts"
                 ) from exc
-            sleep(_retry_delay(None, attempt, retry_delay, None))
+            sleep_before_retry(
+                _retry_delay(None, attempt, retry_delay, None),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
 
         status_code = response.status_code
@@ -393,7 +423,17 @@ def _fetch_json_with_retries(
                     f"Semantic Scholar rate limit persisted after "
                     f"{attempt + 1} attempts"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if 500 <= status_code < 600:
             if attempt >= max_retries:
@@ -401,7 +441,17 @@ def _fetch_json_with_retries(
                     f"Semantic Scholar server error persisted after "
                     f"{attempt + 1} attempts: {status_code}"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if status_code in {400, 422}:
             raise ApiRequestError(

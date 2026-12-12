@@ -34,13 +34,15 @@ class InvalidSourceResultError(AcademicPlatformError):
     """Raised when an injected source fetcher violates the list contract."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class SourceFetchResult:
-    """Outcome and coverage for one configured source."""
+    """Outcome and explicitly named counts for one configured source."""
 
     source: str
     status: str
-    paper_count: int
+    fetched_count: int
+    quality_retained_count: int
+    deduplicated_count: int
     error_type: str | None = None
     error_message: str | None = None
     elapsed_ms: float = 0.0
@@ -49,19 +51,71 @@ class SourceFetchResult:
     filter_reasons: dict[str, int] = field(default_factory=dict)
     error_code: str | None = None
 
+    def __init__(
+        self,
+        source: str,
+        status: str,
+        paper_count: int | None = None,
+        error_type: str | None = None,
+        error_message: str | None = None,
+        elapsed_ms: float = 0.0,
+        retryable: bool = False,
+        filtered_count: int = 0,
+        filter_reasons: dict[str, int] | None = None,
+        error_code: str | None = None,
+        *,
+        fetched_count: int | None = None,
+        quality_retained_count: int | None = None,
+        deduplicated_count: int = 0,
+    ) -> None:
+        retained = (
+            max(0, int(quality_retained_count))
+            if quality_retained_count is not None
+            else max(0, int(paper_count or 0))
+        )
+        fetched = (
+            max(0, int(fetched_count))
+            if fetched_count is not None
+            else retained + max(0, int(filtered_count))
+        )
+        object.__setattr__(self, "source", source)
+        object.__setattr__(self, "status", status)
+        object.__setattr__(self, "fetched_count", fetched)
+        object.__setattr__(
+            self,
+            "quality_retained_count",
+            retained,
+        )
+        object.__setattr__(
+            self,
+            "deduplicated_count",
+            max(0, int(deduplicated_count)),
+        )
+        object.__setattr__(self, "error_type", error_type)
+        object.__setattr__(self, "error_message", error_message)
+        object.__setattr__(self, "elapsed_ms", float(elapsed_ms))
+        object.__setattr__(self, "retryable", bool(retryable))
+        object.__setattr__(self, "filtered_count", int(filtered_count))
+        object.__setattr__(
+            self,
+            "filter_reasons",
+            dict(filter_reasons or {}),
+        )
+        object.__setattr__(self, "error_code", error_code)
+
     @property
     def has_papers(self) -> bool:
-        return self.paper_count > 0
+        return self.quality_retained_count > 0
 
     @property
     def retained_count(self) -> int:
-        """Number of records kept after the quality gate."""
-        return self.paper_count
+        """Backward-compatible alias for quality-retained records."""
+        return self.quality_retained_count
 
     @property
-    def fetched_count(self) -> int:
-        """Number of records returned before the quality gate."""
-        return self.paper_count + self.filtered_count
+    def paper_count(self) -> int:
+        """Backward-compatible alias for quality-retained records."""
+        return self.quality_retained_count
 
 
 @dataclass
@@ -89,7 +143,14 @@ class MultiSourceFetchResult:
 
     @property
     def total_fetched(self) -> int:
-        return sum(result.paper_count for result in self.source_results)
+        return sum(result.fetched_count for result in self.source_results)
+
+    @property
+    def quality_retained_count(self) -> int:
+        return sum(
+            result.quality_retained_count
+            for result in self.source_results
+        )
 
     @property
     def unique_count(self) -> int:
@@ -352,7 +413,8 @@ def _fetch_one_source(
         return [], SourceFetchResult(
             source=source,
             status="failed",
-            paper_count=0,
+            fetched_count=0,
+            quality_retained_count=0,
             error_type=exc.__class__.__name__,
             error_message=message,
             elapsed_ms=_elapsed_ms(started),
@@ -363,7 +425,8 @@ def _fetch_one_source(
     return papers, SourceFetchResult(
         source=source,
         status=status,
-        paper_count=len(papers),
+        fetched_count=fetched_count,
+        quality_retained_count=len(papers),
         elapsed_ms=_elapsed_ms(started),
         filtered_count=filtered_count,
         filter_reasons=filter_reasons,

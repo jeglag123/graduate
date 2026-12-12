@@ -120,6 +120,11 @@ function RankingList({
                   </span>
                   <span className="min-w-0 flex-1 break-words text-xs font-medium leading-5 text-ink group-hover:text-accent-strong">
                     {rank.label}
+                    {rank.uncertain && rank.affiliations?.length ? (
+                      <span className="mt-0.5 block text-[10px] font-normal leading-4 text-ink-faint">
+                        机构：{rank.affiliations.join(" / ")}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-ink-muted">
                     <Quote size={10} strokeWidth={1.8} aria-hidden="true" />

@@ -23,6 +23,8 @@ export function ExportActions({
   isPartial,
 }: ExportActionsProps) {
   const [pending, setPending] = useState<ReportFormat | null>(null);
+  const [failedFormat, setFailedFormat] =
+    useState<ReportFormat | null>(null);
   const [notice, setNotice] = useState<{
     tone: "success" | "danger";
     message: string;
@@ -31,6 +33,7 @@ export function ExportActions({
   async function handleDownload(format: ReportFormat) {
     setPending(format);
     setNotice(null);
+    setFailedFormat(null);
     try {
       const report = await api.downloadReport(jobId, format);
       const url = URL.createObjectURL(report.blob);
@@ -53,6 +56,7 @@ export function ExportActions({
             : caught.message
           : "报告下载失败，请稍后重试。";
       setNotice({ tone: "danger", message });
+      setFailedFormat(format);
     } finally {
       setPending(null);
     }
@@ -109,6 +113,15 @@ export function ExportActions({
           )}
           {notice.message}
         </p>
+      ) : null}
+      {failedFormat ? (
+        <button
+          type="button"
+          onClick={() => void handleDownload(failedFormat)}
+          className="mt-2 inline-flex min-h-10 items-center rounded-[5px] border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+        >
+          重试下载
+        </button>
       ) : null}
     </div>
   );

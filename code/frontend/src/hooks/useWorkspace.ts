@@ -31,6 +31,7 @@ export interface WorkspaceController {
   isStarting: boolean;
   isCancelling: boolean;
   isResultLoading: boolean;
+  recoveryJobId: string | null;
   submitSearch: (payload: SearchRequestPayload) => Promise<JobResponse | null>;
   retryFailedSources: () => Promise<JobResponse | null>;
   startDemo: () => Promise<JobResponse | null>;
@@ -38,6 +39,7 @@ export interface WorkspaceController {
   restoreJob: (jobId: string) => Promise<boolean>;
   cancelCurrentJob: () => Promise<void>;
   retryPolling: () => void;
+  retryError: () => void;
   clearWorkspace: () => void;
   clearError: () => void;
 }
@@ -51,6 +53,14 @@ export function useWorkspace(): WorkspaceController {
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResultLoading, setIsResultLoading] = useState(false);
   const [isRestoringJob, setIsRestoringJob] = useState(false);
+  const [recoveryJobId, setRecoveryJobId] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : resolveInitialJobId(
+          window.location.href,
+          loadActiveJobId(),
+        ),
+  );
   const [pollRetryKey, setPollRetryKey] = useState(0);
 
   const sessionToken = useRef(0);
@@ -78,8 +88,16 @@ export function useWorkspace(): WorkspaceController {
         ) {
           return;
         }
-        setResult(null);
-        setError(workspaceErrorFromException(caught, "结果读取失败"));
+        setResult((current) =>
+          current?.job_id === jobId ? current : null,
+        );
+        setError(
+          workspaceErrorFromException(
+            caught,
+            "结果读取失败",
+            "result",
+          ),
+        );
       } finally {
         if (token === sessionToken.current) {
           setIsResultLoading(false);
@@ -106,6 +124,7 @@ export function useWorkspace(): WorkspaceController {
       const token = sessionToken.current + 1;
       sessionToken.current = token;
       activeJobId.current = jobId;
+      setRecoveryJobId(jobId);
       loadedResultJobId.current = null;
       rememberActiveJob(jobId);
       setIsRestoringJob(true);
@@ -125,6 +144,7 @@ export function useWorkspace(): WorkspaceController {
           return false;
         }
         setJob(next);
+        setRecoveryJobId(null);
         if (isTerminalFailureStatus(next.status)) {
           setResult(null);
           setError(jobFailureError(next));
@@ -144,13 +164,24 @@ export function useWorkspace(): WorkspaceController {
           caught.code !== "job_not_found"
         ) {
           setError(
-            workspaceErrorFromException(caught, "上次任务恢复失败"),
+            workspaceErrorFromException(
+              caught,
+              "上次任务恢复失败",
+              "restore",
+            ),
           );
           return false;
         }
         activeJobId.current = null;
+        setRecoveryJobId(null);
         clearActiveJob();
-        setError(workspaceErrorFromException(caught, "上次任务恢复失败"));
+        setError(
+          workspaceErrorFromException(
+            caught,
+            "上次任务恢复失败",
+            "restore",
+          ),
+        );
         return false;
       } finally {
         if (token === sessionToken.current) {
@@ -222,6 +253,7 @@ export function useWorkspace(): WorkspaceController {
               "连续三次未收到任务状态。请检查本地 API 后重试，任务仍可能在后端继续执行。",
             code: "poll_failed",
             canRetry: true,
+            retryAction: "poll",
           });
           return;
         }
@@ -265,13 +297,9 @@ export function useWorkspace(): WorkspaceController {
       const token = sessionToken.current + 1;
       const previousJobId = activeJobId.current;
       sessionToken.current = token;
-      activeJobId.current = null;
-      loadedResultJobId.current = null;
       setIsStarting(true);
       setIsResultLoading(false);
       setIsCancelling(false);
-      setJob(null);
-      setResult(null);
       setError(null);
       setPollNotice(null);
       try {
@@ -293,14 +321,18 @@ export function useWorkspace(): WorkspaceController {
           return null;
         }
         activeJobId.current = created.job_id;
+        loadedResultJobId.current = null;
+        setRecoveryJobId(null);
         rememberActiveJob(created.job_id);
         setJob(created);
+        setResult(null);
         return created;
       } catch (caught) {
         if (token !== sessionToken.current) {
           return null;
         }
         setError(workspaceErrorFromException(caught, failureTitle));
+        setPollRetryKey((value) => value + 1);
         return null;
       } finally {
         if (token === sessionToken.current) {
@@ -317,16 +349,45 @@ export function useWorkspace(): WorkspaceController {
     [startJob],
   );
 
-  const retryFailedSources = useCallback(() => {
+  const retryFailedSources = useCallback(async () => {
     const currentJobId = activeJobId.current;
     if (!currentJobId) {
-      return Promise.resolve(null);
+      return null;
     }
-    return startJob(
-      () => api.retryFailedSources(currentJobId),
-      "重试失败来源失败",
-    );
-  }, [startJob]);
+    const token = sessionToken.current + 1;
+    sessionToken.current = token;
+    setIsStarting(true);
+    setError(null);
+    setPollNotice(null);
+    try {
+      const created = await api.retryFailedSources(currentJobId);
+      if (token !== sessionToken.current) {
+        return null;
+      }
+      activeJobId.current = created.job_id;
+      loadedResultJobId.current = null;
+      setRecoveryJobId(null);
+      rememberActiveJob(created.job_id);
+      setJob(created);
+      setResult(null);
+      return created;
+    } catch (caught) {
+      if (token !== sessionToken.current) {
+        return null;
+      }
+      setError(
+        workspaceErrorFromException(
+          caught,
+          "重试失败来源失败",
+        ),
+      );
+      return null;
+    } finally {
+      if (token === sessionToken.current) {
+        setIsStarting(false);
+      }
+    }
+  }, []);
 
   const startDemo = useCallback(
     () => startJob(() => api.createDemo()),
@@ -359,6 +420,28 @@ export function useWorkspace(): WorkspaceController {
     setPollRetryKey((value) => value + 1);
   }, []);
 
+  const retryError = useCallback(() => {
+    const action = error?.retryAction;
+    if (action === "poll") {
+      retryPolling();
+      return;
+    }
+    setError(null);
+    setPollNotice(null);
+    const currentJobId = activeJobId.current;
+    if (!currentJobId) {
+      return;
+    }
+    if (action === "result") {
+      loadedResultJobId.current = currentJobId;
+      void loadResult(currentJobId, sessionToken.current);
+      return;
+    }
+    if (action === "restore") {
+      void restoreJob(currentJobId);
+    }
+  }, [error?.retryAction, loadResult, restoreJob, retryPolling]);
+
   const clearWorkspace = useCallback(() => {
     sessionToken.current += 1;
     activeJobId.current = null;
@@ -371,6 +454,7 @@ export function useWorkspace(): WorkspaceController {
     setIsCancelling(false);
     setIsResultLoading(false);
     setIsRestoringJob(false);
+    setRecoveryJobId(null);
     clearActiveJob();
   }, []);
 
@@ -401,6 +485,7 @@ export function useWorkspace(): WorkspaceController {
     isStarting,
     isCancelling,
     isResultLoading: isResultLoading || isRestoringJob,
+    recoveryJobId,
     submitSearch,
     retryFailedSources,
     startDemo,
@@ -408,6 +493,7 @@ export function useWorkspace(): WorkspaceController {
     restoreJob,
     cancelCurrentJob,
     retryPolling,
+    retryError,
     clearWorkspace,
     clearError,
   };

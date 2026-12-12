@@ -79,8 +79,9 @@ export interface CapabilitiesResponse {
 export interface SourceProgress {
   source: SourceId;
   status: SourceStatus;
-  paper_count: number;
-  retained_count: number;
+  fetched_count: number;
+  quality_retained_count: number;
+  deduplicated_count: number;
   filtered_count: number;
   filter_reasons: Record<string, number>;
   elapsed_seconds: number | null;
@@ -124,6 +125,9 @@ export interface QuerySummary {
 }
 
 export interface ResultSummary {
+  fetched_count: number;
+  quality_retained_count: number;
+  deduplicated_count: number;
   total_count: number;
   unique_count: number;
   duplicate_count: number;
@@ -138,8 +142,9 @@ export interface ResultSummary {
 export interface ResultSource {
   source: SourceId;
   status: SourceStatus;
-  paper_count: number;
-  retained_count: number;
+  fetched_count: number;
+  quality_retained_count: number;
+  deduplicated_count: number;
   filtered_count: number;
   filter_reasons: Record<string, number>;
   elapsed_ms: number;
@@ -304,6 +309,10 @@ export interface SearchResult {
   totals: {
     papers: number;
     keywords: number;
+    citations?: number;
+    authors?: number;
+    venues?: number;
+    [key: string]: number | undefined;
   };
   suggestions: Suggestion[];
   diagnostics: {
@@ -318,6 +327,7 @@ export interface SearchResult {
 export interface SourceQualityReport {
   source: SourceId;
   fetched_count: number;
+  quality_retained_count: number;
   retained_count: number;
   filtered_count: number;
   reason_counts: Record<string, number>;
@@ -327,8 +337,10 @@ export interface SourceQualityReport {
 
 export interface QualityReport {
   total_fetched_count: number;
+  total_quality_retained_count: number;
   total_retained_count: number;
   total_filtered_count: number;
+  total_deduplicated_count: number;
   reason_counts: Record<string, number>;
   sources: SourceQualityReport[];
   include_low_quality: boolean;
@@ -342,5 +354,6 @@ export interface WorkspaceErrorState {
   code?: string;
   fieldErrors?: Record<string, string>;
   canRetry?: boolean;
+  retryAction?: "poll" | "result" | "restore";
   recoverySteps?: string[];
 }

@@ -146,8 +146,9 @@ class SourceProgress(BaseModel):
         "cancelled",
         "timed_out",
     ]
-    paper_count: int = 0
-    retained_count: int = 0
+    fetched_count: int = 0
+    quality_retained_count: int = 0
+    deduplicated_count: int = 0
     filtered_count: int = 0
     filter_reasons: dict[str, int] = Field(default_factory=dict)
     elapsed_seconds: float | None = None

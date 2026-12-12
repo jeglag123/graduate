@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import networkx as nx
@@ -32,7 +32,7 @@ from src.processing import (
     deduplicate_papers,
     empty_quality_report,
 )
-from src.utils.errors import ValidationError
+from src.utils.errors import CooperativeStop, ValidationError
 
 
 @dataclass
@@ -93,6 +93,18 @@ class PipelineResult:
         return self.deduplicate_result.total_count
 
     @property
+    def fetched_count(self) -> int:
+        return self.quality_report.total_fetched_count
+
+    @property
+    def quality_retained_count(self) -> int:
+        return self.quality_report.total_quality_retained_count
+
+    @property
+    def deduplicated_count(self) -> int:
+        return self.deduplicate_result.unique_count
+
+    @property
     def unique_count(self) -> int:
         return self.deduplicate_result.unique_count
 
@@ -123,6 +135,7 @@ def run_pipeline(
     candidate_reference_count: int | None = None,
     include_low_quality: bool = False,
     quality_report: QualityReport | None = None,
+    check_stop: Any = None,
 ) -> PipelineResult:
     """Deduplicate and analyze a bounded collection without hiding failures."""
     normalized_topic = _validate_topic(topic)
@@ -142,6 +155,8 @@ def run_pipeline(
         raise ValidationError("top_n must be a positive integer")
     if not isinstance(include_low_quality, bool):
         raise ValidationError("include_low_quality must be a boolean")
+    if check_stop is not None and not callable(check_stop):
+        raise ValidationError("check_stop must be callable or None")
     if quality_report is not None and not isinstance(
         quality_report,
         QualityReport,
@@ -183,7 +198,10 @@ def run_pipeline(
     authors = _run_component(
         "authors",
         errors,
-        lambda: align_authors(unique_papers),
+        lambda: align_authors(
+            unique_papers,
+            check_stop=check_stop,
+        ),
         fallback=[],
     )
     venues = _run_component(
@@ -265,8 +283,19 @@ def run_pipeline(
         ]
 
     source_counts = _source_counts(papers, validated_sources)
+    source_results = [
+        replace(
+            source,
+            deduplicated_count=source_counts.get(source.source, 0),
+        )
+        for source in validated_sources
+    ]
+    quality_report = replace(
+        quality_report,
+        total_deduplicated_count=len(unique_papers),
+    )
     source_statuses, source_errors = _source_metadata(
-        validated_sources,
+        source_results,
         source_counts,
     )
     return PipelineResult(
@@ -294,7 +323,7 @@ def run_pipeline(
         candidate_reference_count=candidate_count,
         unmatched_citation_reasons=unmatched_reasons,
         keyword_graph_stats=dict(keyword_graph.graph),
-        source_results=list(validated_sources),
+        source_results=source_results,
         quality_report=quality_report,
         include_low_quality=include_low_quality,
     )
@@ -309,6 +338,8 @@ def _run_component(
 ) -> Any:
     try:
         value = operation()
+    except CooperativeStop:
+        raise
     except Exception as exc:
         errors[name] = _error_text(exc)
         return fallback

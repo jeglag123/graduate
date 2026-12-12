@@ -10,7 +10,11 @@ import uuid
 from typing import Any, Callable
 
 from src.pipeline import PipelineResult
-from src.utils.errors import ValidationError
+from src.utils.errors import (
+    DeadlineExceededError,
+    OperationCancelledError,
+    ValidationError,
+)
 from src.utils.export import export_report
 from web.job_models import (
     ACTIVE_STATUSES,
@@ -197,6 +201,11 @@ class JobManager:
                     "当前任务没有可重试的失败来源",
                 )
             snapshot = self._load_retry_snapshot(parent)
+            if snapshot is None:
+                raise JobRetryConflictError(
+                    "父任务完整快照不可用，不能安全合并剩余来源，请重新检索",
+                    code="retry_snapshot_unavailable",
+                )
             record = self._new_record(
                 topic=parent.topic,
                 start_year=parent.start_year,
@@ -409,6 +418,10 @@ class JobManager:
             self._expire_job(context.job_id)
         except JobCancelledError:
             self.cancel(context.job_id)
+        except DeadlineExceededError:
+            self._expire_job(context.job_id)
+        except OperationCancelledError:
+            self.cancel(context.job_id)
         except Exception as exc:
             error_code, message = classify_exception(exc, secret)
             self._fail_job(context.job_id, message, error_code)
@@ -528,8 +541,13 @@ class JobManager:
                 ):
                     if progress.status in SOURCE_ACTIVE_STATUSES:
                         progress.status = source_result.status
-                    progress.paper_count = source_result.paper_count
-                    progress.retained_count = source_result.retained_count
+                    progress.fetched_count = source_result.fetched_count
+                    progress.quality_retained_count = (
+                        source_result.quality_retained_count
+                    )
+                    progress.deduplicated_count = (
+                        source_result.deduplicated_count
+                    )
                     progress.filtered_count = source_result.filtered_count
                     progress.filter_reasons = dict(
                         source_result.filter_reasons
@@ -571,12 +589,12 @@ class JobManager:
         job_id: str,
         source_name: str,
         status: str,
-        paper_count: int,
+        fetched_count: int,
+        quality_retained_count: int,
         error: str | None = None,
         error_code: str | None = None,
         elapsed_ms: float | None = None,
         retryable: bool = False,
-        retained_count: int | None = None,
         filtered_count: int = 0,
         filter_reasons: dict[str, int] | None = None,
     ) -> None:
@@ -586,14 +604,19 @@ class JobManager:
                 return
             source = find_source(record, source_name)
             source.status = status
-            source.paper_count = max(0, int(paper_count))
+            source.fetched_count = max(0, int(fetched_count))
+            source.quality_retained_count = max(
+                0,
+                int(quality_retained_count),
+            )
             source.error = error
             source.error_code = error_code
             finish_source(
                 source,
+                fetched_count=fetched_count,
+                quality_retained_count=quality_retained_count,
                 elapsed_ms=elapsed_ms,
                 retryable=retryable,
-                retained_count=retained_count,
                 filtered_count=filtered_count,
                 filter_reasons=filter_reasons,
             )
@@ -648,7 +671,12 @@ class JobManager:
         record.progress = max(record.progress, 1)
         for source in record.sources:
             if source.status in SOURCE_ACTIVE_STATUSES:
-                finish_source(source, "failed", message, error_code)
+                finish_source(
+                    source,
+                    status="failed",
+                    error=message,
+                    error_code=error_code,
+                )
         record.errors.append(
             {
                 "code": error_code,
@@ -675,8 +703,8 @@ class JobManager:
                     if source.status in SOURCE_ACTIVE_STATUSES:
                         finish_source(
                             source,
-                            "failed",
-                            "服务重启，任务已中断",
+                            status="failed",
+                            error="服务重启，任务已中断",
                         )
                 finish_record(record)
                 self._save_record(record)
@@ -684,22 +712,28 @@ class JobManager:
     def _load_record(self, job_id: str) -> JobRecord:
         return self.store.load_record(job_id)
 
+    def _cancellation_requested(self, job_id: str) -> bool:
+        try:
+            return self.get_job(job_id).is_terminal
+        except JobNotFoundError:
+            return True
+
     def _load_retry_snapshot(
         self,
         parent: JobRecord,
     ) -> dict[str, Any] | None:
         snapshot = self.store.read_retry_snapshot(parent.job_id)
         if snapshot is not None:
-            return snapshot
-        payload = self.store.read_result(parent)
-        if payload is None:
-            return None
-        normalized = normalize_result_payload(payload)
-        return {
-            "papers": normalized.get("papers", []),
-            "citations": normalized.get("citations", []),
-            "source_results": normalized.get("sources", []),
-        }
+            papers = snapshot.get("papers")
+            citations = snapshot.get("citations")
+            source_results = snapshot.get("source_results")
+            if (
+                isinstance(papers, list)
+                and isinstance(citations, list)
+                and isinstance(source_results, list)
+            ):
+                return snapshot
+        return None
 
     def _save_record(self, record: JobRecord) -> None:
         self.store.save_record(record)

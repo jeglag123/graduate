@@ -1,5 +1,116 @@
 # 最终验收记录
 
+## Batch 24 最终审查修复验收
+
+**验收日期：** 2026-12-12
+
+**修复基线：** `d1c2ba2`
+
+**API / 前端版本：** `batch-24` / `0.24.0`
+
+**范围：** 最终审查提出的 11 类 Critical/Important 与低质量 `quality_flags` Minor；包含代码修复、性能回归、FastAPI/Vite 双入口三视口验收和重新提交。
+
+### 修复结果
+
+| 审查项 | 结果 | 主要证据 |
+|---|---|---|
+| 作者疑似链接性能与取消 | 通过 | 候选桶比较；2,000 作者 0.021894 秒，5,000 作者 0.058513 秒；子进程 5 秒回归 |
+| 质量门误删/漏删 | 通过 | Index 真实论文保留；Copyright、Front Cover、Untitled 变体识别；placeholder 独立标记 |
+| 三阶段统计口径 | 通过 | `fetched_count`、`quality_retained_count`、`deduplicated_count` 在任务、结果、概览、报告和 CSV 一致 |
+| 公开结果边界 | 通过 | 501 篇回归验证 citations/authors/venues/keywords/graphs 不引用截断外论文 |
+| 作者排行身份 | 通过 | 疑似作者连接组聚合为“身份待核验”，合并论文范围，不重复虚构排行 |
+| 绝对截止时间 | 通过 | 四源在分页、重试、退避和请求前检查同一 deadline/取消信号 |
+| 通用错误重试 | 通过 | 轮询、结果加载、分享恢复、下载失败分别重试；URL 与当前 workspace 保留 |
+| CSV 公式注入 | 通过 | 前后端对 `= + - @` 起始单元格增加安全前缀；恶意题名、作者、错误文本测试 |
+| retry 快照缺失 | 通过 | 不再退化为公开 500 篇结果；返回 409 `retry_snapshot_unavailable` |
+| 移动 SVG 命中区 | 通过 | 390px `role="button"` SVG 节点最小 52.62×48.57px |
+| 低质量标记展示 | 通过 | 开关开启后显示“低质量记录”“IEEE 前页”等 `quality_flags` |
+
+### 自动化验证
+
+```text
+cd code
+python -m pytest
+609 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+python -m pyflakes src web tests/test_batch24_contracts.py
+exit 0
+
+python -m vulture src web app.py --min-confidence 80
+no findings
+
+cd frontend
+npm test
+39 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ../..
+git diff --check
+exit 0
+```
+
+唯一警告为既有 FastAPI/Starlette TestClient 的 `httpx` 迁移提示。
+
+### 浏览器矩阵
+
+同一份 46 项检查、40 次截图断言矩阵分别在两个入口执行：
+
+- FastAPI 最新构建：`http://127.0.0.1:8043`
+- Vite 开发入口：`http://127.0.0.1:5173`
+- 视口：`1440×900`、`768×1024`、`390×844`
+
+矩阵覆盖：
+
+- 检索、高级设置、离线 demo、六类结果视图和论文详情；
+- 部分来源失败、失败来源重试合并、两类 409；
+- 分享链接、URL job/view 恢复、恢复失败重试和结果加载失败重试；
+- 轮询连续三次失败后的独立重试；
+- 报告下载失败后的独立重试；
+- 当前数据 CSV 和报告 CSV；
+- 低质量记录开关及 `quality_flags`；
+- 页面横向溢出、文字裁切、控件重叠和 `role="button"` 触控扫描。
+
+两入口均通过：
+
+- 46 项检查，其中 32 项为三视口页面级 DOM 检查；
+- 40 次截图断言落盘 38 个唯一 PNG，全部通过签名与非空检查；
+- 最小 PNG 42,277 bytes；
+- 390px SVG 节点最小触控框 52.62×48.57px；
+- 网络节点透明命中圆不影响可见节点尺寸。
+
+截图与报告：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\
+```
+
+代表性截图：
+
+- `1440x900-demo-overview.png`
+- `1440x900-partial-retry.png`
+- `1440x900-poll-retry.png`
+- `1440x900-restore-retry.png`
+- `1440x900-result-retry.png`
+- `1440x900-download-retry.png`
+- `1440x900-low-quality-flags.png`
+- `390x844-keywords.png`
+- `390x844-citations.png`
+
+### 保留边界
+
+- 真实 Crossref、OpenAlex、Semantic Scholar、arXiv 联网仍需在非受限网络复验。
+- 取消后不会再发起新页或新请求；已经进入操作系统的单个 HTTP 请求仍可能等到自身 timeout 返回。
+- 单进程线程池部署边界不变，多实例部署仍需共享队列和跨进程锁。
+
 ## Batch 23 集成验收
 
 **验收日期：** 2026-12-12

@@ -9,6 +9,12 @@ from typing import Any
 import requests
 
 from src.models import Paper
+from src.apis.deadline import (
+    bounded_timeout,
+    check_operation_guard,
+    sleep_before_retry,
+    validate_operation_guard,
+)
 from src.processing.normalize import normalize_paper_for_year_range
 from src.utils.cache import ResponseCache, build_cache_key
 from src.utils.errors import (
@@ -41,6 +47,8 @@ def fetch_openalex_papers(
     retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
     force_refresh: bool = False,
     sleep: Callable[[float], None] = time.sleep,
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> list[Paper]:
     """Fetch and normalize OpenAlex works for a topic and year range."""
     _validate_arguments(
@@ -53,6 +61,8 @@ def fetch_openalex_papers(
         retry_delay,
         force_refresh,
         sleep,
+        deadline,
+        stop_requested,
     )
     response_cache = ResponseCache() if cache is None else cache
 
@@ -70,6 +80,8 @@ def fetch_openalex_papers(
                 retry_delay,
                 force_refresh,
                 sleep,
+                deadline,
+                stop_requested,
             )
 
     return _fetch_pages(
@@ -84,6 +96,8 @@ def fetch_openalex_papers(
         retry_delay,
         force_refresh,
         sleep,
+        deadline,
+        stop_requested,
     )
 
 
@@ -99,12 +113,15 @@ def _fetch_pages(
     retry_delay: float,
     force_refresh: bool,
     sleep: Callable[[float], None],
+    deadline: float | None,
+    stop_requested: Callable[[], bool] | None,
 ) -> list[Paper]:
     cursor = "*"
     seen_cursors = {cursor}
     papers: list[Paper] = []
 
     while len(papers) < limit:
+        check_operation_guard(deadline, stop_requested)
         remaining = limit - len(papers)
         per_page = min(OPENALEX_MAX_PER_PAGE, remaining)
         params = _page_params(topic, start_year, end_year, per_page, cursor)
@@ -119,6 +136,8 @@ def _fetch_pages(
                 timeout,
                 retry_delay,
                 sleep,
+                deadline,
+                stop_requested,
             ),
             force_refresh=force_refresh,
             is_empty=_is_empty_openalex_payload,
@@ -182,6 +201,8 @@ def _validate_arguments(
     retry_delay: float,
     force_refresh: bool,
     sleep: Callable[[float], None],
+    deadline: float | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> None:
     if not isinstance(topic, str) or not topic.strip():
         raise ValidationError("topic cannot be empty")
@@ -211,6 +232,7 @@ def _validate_arguments(
         raise ValidationError("force_refresh must be a boolean")
     if not callable(sleep):
         raise ValidationError("sleep must be callable")
+    validate_operation_guard(deadline, stop_requested)
 
 
 def _is_int(value: Any) -> bool:
@@ -224,20 +246,28 @@ def _fetch_json_with_retries(
     timeout: float,
     retry_delay: float,
     sleep: Callable[[float], None],
+    deadline: float | None,
+    stop_requested: Callable[[], bool] | None,
 ) -> dict[str, Any]:
     for attempt in range(max_retries + 1):
+        check_operation_guard(deadline, stop_requested)
         try:
             response = session.get(
                 OPENALEX_ENDPOINT,
                 params=params,
-                timeout=timeout,
+                timeout=bounded_timeout(timeout, deadline),
             )
         except requests.exceptions.Timeout as exc:
             if attempt >= max_retries:
                 raise ApiTimeoutError(
                     f"OpenAlex request timed out after {attempt + 1} attempts"
                 ) from exc
-            sleep(_retry_delay(None, attempt, retry_delay, None))
+            sleep_before_retry(
+                _retry_delay(None, attempt, retry_delay, None),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
 
         status_code = response.status_code
@@ -246,7 +276,17 @@ def _fetch_json_with_retries(
                 raise RateLimitError(
                     f"OpenAlex rate limit persisted after {attempt + 1} attempts"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if 500 <= status_code < 600:
             if attempt >= max_retries:
@@ -254,7 +294,17 @@ def _fetch_json_with_retries(
                     f"OpenAlex server error persisted after "
                     f"{attempt + 1} attempts: {status_code}"
                 )
-            sleep(_retry_delay(response, attempt, retry_delay, status_code))
+            sleep_before_retry(
+                _retry_delay(
+                    response,
+                    attempt,
+                    retry_delay,
+                    status_code,
+                ),
+                deadline,
+                stop_requested,
+                sleep,
+            )
             continue
         if status_code < 200 or status_code >= 300:
             raise ApiRequestError(f"OpenAlex request failed with status {status_code}")

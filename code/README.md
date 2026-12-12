@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-23 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。最终双智能体复核由总调度员统一执行。
+Batch 1-24 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
 
 当前能力：
 
@@ -37,6 +37,10 @@ Batch 1-23 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - canonical `graphs` 结果契约、论文/关键词默认限量和明确总数；
 - 强制刷新、总超时、Semantic Scholar `include_references` 成本开关；
 - 1440×900、768×1024、390×844 全页面滚动 DOM 检查、键盘/ARIA 和实际截图验收。
+- 任务/结果/概览/CSV 统一三阶段计数；公开结果只引用已返回论文。
+- 作者疑似链接使用候选桶和协作式截止时间；2,000/5,000 作者约 0.022/0.059 秒。
+- 四源分页、重试、退避前检查绝对 deadline；轮询、结果、恢复、下载各自 retry。
+- 前后端 CSV 公式注入防护；390px SVG 节点最小命中框实测 52.62×48.57px。
 
 ## 目录
 
@@ -150,7 +154,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-23` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-24` |
 | `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -201,8 +205,9 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 ```json
 {
-  "paper_count": 41,
-  "retained_count": 41,
+  "fetched_count": 60,
+  "quality_retained_count": 41,
+  "deduplicated_count": 34,
   "filtered_count": 19,
   "filter_reasons": {
     "ieee_computer_society_front_matter": 19
@@ -261,10 +266,10 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 32 passed
+npm test -> 39 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 585 passed, 1 Starlette deprecation warning
+python -m pytest -> 609 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
@@ -273,6 +278,8 @@ python -m compileall src web app.py -> exit 0
 Batch 20 的 `frontend/tests/ui-contracts.test.mjs` 契约覆盖固定 tick 布局、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。Batch 21 继续增加可空作者、列表/代表论文无占位、五项详情完整度、空值排行过滤、筛选排序和 40px 控件测试，前端共 22 项。
 
 Batch 22-23 将前端契约扩展到 32 项，新增失败来源重试、分享链接恢复、当前数据 CSV、低质量开关、视图 ID、任务状态和结构化工作区错误。`tests/test_batch23_contracts.py` 额外验证部分失败结果保留 `error_code`。
+
+Batch 24 新增 `tests/test_batch24_contracts.py`，覆盖质量门证据组合、三阶段计数、501 篇公开边界、快照缺失、CSV 公式、四源 deadline 和作者 2,000/5,000 性能；前端契约扩展到 39 项，新增 retry action、URL 保留、身份待核验组、quality flags 和 SVG 命中区。
 
 浏览器/API 验收可用假 fetcher 重跑：
 
@@ -284,19 +291,19 @@ cd frontend
 npm run acceptance:browser
 ```
 
-脚本使用本机 Edge 和 `playwright-core`，验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、CSV 和低质量记录开关，并生成三视口截图与 DOM 报告。
+脚本使用本机 Edge 和 `playwright-core`，验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、轮询/结果/恢复/下载 retry、CSV、低质量 flags 和 SVG 触控目标，并生成三视口截图与 DOM 报告。FastAPI 与 Vite 两个入口各 46 项检查、40 次截图断言（38 个唯一 PNG）。
 
 视觉截图：
 
 - Batch 20：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`
 - Batch 21：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`，包含桌面论文视图、390px 筛选、排行和论文卡片截图。
-- Batch 23：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`，包含 1440×900、768×1024、390×844 的检索、六类视图、详情抽屉、部分失败、低质量开关和 `acceptance-report.json`。
+- Batch 24：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\` 与 `batch24-vite\`。
 
 ## 已知限制
 
 - 外部学术 API 受网络策略、限流和字段漂移影响；当前环境仍出现 WinError 10013。
 - 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程存储锁。
-- 取消会结束应用层等待，底层 HTTP 请求可能运行到自身超时。
+- 取消后不再发起新页、新请求或新退避；已经进入操作系统的单个 HTTP 请求仍可能运行到自身超时。
 - `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。
 - 结果 JSON 默认只返回前 500 篇论文和前 200 个关键词；报告导出仍使用完整 PipelineResult。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

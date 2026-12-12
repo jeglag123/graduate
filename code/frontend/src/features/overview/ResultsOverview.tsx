@@ -29,8 +29,14 @@ export function ResultsOverview({
   const metrics = [
     {
       label: "去重论文",
-      value: formatNumber(summary.unique_count),
-      detail: `原始 ${formatNumber(summary.total_count)} 篇`,
+      value: formatNumber(
+        summary.deduplicated_count ?? summary.unique_count,
+      ),
+      detail:
+        `抓取 ${formatNumber(summary.fetched_count ?? summary.total_count)} 篇` +
+        ` · 质量保留 ${formatNumber(
+          summary.quality_retained_count ?? summary.total_count,
+        )} 篇`,
       icon: FileStack,
       tone: "text-accent",
     },
