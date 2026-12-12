@@ -45,6 +45,7 @@ export interface SearchRequestPayload {
   timeout_seconds: number;
   force_refresh: boolean;
   include_references: boolean;
+  include_low_quality?: boolean;
 }
 
 export interface RecentSearch {
@@ -67,11 +68,22 @@ export interface HealthResponse {
   version: string;
 }
 
+export interface CapabilitiesResponse {
+  semantic_scholar_key_configured: boolean;
+  recommended_limit: number;
+  anonymous_rate_limit_notice: string;
+}
+
 export interface SourceProgress {
   source: SourceId;
   status: SourceStatus;
   paper_count: number;
+  retained_count: number;
+  filtered_count: number;
+  filter_reasons: Record<string, number>;
   elapsed_seconds: number | null;
+  elapsed_ms: number | null;
+  retryable: boolean;
   error: string | null;
   error_code: string | null;
 }
@@ -95,6 +107,7 @@ export interface JobResponse {
   timeout_seconds: number;
   force_refresh: boolean;
   include_references: boolean;
+  include_low_quality: boolean;
   sources: SourceProgress[];
   errors: JobError[];
   report_formats: string[];
@@ -122,7 +135,21 @@ export interface ResultSource {
   source: SourceId;
   status: SourceStatus;
   paper_count: number;
+  retained_count: number;
+  filtered_count: number;
+  filter_reasons: Record<string, number>;
+  elapsed_ms: number;
+  retryable: boolean;
   error: string | null;
+}
+
+export interface PaperMetadataCompleteness {
+  authors: boolean;
+  abstract: boolean;
+  doi: boolean;
+  venue: boolean;
+  year: boolean;
+  keywords: boolean;
 }
 
 export interface Paper {
@@ -137,6 +164,9 @@ export interface Paper {
   citation_count: number;
   source: string[];
   merged_paper_ids: string[];
+  authors_available: boolean;
+  metadata_completeness: PaperMetadataCompleteness;
+  quality_flags: string[];
 }
 
 export interface CitationRecord {
@@ -276,7 +306,27 @@ export interface SearchResult {
     readiness_messages: string[];
     unmatched_citation_reasons: Record<string, number>;
   };
+  quality_report: QualityReport;
   generated_at: string;
+}
+
+export interface SourceQualityReport {
+  source: SourceId;
+  fetched_count: number;
+  retained_count: number;
+  filtered_count: number;
+  reason_counts: Record<string, number>;
+  elapsed_ms: number;
+  retryable: boolean;
+}
+
+export interface QualityReport {
+  total_fetched_count: number;
+  total_retained_count: number;
+  total_filtered_count: number;
+  reason_counts: Record<string, number>;
+  sources: SourceQualityReport[];
+  include_low_quality: boolean;
 }
 
 export type AnalysisViewId =

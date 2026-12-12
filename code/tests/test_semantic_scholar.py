@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+import src.apis.semantic_scholar as semantic_scholar_module
 from src.apis import (
     fetch_semantic_scholar_papers as exported_fetch_semantic_scholar_papers,
 )
@@ -774,8 +775,14 @@ def test_final_timeout_failure_raises_clear_error(tmp_path):
 def test_429_retry_uses_capped_retry_after_or_exponential_fallback(
     retry_after,
     expected_delay,
+    monkeypatch,
     tmp_path,
 ):
+    monkeypatch.setattr(
+        semantic_scholar_module.random,
+        "uniform",
+        lambda _low, _high: 1.0,
+    )
     headers = {} if retry_after is None else {"Retry-After": retry_after}
     session = FakeSession(
         [

@@ -2,13 +2,19 @@
 
 ## 当前状态
 
-Batch 1-18 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
+Batch 1-19 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
 
 当前能力：
 
 - 研究主题、起止年份、四源选择和每源上限；
 - 字段级中文校验、任务创建、轮询、取消、超时和结果恢复；
 - 逐源 `success/empty/failed/cancelled/timed_out` 状态和耗时；
+- 默认论文质量门：过滤封面、目录、编委会、前页、索引、ISBN 页和出版社说明等非研究记录；
+- `quality_report` 汇总逐源抓取/保留/过滤数量、原因、真实耗时和可重试状态；
+- 从全部 `source_records` 使用真实作者字段补全去重论文，不用来源名、期刊或出版社伪造作者；
+- 稀疏但真实的研究论文保留，并通过 `authors_available`、`metadata_completeness` 和 `quality_flags` 标注；
+- Semantic Scholar 429 优先遵循 `Retry-After`，否则使用带抖动的指数退避并自动重试一次；
+- `GET /api/capabilities` 提供 Key 配置状态和匿名限流提示，不返回 Key；
 - 本地 fixture 离线 demo；
 - 概览、趋势、关键词、引用、选题和论文六个结果视图；
 - Recharts 趋势/关键词/来源健康图，以及可键盘操作的轻量 SVG 网络；
@@ -132,7 +138,8 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-18` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-19` |
+| `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
@@ -151,9 +158,12 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
   "limit_per_source": 20,
   "timeout_seconds": 30,
   "force_refresh": false,
-  "include_references": true
+  "include_references": true,
+  "include_low_quality": false
 }
 ```
+
+`include_low_quality` 默认 `false`，仅作为后续“包含低质量记录”高级选项的后端入口，当前主界面不暴露。
 
 任务状态：
 
@@ -178,6 +188,14 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 ```json
 {
+  "paper_count": 41,
+  "retained_count": 41,
+  "filtered_count": 19,
+  "filter_reasons": {
+    "ieee_computer_society_front_matter": 19
+  },
+  "elapsed_ms": 842.371,
+  "retryable": false,
   "error_code": "network_restricted",
   "error": "当前环境限制了外部学术 API 的网络访问。请在普通 PowerShell 中从仓库根目录运行 code\\start.ps1；如果系统仍拦截套接字，请使用离线 demo 完成功能验收。"
 }
@@ -227,11 +245,11 @@ git diff --check
 npm test -> 9 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 567 passed, 1 Starlette deprecation warning
+python -m pytest -> 578 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
-`tests/test_web_jobs.py`、`tests/test_web_api.py` 和 `tests/test_final_repair.py` 覆盖成功、部分失败、分析组件错误、全失败、取消、超时、lifespan 恢复、导入无副作用、孤儿结果、任务保留、demo、报告、引用方向、单图契约和搜索选项。`frontend/tests/ui-contracts.test.mjs` 覆盖引用语义、诊断、搜索选项、趋势表、Tab ARIA、触控目标、自环、sticky 偏移和 localStorage 恢复。
+`tests/test_batch19_quality.py` 覆盖 19 条 IEEE Computer Society 前页、ISBN 页、真实缺作者论文保留、多来源作者补全、质量报告、真实计时、可重试状态、S2 429 单次重试/抖动、capabilities 不泄露 Key、API/旧结果契约和 Batch 22 参数。其余 Web/前端测试继续覆盖任务、报告、分析视图和交互契约。
 
 ## 已知限制
 

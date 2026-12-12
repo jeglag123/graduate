@@ -4,7 +4,7 @@
 
 **远端：** `https://github.com/jeglag123/graduate.git`
 
-**计划：** `doc/DEVELOPMENT_BATCH_PLAN.md`
+**计划：** `doc/OPTIMIZATION_BATCH_PLAN_V2.md`
 
 ## 状态说明
 
@@ -35,7 +35,7 @@
 | 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
 | 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
-| 19 | 数据质量、作者补全与来源可靠性 | PENDING | - | - |
+| 19 | 数据质量、作者补全与来源可靠性 | DONE | 本批次提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 20 | 图表与交互网络图升级 | PENDING | - | - |
 | 21 | 论文、作者与元数据呈现 | PENDING | - | - |
 | 22 | 失败重试与实用功能拓展 | PENDING | - | - |
@@ -1164,4 +1164,72 @@ exit 0
 - 单进程线程池仍不支持多实例共享队列；
 - `Author.aliases` 跨来源归并未在本轮低风险范围内实施；
 - 768px 六类分析视图截图仍未补齐，不影响本轮代码/数据修复验收。
+
+### Batch 19：数据质量、作者补全与来源可靠性
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- 本批次提交：新增默认论文质量门、质量报告、多来源作者补全、来源真实耗时/可重试状态、Semantic Scholar 429 单次重试、capabilities 接口和前端来源健康展示。
+
+**实现：**
+
+- 新增 `src/processing/quality.py`：`PaperQualityEvaluator` 过滤封面、目录、编委会、前页、索引、ISBN 页和出版社说明；仅在标题、来源/期刊/出版社关系、作者、摘要/关键词和引用数同时满足条件时过滤 `IEEE Computer Society` 前页。
+- 正常但缺作者的研究论文保留，并通过 `authors_available=false`、`metadata_completeness` 与 `quality_flags` 标注。
+- 去重前和去重后均从所有 `source_records` 的真实 author 字段补全作者；出版社、期刊和来源名不会进入作者列表。
+- `SourceFetchResult`、`MultiSourceFetchResult`、`PipelineResult`、任务状态和结果 API 增加质量报告、抓取/保留/过滤数、原因、`elapsed_ms` 和 `retryable`。
+- 所有来源耗时使用 `perf_counter` 测量；失败来源同样保留真实耗时。
+- Semantic Scholar 默认仅自动重试一次；429 优先使用 `Retry-After`，否则使用带抖动的指数退避，最终 429 标记 `retryable=true`。Web runner 显式保留这一次重试预算。
+- 新增 `GET /api/capabilities`，只返回 `semantic_scholar_key_configured`、`recommended_limit` 和 `anonymous_rate_limit_notice`，环境 Key 不出现在响应中。
+- 前端来源健康显示保留/过滤数量、毫秒耗时和可重试状态；未配置 Key 时在侧栏显示克制提示。
+- `include_low_quality` 已贯穿搜索请求、任务记录、runner 和 Pipeline，默认关闭，暂不增加界面开关，留给 Batch 22。
+- 旧结果通过 `normalize_result_payload` 补齐质量字段和默认报告，保持 API/前端兼容。
+
+**TDD 记录：**
+
+先新增 `tests/test_batch19_quality.py`，观察到 8 个预期失败：60 条样本未过滤、缺少 `include_low_quality`、作者未从 source records 回填、来源无计时/可重试字段、S2 默认重试 3 次、缺少抖动、capabilities 404、API 来源契约缺字段。实现后补测公开旧结果无 `raw` 的 19 条 IEEE 前页、Web runner S2 重试预算、旧结果兼容；逐项转绿。
+
+**真实样本回归：**
+
+使用当前 `computer` 的 60 条公开结果重新运行质量门：过滤 20 条（19 条 `IEEE Computer Society` 前页 + 1 条 ISBN 页），保留 40 条；`Computers and Artificial Intelligence` 作为真实缺作者论文保留并标记 metadata incomplete。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+9 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+578 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+浏览器烟测：FastAPI 生产构建在 `http://127.0.0.1:8000` 启动；桌面和 390×844 移动端离线演示均显示逐源“保留/过滤/耗时”、来源图表和匿名 Key 提示；移动端 `scrollWidth == clientWidth`，无页面级横向溢出。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理。
+
+**Batch 20 交接：**
+
+- 来源健康已提供 `retained_count`、`filtered_count`、`filter_reasons`、`elapsed_ms` 和 `retryable`，可直接作为来源图表升级的数据契约；
+- `Paper.quality_flags` / `metadata_completeness` 可供 Batch 21 的论文完整度筛选与详情展示使用；
+- Batch 22 已有后端 `include_low_quality` 参数和旧任务默认值，无需修改质量门本身。
 

@@ -22,6 +22,8 @@ class Paper:
     raw: dict[str, Any]
     merged_paper_ids: list[str]
     source_records: list[dict[str, Any]]
+    metadata_completeness: dict[str, bool]
+    quality_flags: list[str]
 
     def __init__(
         self,
@@ -38,6 +40,8 @@ class Paper:
         raw: dict[str, Any] | None = None,
         merged_paper_ids: list[str] | None = None,
         source_records: list[dict[str, Any]] | None = None,
+        metadata_completeness: dict[str, bool] | None = None,
+        quality_flags: list[str] | None = None,
     ) -> None:
         self.paper_id = paper_id
         self.doi = doi
@@ -58,10 +62,35 @@ class Paper:
             if source_records is None
             else deepcopy(source_records)
         )
+        self.metadata_completeness = (
+            {
+                "authors": bool(self.authors),
+                "abstract": bool(self.abstract and self.abstract.strip()),
+                "doi": bool(self.doi and self.doi.strip()),
+                "venue": bool(self.venue and self.venue.strip()),
+                "year": self.year is not None,
+                "keywords": bool(self.keywords),
+            }
+            if metadata_completeness is None
+            else {
+                str(key): bool(value)
+                for key, value in metadata_completeness.items()
+            }
+        )
+        self.quality_flags = (
+            [] if quality_flags is None else list(quality_flags)
+        )
+
+    @property
+    def authors_available(self) -> bool:
+        """Whether at least one real author name is available."""
+        return bool(self.authors)
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dictionary."""
-        return asdict(self)
+        data = asdict(self)
+        data["authors_available"] = self.authors_available
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Paper":
@@ -80,4 +109,6 @@ class Paper:
             raw=data.get("raw", {}),
             merged_paper_ids=data.get("merged_paper_ids", []),
             source_records=data.get("source_records", []),
+            metadata_completeness=data.get("metadata_completeness"),
+            quality_flags=data.get("quality_flags", []),
         )

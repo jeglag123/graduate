@@ -23,9 +23,14 @@ from src.apis.aggregator import SourceFetchResult
 from src.models import Author, Citation, Keyword, Paper, Venue
 from src.processing import (
     DeduplicateResult,
+    QualityReport,
     align_authors,
     align_venues,
+    annotate_metadata_completeness,
+    apply_quality_gate,
+    complete_paper_authors,
     deduplicate_papers,
+    empty_quality_report,
 )
 from src.utils.errors import ValidationError
 
@@ -61,6 +66,8 @@ class PipelineResult:
     )
     keyword_graph_stats: dict[str, Any] = field(default_factory=dict)
     source_results: list[SourceFetchResult] = field(default_factory=list)
+    quality_report: QualityReport = field(default_factory=empty_quality_report)
+    include_low_quality: bool = False
 
     def __post_init__(self) -> None:
         if self.citation_record_count == 0 and self.citations:
@@ -114,6 +121,8 @@ def run_pipeline(
     source_results: list[SourceFetchResult] | None = None,
     citation_unmatched_reasons: Mapping[str, int] | None = None,
     candidate_reference_count: int | None = None,
+    include_low_quality: bool = False,
+    quality_report: QualityReport | None = None,
 ) -> PipelineResult:
     """Deduplicate and analyze a bounded collection without hiding failures."""
     normalized_topic = _validate_topic(topic)
@@ -131,7 +140,30 @@ def run_pipeline(
     )
     if not _is_positive_int(top_n):
         raise ValidationError("top_n must be a positive integer")
+    if not isinstance(include_low_quality, bool):
+        raise ValidationError("include_low_quality must be a boolean")
+    if quality_report is not None and not isinstance(
+        quality_report,
+        QualityReport,
+    ):
+        raise ValidationError(
+            "quality_report must be a QualityReport or None"
+        )
 
+    if quality_report is None:
+        quality_gate = apply_quality_gate(
+            papers,
+            include_low_quality=include_low_quality,
+        )
+        papers = quality_gate.papers
+        quality_report = quality_gate.report
+    else:
+        papers = [
+            annotate_metadata_completeness(
+                complete_paper_authors(paper)
+            )
+            for paper in papers
+        ]
     deduplicate_result = deduplicate_papers(papers)
     unique_papers = deduplicate_result.unique_papers
     remapped_citations, local_unmatched = _remap_citations(
@@ -263,6 +295,8 @@ def run_pipeline(
         unmatched_citation_reasons=unmatched_reasons,
         keyword_graph_stats=dict(keyword_graph.graph),
         source_results=list(validated_sources),
+        quality_report=quality_report,
+        include_low_quality=include_low_quality,
     )
 
 

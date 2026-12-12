@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import random
 import time
 from collections.abc import Callable
 from typing import Any
@@ -38,9 +39,15 @@ SEMANTIC_SCHOLAR_MAX_PER_PAGE = 100
 # Nested references materially increase response size and request cost. They
 # are opt-in so ordinary topic searches do not spend that budget by default.
 DEFAULT_TIMEOUT_SECONDS = 10.0
-DEFAULT_MAX_RETRIES = 2
+DEFAULT_MAX_RETRIES = 1
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 60.0
+ANONYMOUS_RECOMMENDED_LIMIT = 20
+AUTHENTICATED_RECOMMENDED_LIMIT = 100
+ANONYMOUS_RATE_LIMIT_NOTICE = (
+    "未配置 Semantic Scholar Key，公共额度可能触发 429。"
+    "系统会优先遵循 Retry-After，自动重试一次；建议匿名查询每源不超过 20 条。"
+)
 
 
 def fetch_semantic_scholar_papers(
@@ -334,6 +341,25 @@ def _request_headers(api_key: str | None) -> dict[str, str]:
     return {} if not cleaned else {"x-api-key": cleaned}
 
 
+def semantic_scholar_key_configured() -> bool:
+    """Return whether an environment key exists without exposing its value."""
+    return bool(os.environ.get("S2_API_KEY", "").strip())
+
+
+def semantic_scholar_capabilities() -> dict[str, Any]:
+    """Return public Semantic Scholar limits without returning the API key."""
+    configured = semantic_scholar_key_configured()
+    return {
+        "semantic_scholar_key_configured": configured,
+        "recommended_limit": (
+            AUTHENTICATED_RECOMMENDED_LIMIT
+            if configured
+            else ANONYMOUS_RECOMMENDED_LIMIT
+        ),
+        "anonymous_rate_limit_notice": ANONYMOUS_RATE_LIMIT_NOTICE,
+    }
+
+
 def _fetch_json_with_retries(
     session: Any,
     params: dict[str, Any],
@@ -486,19 +512,18 @@ def _retry_delay(
     retry_delay: float,
     status_code: int | None,
 ) -> float:
-    fallback = min(
-        MAX_RETRY_AFTER_SECONDS,
-        retry_delay * (2 ** min(attempt, 16)),
-    )
-    if status_code != 429 or response is None:
-        return fallback
+    if status_code == 429 and response is not None:
+        retry_after = response.headers.get("Retry-After")
+        try:
+            seconds = float(retry_after)
+        except (TypeError, ValueError):
+            pass
+        else:
+            return max(0.0, min(seconds, MAX_RETRY_AFTER_SECONDS))
 
-    retry_after = response.headers.get("Retry-After")
-    try:
-        seconds = float(retry_after)
-    except (TypeError, ValueError):
-        return fallback
-    return max(0.0, min(seconds, MAX_RETRY_AFTER_SECONDS))
+    exponential = retry_delay * (2 ** min(attempt, 16))
+    jittered = exponential * random.uniform(0.8, 1.2)
+    return min(MAX_RETRY_AFTER_SECONDS, max(0.0, jittered))
 
 
 def _is_empty_semantic_scholar_payload(payload: Any) -> bool:

@@ -6,10 +6,12 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from inspect import Parameter, signature
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Callable, Mapping
 
 from src.apis import (
     SourceFetchResult,
+    build_quality_report_from_source_results,
     extract_citations_with_diagnostics,
     fetch_arxiv_papers,
     fetch_crossref_papers,
@@ -18,6 +20,7 @@ from src.apis import (
 )
 from src.models import Citation, Paper
 from src.pipeline import PipelineResult, run_pipeline
+from src.processing import apply_quality_gate
 from src.utils.errors import ValidationError
 from web.job_models import (
     JobExecutionContext,
@@ -74,6 +77,7 @@ class PipelineRunner:
             thread_name_prefix="web-source",
         )
         futures: dict[Future[list[Paper]], str] = {}
+        source_started_at: dict[str, float] = {}
         completed = 0
         statuses: list[SourceFetchResult] = []
         papers: list[Paper] = []
@@ -90,6 +94,7 @@ class PipelineRunner:
                     remaining,
                 )
                 futures[future] = source
+                source_started_at[source] = perf_counter()
 
             pending = set(futures)
             while pending:
@@ -105,31 +110,54 @@ class PipelineRunner:
                     raise JobTimedOutError("任务超过总超时预算")
                 for future in done:
                     source = futures[future]
+                    elapsed_ms = _elapsed_ms(source_started_at[source])
                     try:
-                        source_papers = future.result()
-                        if not isinstance(source_papers, list):
+                        fetched_papers = future.result()
+                        if not isinstance(fetched_papers, list):
                             raise RuntimeError(
                                 f"{source} 执行器必须返回 Paper 列表"
                             )
                         if any(
                             not isinstance(paper, Paper)
-                            for paper in source_papers
+                            for paper in fetched_papers
                         ):
                             raise RuntimeError(
                                 f"{source} 执行器返回了非 Paper 数据"
                             )
-                        source_papers = source_papers[: context.limit_per_source]
-                        status = "success" if source_papers else "empty"
+                        fetched_papers = fetched_papers[
+                            : context.limit_per_source
+                        ]
+                        quality = apply_quality_gate(
+                            fetched_papers,
+                            include_low_quality=context.include_low_quality,
+                        )
+                        source_papers = quality.papers
+                        status = "success" if fetched_papers else "empty"
                         papers.extend(source_papers)
                         result = SourceFetchResult(
                             source=source,
                             status=status,
                             paper_count=len(source_papers),
+                            elapsed_ms=elapsed_ms,
+                            filtered_count=(
+                                quality.report.total_filtered_count
+                            ),
+                            filter_reasons=dict(
+                                quality.report.reason_counts
+                            ),
                         )
                         context.source_finished(
                             source,
                             status,
                             len(source_papers),
+                            elapsed_ms=elapsed_ms,
+                            retained_count=len(source_papers),
+                            filtered_count=(
+                                quality.report.total_filtered_count
+                            ),
+                            filter_reasons=dict(
+                                quality.report.reason_counts
+                            ),
                         )
                     except Exception as exc:
                         error_code, message = classify_exception(
@@ -142,6 +170,10 @@ class PipelineRunner:
                             paper_count=0,
                             error_type=exc.__class__.__name__,
                             error_message=message,
+                            elapsed_ms=elapsed_ms,
+                            retryable=bool(
+                                getattr(exc, "retryable", False)
+                            ),
                         )
                         context.source_finished(
                             source,
@@ -149,6 +181,10 @@ class PipelineRunner:
                             0,
                             message,
                             error_code,
+                            elapsed_ms=elapsed_ms,
+                            retryable=bool(
+                                getattr(exc, "retryable", False)
+                            ),
                         )
                     statuses.append(result)
                     completed += 1
@@ -174,6 +210,11 @@ class PipelineRunner:
                 candidate_reference_count=(
                     extraction.candidate_reference_count
                 ),
+                include_low_quality=context.include_low_quality,
+                quality_report=build_quality_report_from_source_results(
+                    statuses,
+                    include_low_quality=context.include_low_quality,
+                ),
             )
             if context.remaining_seconds <= 0:
                 raise JobTimedOutError("任务超过总超时预算")
@@ -189,17 +230,59 @@ class PipelineRunner:
         citations = _load_demo_citations(
             self.demo_fixture_dir / "sample_citations.json"
         )
+        quality = apply_quality_gate(
+            papers,
+            include_low_quality=context.include_low_quality,
+        )
+        papers = quality.papers
+        quality_by_source = {
+            report.source: report for report in quality.report.sources
+        }
         source_results: list[SourceFetchResult] = []
         for source in context.sources:
+            started = perf_counter()
             count = _demo_source_count(papers, source)
             status = "success" if count else "empty"
+            elapsed_ms = _elapsed_ms(started)
+            source_quality = quality_by_source.get(source)
             context.source_started(source)
-            context.source_finished(source, status, count)
+            context.source_finished(
+                source,
+                status,
+                count,
+                elapsed_ms=elapsed_ms,
+                retained_count=(
+                    source_quality.retained_count
+                    if source_quality is not None
+                    else count
+                ),
+                filtered_count=(
+                    source_quality.filtered_count
+                    if source_quality is not None
+                    else 0
+                ),
+                filter_reasons=(
+                    source_quality.reason_counts
+                    if source_quality is not None
+                    else {}
+                ),
+            )
             source_results.append(
                 SourceFetchResult(
                     source=source,
                     status=status,
                     paper_count=count,
+                    elapsed_ms=elapsed_ms,
+                    filtered_count=(
+                        source_quality.filtered_count
+                        if source_quality is not None
+                        else 0
+                    ),
+                    filter_reasons=(
+                        source_quality.reason_counts
+                        if source_quality is not None
+                        else {}
+                    ),
                 )
             )
         context.stage("analyzing", 85)
@@ -211,6 +294,8 @@ class PipelineRunner:
             citations,
             source_results=source_results,
             candidate_reference_count=len(citations),
+            include_low_quality=context.include_low_quality,
+            quality_report=quality.report,
         )
         context.stage("serializing", 95)
         return result
@@ -226,9 +311,15 @@ def _invoke_fetcher(
     if _supports_keyword(fetcher, "timeout"):
         kwargs["timeout"] = max(0.01, remaining_seconds)
     if _supports_keyword(fetcher, "max_retries"):
-        kwargs["max_retries"] = 0
+        kwargs["max_retries"] = (
+            1 if source == "semantic_scholar" else 0
+        )
     if _supports_keyword(fetcher, "retry_delay"):
-        kwargs["retry_delay"] = 0
+        kwargs["retry_delay"] = (
+            max(0.01, min(1.0, remaining_seconds / 4))
+            if source == "semantic_scholar"
+            else 0
+        )
     if _supports_keyword(fetcher, "force_refresh"):
         kwargs["force_refresh"] = context.force_refresh
     elif context.force_refresh:
@@ -248,6 +339,10 @@ def _invoke_fetcher(
         context.limit_per_source,
         **kwargs,
     )
+
+
+def _elapsed_ms(started: float) -> float:
+    return max(0.001, round((perf_counter() - started) * 1000, 3))
 
 
 def _supports_keyword(fetcher: Callable[..., Any], name: str) -> bool:

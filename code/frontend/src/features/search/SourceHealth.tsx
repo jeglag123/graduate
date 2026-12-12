@@ -18,6 +18,7 @@ import {
 } from "../../lib/format";
 import { getSourceDefinition } from "../../lib/sources";
 import type {
+  CapabilitiesResponse,
   SourceId,
   SourceProgress,
   SourceStatus,
@@ -34,6 +35,7 @@ interface SourceHealthProps {
   progress: SourceProgress[];
   isDemo?: boolean;
   embedded?: boolean;
+  capabilities?: CapabilitiesResponse | null;
 }
 
 export function SourceHealth({
@@ -41,6 +43,7 @@ export function SourceHealth({
   progress,
   isDemo = false,
   embedded = false,
+  capabilities = null,
 }: SourceHealthProps) {
   const headingId = useId();
   const rows =
@@ -50,7 +53,12 @@ export function SourceHealth({
           source,
           status: "queued",
           paper_count: 0,
+          retained_count: 0,
+          filtered_count: 0,
+          filter_reasons: {},
           elapsed_seconds: null,
+          elapsed_ms: null,
+          retryable: false,
           error: null,
           error_code: null,
         }));
@@ -116,7 +124,7 @@ export function SourceHealth({
                     >
                       {source.status === "success" ||
                       source.status === "empty"
-                        ? `${source.paper_count} 篇 · ${formatDuration(source.elapsed_seconds)}`
+                        ? `${source.retained_count} 保留 · ${source.filtered_count} 过滤 · ${formatSourceElapsed(source.elapsed_ms, source.elapsed_seconds)}`
                         : source.status === "running"
                           ? "正在等待响应"
                           : source.status === "queued"
@@ -124,7 +132,8 @@ export function SourceHealth({
                             : friendlySourceError(
                                 source.error,
                                 source.error_code,
-                              )}
+                              ) +
+                              (source.retryable ? " · 可重试" : "")}
                     </p>
                   </div>
                 </div>
@@ -149,8 +158,33 @@ export function SourceHealth({
           <SourceHealthBarChart rows={rows} />
         </Suspense>
       ) : null}
+      {capabilities &&
+      capabilities.semantic_scholar_key_configured === false &&
+      selectedSources.includes("semantic_scholar") ? (
+        <p className="mt-3 border-t border-line pt-3 text-[10px] leading-4 text-ink-faint">
+          Semantic Scholar 未配置 Key。公共额度可能限流，建议每源{" "}
+          {capabilities.recommended_limit} 条；429 会自动重试一次。
+        </p>
+      ) : null}
     </section>
   );
+}
+
+function formatSourceElapsed(
+  elapsedMs: number | null,
+  elapsedSeconds: number | null,
+): string {
+  const milliseconds =
+    elapsedMs ?? (
+      elapsedSeconds === null ? null : elapsedSeconds * 1000
+    );
+  if (milliseconds === null) {
+    return "耗时未记录";
+  }
+  if (milliseconds < 1000) {
+    return `${Math.max(1, Math.round(milliseconds))} ms`;
+  }
+  return formatDuration(milliseconds / 1000);
 }
 
 function friendlySourceError(

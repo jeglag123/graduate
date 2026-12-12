@@ -59,7 +59,12 @@ class SourceProgressState:
     source: str
     status: str = "queued"
     paper_count: int = 0
+    retained_count: int = 0
+    filtered_count: int = 0
+    filter_reasons: dict[str, int] = field(default_factory=dict)
     elapsed_seconds: float | None = None
+    elapsed_ms: float | None = None
+    retryable: bool = False
     error: str | None = None
     error_code: str | None = None
     _started_monotonic: float | None = field(default=None, repr=False)
@@ -69,7 +74,12 @@ class SourceProgressState:
             "source": self.source,
             "status": self.status,
             "paper_count": self.paper_count,
+            "retained_count": self.retained_count,
+            "filtered_count": self.filtered_count,
+            "filter_reasons": dict(sorted(self.filter_reasons.items())),
             "elapsed_seconds": self.elapsed_seconds,
+            "elapsed_ms": self.elapsed_ms,
+            "retryable": self.retryable,
             "error": self.error,
             "error_code": self.error_code,
         }
@@ -80,7 +90,31 @@ class SourceProgressState:
             source=str(data["source"]),
             status=str(data.get("status", "queued")),
             paper_count=int(data.get("paper_count", 0)),
+            retained_count=int(
+                data.get(
+                    "retained_count",
+                    data.get("paper_count", 0),
+                )
+            ),
+            filtered_count=int(data.get("filtered_count", 0)),
+            filter_reasons={
+                str(reason): int(count)
+                for reason, count in (
+                    data.get("filter_reasons", {}).items()
+                    if isinstance(
+                        data.get("filter_reasons"),
+                        Mapping,
+                    )
+                    else ()
+                )
+                if isinstance(reason, str)
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count >= 0
+            },
             elapsed_seconds=optional_float(data.get("elapsed_seconds")),
+            elapsed_ms=optional_float(data.get("elapsed_ms")),
+            retryable=bool(data.get("retryable", False)),
             error=optional_str(data.get("error")),
             error_code=optional_str(data.get("error_code")),
         )
@@ -104,6 +138,7 @@ class JobRecord:
     include_references: bool
     is_demo: bool
     created_at: str
+    include_low_quality: bool = False
     started_at: str | None = None
     finished_at: str | None = None
     duration_seconds: float | None = None
@@ -129,6 +164,7 @@ class JobRecord:
             "timeout_seconds": self.timeout_seconds,
             "force_refresh": self.force_refresh,
             "include_references": self.include_references,
+            "include_low_quality": self.include_low_quality,
             "is_demo": self.is_demo,
             "created_at": self.created_at,
             "started_at": self.started_at,
@@ -165,6 +201,9 @@ class JobRecord:
             include_references=bool(
                 data.get("include_references", True)
             ),
+            include_low_quality=bool(
+                data.get("include_low_quality", False)
+            ),
             is_demo=bool(data.get("is_demo", False)),
             created_at=str(data.get("created_at", utc_now())),
             started_at=optional_str(data.get("started_at")),
@@ -200,6 +239,7 @@ class JobExecutionContext:
     timeout_seconds: float
     force_refresh: bool
     include_references: bool
+    include_low_quality: bool
     is_demo: bool
     api_key: str | None
     report_dir: Path
@@ -219,6 +259,11 @@ class JobExecutionContext:
         paper_count: int,
         error: str | None = None,
         error_code: str | None = None,
+        elapsed_ms: float | None = None,
+        retryable: bool = False,
+        retained_count: int | None = None,
+        filtered_count: int = 0,
+        filter_reasons: dict[str, int] | None = None,
     ) -> None:
         self._manager._source_finished(
             self.job_id,
@@ -227,6 +272,11 @@ class JobExecutionContext:
             paper_count,
             error,
             error_code,
+            elapsed_ms,
+            retryable,
+            retained_count,
+            filtered_count,
+            filter_reasons,
         )
 
     @property
@@ -246,6 +296,11 @@ def finish_source(
     status: str | None = None,
     error: str | None = None,
     error_code: str | None = None,
+    elapsed_ms: float | None = None,
+    retryable: bool = False,
+    retained_count: int | None = None,
+    filtered_count: int = 0,
+    filter_reasons: dict[str, int] | None = None,
 ) -> None:
     if status is not None:
         source.status = status
@@ -253,13 +308,36 @@ def finish_source(
         source.error = error
     if error_code is not None:
         source.error_code = error_code
+    source.retained_count = (
+        max(0, int(retained_count))
+        if retained_count is not None
+        else max(source.retained_count, source.paper_count)
+    )
+    if filtered_count is not None:
+        source.filtered_count = max(0, int(filtered_count))
+    if filter_reasons is not None:
+        source.filter_reasons = {
+            str(reason): max(0, int(count))
+            for reason, count in filter_reasons.items()
+            if isinstance(reason, str)
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+        }
+    if elapsed_ms is not None:
+        source.elapsed_ms = max(0.0, float(elapsed_ms))
+        source.elapsed_seconds = source.elapsed_ms / 1000
+        source.retryable = bool(retryable)
     if source._started_monotonic is not None:
         source.elapsed_seconds = max(
             0.0,
             time.monotonic() - source._started_monotonic,
         )
+        if source.elapsed_ms is None:
+            source.elapsed_ms = source.elapsed_seconds * 1000
     elif source.elapsed_seconds is None:
-        source.elapsed_seconds = 0.0
+        source.elapsed_seconds = (
+            (source.elapsed_ms or 0.0) / 1000
+        )
 
 
 def finish_record(record: JobRecord) -> None:

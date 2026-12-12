@@ -13,6 +13,10 @@ from typing import Any
 
 from src.models import Paper
 from src.processing.normalize import _clean_doi
+from src.processing.quality import (
+    annotate_metadata_completeness,
+    complete_paper_authors,
+)
 from src.utils.errors import ValidationError
 
 
@@ -89,7 +93,10 @@ def deduplicate_papers(papers: list[Paper]) -> DeduplicateResult:
             suspected_duplicate_groups=[],
         )
 
-    ordered_papers = sorted(papers, key=_paper_stable_key)
+    ordered_papers = [
+        complete_paper_authors(paper)
+        for paper in sorted(papers, key=_paper_stable_key)
+    ]
     normalized_dois = [
         _normalize_doi(paper.doi) for paper in ordered_papers
     ]
@@ -353,8 +360,9 @@ def _group_sort_key(group: list[int], papers: list[Paper]) -> tuple[Any, ...]:
 
 def _merge_group(group: list[Paper]) -> Paper:
     if len(group) == 1:
-        return group[0]
+        return complete_paper_authors(group[0])
 
+    group = [complete_paper_authors(paper) for paper in group]
     representative = min(group, key=_representative_key)
     sources = sorted(
         {
@@ -372,7 +380,7 @@ def _merge_group(group: list[Paper]) -> Paper:
         for paper in group
         if (doi := _normalize_doi(paper.doi)) is not None
     ]
-    return Paper(
+    merged = Paper(
         paper_id=representative.paper_id,
         doi=normalized_dois[0] if normalized_dois else None,
         title=representative.title,
@@ -405,7 +413,13 @@ def _merge_group(group: list[Paper]) -> Paper:
         raw=deepcopy(representative.raw),
         merged_paper_ids=_merge_trace_ids(group),
         source_records=_merge_source_records(group),
+        quality_flags=_ordered_unique(
+            flag
+            for paper in group
+            for flag in paper.quality_flags
+        ),
     )
+    return annotate_metadata_completeness(merged)
 
 
 def _merge_trace_ids(group: list[Paper]) -> list[str]:

@@ -7,6 +7,7 @@ from inspect import Parameter, signature
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 from urllib.parse import unquote, urlparse
 
@@ -15,7 +16,14 @@ from src.apis.crossref import fetch_crossref_papers
 from src.apis.openalex import fetch_openalex_papers
 from src.apis.semantic_scholar import fetch_semantic_scholar_papers
 from src.models import Citation, Paper, SUPPORTED_SOURCES
-from src.processing import DeduplicateResult, deduplicate_papers
+from src.processing import (
+    DeduplicateResult,
+    QualityReport,
+    SourceQualityReport,
+    apply_quality_gate,
+    deduplicate_papers,
+    empty_quality_report,
+)
 from src.utils.errors import AcademicPlatformError, ValidationError
 
 
@@ -35,10 +43,24 @@ class SourceFetchResult:
     paper_count: int
     error_type: str | None = None
     error_message: str | None = None
+    elapsed_ms: float = 0.0
+    retryable: bool = False
+    filtered_count: int = 0
+    filter_reasons: dict[str, int] = field(default_factory=dict)
 
     @property
     def has_papers(self) -> bool:
         return self.paper_count > 0
+
+    @property
+    def retained_count(self) -> int:
+        """Number of records kept after the quality gate."""
+        return self.paper_count
+
+    @property
+    def fetched_count(self) -> int:
+        """Number of records returned before the quality gate."""
+        return self.paper_count + self.filtered_count
 
 
 @dataclass
@@ -59,6 +81,10 @@ class MultiSourceFetchResult:
     unmatched_citation_reasons: dict[str, int] = field(
         default_factory=dict
     )
+    quality_report: QualityReport = field(
+        default_factory=empty_quality_report
+    )
+    include_low_quality: bool = False
 
     @property
     def total_fetched(self) -> int:
@@ -142,6 +168,7 @@ def fetch_papers(
     *,
     fetchers: Mapping[str, SourceFetcher] | None = None,
     force_refresh: bool = False,
+    include_low_quality: bool = False,
 ) -> MultiSourceFetchResult:
     """Fetch, normalize, deduplicate, and summarize selected academic sources."""
     normalized_sources = _validate_inputs(
@@ -153,6 +180,8 @@ def fetch_papers(
     )
     if not isinstance(force_refresh, bool):
         raise ValidationError("force_refresh must be a boolean")
+    if not isinstance(include_low_quality, bool):
+        raise ValidationError("include_low_quality must be a boolean")
     active_fetchers = (
         dict(DEFAULT_SOURCE_FETCHERS)
         if fetchers is None
@@ -184,6 +213,7 @@ def fetch_papers(
                 end_year,
                 limit_per_source,
                 force_refresh,
+                include_low_quality,
             )
             for source in normalized_sources
         }
@@ -215,6 +245,11 @@ def fetch_papers(
         unmatched_citation_reasons=dict(
             citation_extraction.unmatched_citation_reasons
         ),
+        quality_report=build_quality_report_from_source_results(
+            statuses,
+            include_low_quality=include_low_quality,
+        ),
+        include_low_quality=include_low_quality,
     )
 
 
@@ -278,7 +313,12 @@ def _fetch_one_source(
     end_year: int,
     limit_per_source: int,
     force_refresh: bool,
+    include_low_quality: bool,
 ) -> tuple[list[Paper], SourceFetchResult]:
+    started = perf_counter()
+    fetched_count = 0
+    filtered_count = 0
+    filter_reasons: dict[str, int] = {}
     try:
         fetch_args = (topic, start_year, end_year, limit_per_source)
         if force_refresh:
@@ -298,6 +338,14 @@ def _fetch_one_source(
                 f"{source} fetcher must return only Paper instances"
             )
         papers = papers[:limit_per_source]
+        fetched_count = len(papers)
+        quality_result = apply_quality_gate(
+            papers,
+            include_low_quality=include_low_quality,
+        )
+        papers = quality_result.papers
+        filtered_count = quality_result.report.total_filtered_count
+        filter_reasons = dict(quality_result.report.reason_counts)
     except Exception as exc:
         message = str(exc).strip() or exc.__class__.__name__
         return [], SourceFetchResult(
@@ -306,13 +354,59 @@ def _fetch_one_source(
             paper_count=0,
             error_type=exc.__class__.__name__,
             error_message=message,
+            elapsed_ms=_elapsed_ms(started),
+            retryable=bool(getattr(exc, "retryable", False)),
         )
 
-    status = "success" if papers else "empty"
+    status = "success" if fetched_count else "empty"
     return papers, SourceFetchResult(
         source=source,
         status=status,
         paper_count=len(papers),
+        elapsed_ms=_elapsed_ms(started),
+        filtered_count=filtered_count,
+        filter_reasons=filter_reasons,
+    )
+
+
+def _elapsed_ms(started: float) -> float:
+    return max(0.001, round((perf_counter() - started) * 1000, 3))
+
+
+def build_quality_report_from_source_results(
+    source_results: list[SourceFetchResult],
+    *,
+    include_low_quality: bool,
+) -> QualityReport:
+    sources = [
+        SourceQualityReport(
+            source=result.source,
+            fetched_count=result.fetched_count,
+            retained_count=result.retained_count,
+            filtered_count=result.filtered_count,
+            reason_counts=dict(sorted(result.filter_reasons.items())),
+            elapsed_ms=result.elapsed_ms,
+            retryable=result.retryable,
+        )
+        for result in source_results
+    ]
+    reason_counts: dict[str, int] = {}
+    for result in source_results:
+        for reason, count in result.filter_reasons.items():
+            reason_counts[reason] = reason_counts.get(reason, 0) + count
+    return QualityReport(
+        total_fetched_count=sum(
+            source.fetched_count for source in sources
+        ),
+        total_retained_count=sum(
+            source.retained_count for source in sources
+        ),
+        total_filtered_count=sum(
+            source.filtered_count for source in sources
+        ),
+        reason_counts=dict(sorted(reason_counts.items())),
+        sources=sources,
+        include_low_quality=include_low_quality,
     )
 
 

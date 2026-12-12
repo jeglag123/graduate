@@ -61,6 +61,13 @@ def normalize_paper(raw: dict[str, Any], source: str) -> Paper:
     )
 
 
+def extract_authors(raw: dict[str, Any], source: str) -> list[str]:
+    """Extract only real author fields from one normalized source record."""
+    if not isinstance(raw, dict):
+        raise ValidationError("raw must be a dictionary")
+    return _extract_authors(raw, _normalize_source(source))
+
+
 def normalize_paper_for_year_range(
     raw: dict[str, Any],
     source: str,

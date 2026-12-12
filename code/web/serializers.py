@@ -13,6 +13,7 @@ import networkx as nx
 from src.analysis import graph_to_edge_table, graph_to_node_table
 from src.models import Author, Citation, Keyword, Paper, Venue
 from src.pipeline import PipelineResult
+from src.processing import empty_quality_report
 
 
 DEFAULT_RESULT_PAPER_LIMIT = 500
@@ -45,6 +46,9 @@ def serialize_job(job: Any) -> dict[str, Any]:
         "timeout_seconds": job.timeout_seconds,
         "force_refresh": job.force_refresh,
         "include_references": job.include_references,
+        "include_low_quality": bool(
+            getattr(job, "include_low_quality", False)
+        ),
         "sources": [serialize_source_progress(source) for source in job.sources],
         "errors": list(job.errors),
         "report_formats": sorted(
@@ -57,13 +61,27 @@ def serialize_job(job: Any) -> dict[str, Any]:
 
 def serialize_source_progress(source: Any) -> dict[str, Any]:
     """Serialize one source progress record."""
+    paper_count = int(getattr(source, "paper_count", 0))
     return {
         "source": source.source,
         "status": source.status,
-        "paper_count": source.paper_count,
-        "elapsed_seconds": source.elapsed_seconds,
-        "error": source.error,
-        "error_code": source.error_code,
+        "paper_count": paper_count,
+        "retained_count": int(
+            getattr(source, "retained_count", paper_count)
+        ),
+        "filtered_count": int(
+            getattr(source, "filtered_count", 0)
+        ),
+        "filter_reasons": dict(
+            sorted(
+                (getattr(source, "filter_reasons", None) or {}).items()
+            )
+        ),
+        "elapsed_seconds": getattr(source, "elapsed_seconds", None),
+        "elapsed_ms": getattr(source, "elapsed_ms", None),
+        "retryable": bool(getattr(source, "retryable", False)),
+        "error": getattr(source, "error", None),
+        "error_code": getattr(source, "error_code", None),
     }
 
 
@@ -81,6 +99,13 @@ def serialize_pipeline_result(
     citation_graph = serialize_graph(result.citation_graph, directed=True)
     bounded_papers = result.papers[: max(0, int(paper_limit))]
     bounded_keywords = result.keywords[: max(0, int(keyword_limit))]
+    source_results = {
+        source.source: source for source in result.source_results
+    }
+    quality_sources = {
+        source.source: source
+        for source in result.quality_report.sources
+    }
     return {
         "job_id": job_id,
         "status": status,
@@ -109,6 +134,37 @@ def serialize_pipeline_result(
                     "success" if result.source_counts.get(source, 0) else "empty",
                 ),
                 "paper_count": result.source_counts.get(source, 0),
+                "retained_count": (
+                    quality_sources[source].retained_count
+                    if source in quality_sources
+                    else source_results[source].retained_count
+                    if source in source_results
+                    else result.source_counts.get(source, 0)
+                ),
+                "filtered_count": (
+                    quality_sources[source].filtered_count
+                    if source in quality_sources
+                    else 0
+                ),
+                "filter_reasons": (
+                    dict(
+                        sorted(
+                            quality_sources[source].reason_counts.items()
+                        )
+                    )
+                    if source in quality_sources
+                    else {}
+                ),
+                "elapsed_ms": (
+                    source_results[source].elapsed_ms
+                    if source in source_results
+                    else 0.0
+                ),
+                "retryable": (
+                    source_results[source].retryable
+                    if source in source_results
+                    else False
+                ),
                 "error": result.source_errors.get(source),
             }
             for source in sorted(
@@ -148,6 +204,7 @@ def serialize_pipeline_result(
                 sorted(result.unmatched_citation_reasons.items())
             ),
         },
+        "quality_report": result.quality_report.to_dict(),
         "generated_at": utc_now_iso(),
     }
 
@@ -177,6 +234,13 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "papers": paper_limit,
         "keywords": keyword_limit,
     }
+    if not isinstance(normalized.get("quality_report"), dict):
+        normalized["quality_report"] = empty_quality_report().to_dict()
+    normalized["papers"] = [
+        _normalize_legacy_paper(paper)
+        for paper in normalized["papers"]
+    ]
+    _normalize_legacy_sources(normalized)
     if not isinstance(normalized.get("totals"), dict):
         unique_count = (
             summary.get("unique_count")
@@ -192,6 +256,51 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "keywords": len(raw_keywords),
         }
     return normalized
+
+
+def _normalize_legacy_paper(paper: Any) -> Any:
+    if not isinstance(paper, dict):
+        return paper
+    normalized = dict(paper)
+    authors = normalized.get("authors")
+    authors_available = bool(
+        isinstance(authors, list) and authors
+    )
+    normalized["authors_available"] = authors_available
+    completeness = normalized.get("metadata_completeness")
+    if not isinstance(completeness, dict):
+        normalized["metadata_completeness"] = {
+            "authors": authors_available,
+            "abstract": bool(normalized.get("abstract")),
+            "doi": bool(normalized.get("doi")),
+            "venue": bool(normalized.get("venue")),
+            "year": normalized.get("year") is not None,
+            "keywords": bool(normalized.get("keywords")),
+        }
+    flags = normalized.get("quality_flags")
+    normalized["quality_flags"] = (
+        flags if isinstance(flags, list) else []
+    )
+    return normalized
+
+
+def _normalize_legacy_sources(payload: dict[str, Any]) -> None:
+    sources = payload.get("sources")
+    if not isinstance(sources, list):
+        payload["sources"] = []
+        return
+    normalized_sources = []
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        normalized = dict(source)
+        normalized.setdefault("retained_count", normalized.get("paper_count", 0))
+        normalized.setdefault("filtered_count", 0)
+        normalized.setdefault("filter_reasons", {})
+        normalized.setdefault("elapsed_ms", 0.0)
+        normalized.setdefault("retryable", False)
+        normalized_sources.append(normalized)
+    payload["sources"] = normalized_sources
 
 
 def _non_negative_int(value: Any, fallback: int) -> int:
@@ -216,6 +325,9 @@ def serialize_paper(paper: Paper) -> dict[str, Any]:
         "citation_count": paper.citation_count,
         "source": list(paper.source),
         "merged_paper_ids": list(paper.merged_paper_ids),
+        "authors_available": paper.authors_available,
+        "metadata_completeness": dict(paper.metadata_completeness),
+        "quality_flags": list(paper.quality_flags),
     }
 
 

@@ -38,9 +38,9 @@ export function SourceHealthBarChart({
   return (
     <div className="mt-4 border-t border-line pt-4">
       <div
-        className="h-[154px] w-full"
+        className="h-[174px] w-full"
         role="img"
-        aria-label="各数据来源返回论文数，颜色区分成功、空结果与失败"
+        aria-label="各数据来源保留与质量过滤论文数，颜色区分成功、空结果与失败"
       >
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
@@ -73,7 +73,7 @@ export function SourceHealthBarChart({
             />
             <Bar
               dataKey="paper_count"
-              name="论文数"
+              name="保留数"
               unit="篇"
               minPointSize={3}
               radius={[0, 3, 3, 0]}
@@ -87,6 +87,21 @@ export function SourceHealthBarChart({
               ))}
               <LabelList
                 dataKey="paper_count"
+                position="right"
+                fill={CHART_COLORS.inkMuted}
+                fontSize={11}
+              />
+            </Bar>
+            <Bar
+              dataKey="filtered_count"
+              name="过滤数"
+              unit="篇"
+              fill={CHART_COLORS.warning}
+              radius={[0, 3, 3, 0]}
+              isAnimationActive={false}
+            >
+              <LabelList
+                dataKey="filtered_count"
                 position="right"
                 fill={CHART_COLORS.inkMuted}
                 fontSize={11}
@@ -108,8 +123,8 @@ export function SourceHealthBarChart({
               }}
               aria-hidden="true"
             />
-            {row.label} · {sourceStatusLabel(row.status)} ·{" "}
-            {row.paper_count} 篇
+            {row.label} · {sourceStatusLabel(row.status)} · 保留{" "}
+            {row.retained_count} · 过滤 {row.filtered_count}
           </li>
         ))}
       </ul>

@@ -138,6 +138,7 @@ class JobManager:
             timeout_seconds=timeout,
             force_refresh=request.force_refresh,
             include_references=request.include_references,
+            include_low_quality=request.include_low_quality,
             is_demo=False,
         )
         api_key = (
@@ -165,6 +166,7 @@ class JobManager:
             timeout_seconds=self.default_timeout_seconds,
             force_refresh=False,
             include_references=False,
+            include_low_quality=False,
             is_demo=True,
         )
         with self._lock:
@@ -247,6 +249,7 @@ class JobManager:
         timeout_seconds: float,
         force_refresh: bool,
         include_references: bool,
+        include_low_quality: bool,
         is_demo: bool,
     ) -> JobRecord:
         return JobRecord(
@@ -265,6 +268,7 @@ class JobManager:
             timeout_seconds=timeout_seconds,
             force_refresh=force_refresh,
             include_references=include_references,
+            include_low_quality=include_low_quality,
             is_demo=is_demo,
             created_at=utc_now(),
         )
@@ -312,6 +316,7 @@ class JobManager:
             timeout_seconds=record.timeout_seconds,
             force_refresh=record.force_refresh,
             include_references=record.include_references,
+            include_low_quality=record.include_low_quality,
             is_demo=is_demo,
             api_key=api_key,
             report_dir=self.store.report_dir(record.job_id),
@@ -451,17 +456,25 @@ class JobManager:
                 )
                 if (
                     progress is not None
-                    and progress.status in SOURCE_ACTIVE_STATUSES
                 ):
-                    progress.status = source_result.status
+                    if progress.status in SOURCE_ACTIVE_STATUSES:
+                        progress.status = source_result.status
                     progress.paper_count = source_result.paper_count
+                    progress.retained_count = source_result.retained_count
+                    progress.filtered_count = source_result.filtered_count
+                    progress.filter_reasons = dict(
+                        source_result.filter_reasons
+                    )
+                    progress.elapsed_ms = source_result.elapsed_ms
+                    progress.elapsed_seconds = (
+                        source_result.elapsed_ms / 1000
+                    )
+                    progress.retryable = source_result.retryable
                     progress.error = source_result.error_message
                     if progress.error_code is None:
                         progress.error_code = error_code_for_message(
                             source_result.error_message
                         )
-                    if progress.elapsed_seconds is None:
-                        progress.elapsed_seconds = 0.0
             finish_record(record)
             self._save_record(record)
 
@@ -492,6 +505,11 @@ class JobManager:
         paper_count: int,
         error: str | None = None,
         error_code: str | None = None,
+        elapsed_ms: float | None = None,
+        retryable: bool = False,
+        retained_count: int | None = None,
+        filtered_count: int = 0,
+        filter_reasons: dict[str, int] | None = None,
     ) -> None:
         with self._lock:
             record = self._load_record(job_id)
@@ -502,7 +520,14 @@ class JobManager:
             source.paper_count = max(0, int(paper_count))
             source.error = error
             source.error_code = error_code
-            finish_source(source)
+            finish_source(
+                source,
+                elapsed_ms=elapsed_ms,
+                retryable=retryable,
+                retained_count=retained_count,
+                filtered_count=filtered_count,
+                filter_reasons=filter_reasons,
+            )
             self._save_record(record)
 
     def _expire_job(self, job_id: str) -> None:

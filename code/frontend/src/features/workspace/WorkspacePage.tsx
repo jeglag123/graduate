@@ -9,6 +9,7 @@ import {
 import { Button } from "../../components/ui/Button";
 import { WorkspaceErrorPanel } from "../../components/feedback/WorkspaceErrorPanel";
 import type { WorkspaceController } from "../../hooks/useWorkspace";
+import { useCapabilities } from "../../hooks/useCapabilities";
 import {
   clearRecentSearches,
   loadRecentSearches,
@@ -43,6 +44,7 @@ export function WorkspacePage({
   const [recent, setRecent] = useState<RecentSearch[]>(() =>
     loadRecentSearches(),
   );
+  const capabilities = useCapabilities();
   const resultJobId = workspace.result?.job_id;
 
   useEffect(() => {
@@ -197,6 +199,7 @@ export function WorkspacePage({
           selectedSources={draft.sources}
           progress={workspace.job?.sources ?? []}
           isDemo={workspace.job?.is_demo}
+          capabilities={capabilities}
         />
 
         <section

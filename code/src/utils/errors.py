@@ -16,10 +16,16 @@ class SerializationError(AcademicPlatformError):
 class ApiRequestError(AcademicPlatformError):
     """Raised when an academic API request fails."""
 
+    retryable = False
+
 
 class RateLimitError(ApiRequestError):
     """Raised when an academic API remains rate-limited after retries."""
 
+    retryable = True
+
 
 class ApiTimeoutError(ApiRequestError):
     """Raised when an academic API request times out after retries."""
+
+    retryable = True

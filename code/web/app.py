@@ -10,16 +10,23 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from src.apis.semantic_scholar import semantic_scholar_capabilities
 from web.jobs import (
     JobManager,
     JobNotFoundError,
     JobResultUnavailableError,
 )
-from web.schemas import HealthResponse, JobResponse, ResultResponse, SearchRequest
+from web.schemas import (
+    CapabilitiesResponse,
+    HealthResponse,
+    JobResponse,
+    ResultResponse,
+    SearchRequest,
+)
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-18"
+API_VERSION = "batch-19"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
@@ -79,6 +86,13 @@ def create_app(
             "service": "wenmai-api",
             "version": API_VERSION,
         }
+
+    @app.get(
+        "/api/capabilities",
+        response_model=CapabilitiesResponse,
+    )
+    async def capabilities() -> dict[str, Any]:
+        return semantic_scholar_capabilities()
 
     @app.post(
         "/api/search",

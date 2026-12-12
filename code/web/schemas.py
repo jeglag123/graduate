@@ -26,6 +26,7 @@ class SearchRequest(BaseModel):
     timeout_seconds: float | None = None
     force_refresh: bool = False
     include_references: bool = True
+    include_low_quality: bool = False
     semantic_scholar_api_key: SecretStr | None = None
 
     @model_validator(mode="before")
@@ -119,6 +120,13 @@ class SearchRequest(BaseModel):
             raise ValueError("include_references 必须是布尔值")
         return value
 
+    @field_validator("include_low_quality")
+    @classmethod
+    def validate_include_low_quality(cls, value: bool) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError("include_low_quality 必须是布尔值")
+        return value
+
     @model_validator(mode="after")
     def validate_year_order(self):
         if self.start_year > self.end_year:
@@ -136,6 +144,7 @@ class SearchRequest(BaseModel):
             "timeout_seconds": self.timeout_seconds,
             "force_refresh": self.force_refresh,
             "include_references": self.include_references,
+            "include_low_quality": self.include_low_quality,
         }
 
 
@@ -153,7 +162,12 @@ class SourceProgress(BaseModel):
         "timed_out",
     ]
     paper_count: int = 0
+    retained_count: int = 0
+    filtered_count: int = 0
+    filter_reasons: dict[str, int] = Field(default_factory=dict)
     elapsed_seconds: float | None = None
+    elapsed_ms: float | None = None
+    retryable: bool = False
     error: str | None = None
     error_code: str | None = None
 
@@ -182,6 +196,7 @@ class JobResponse(BaseModel):
     timeout_seconds: float
     force_refresh: bool
     include_references: bool
+    include_low_quality: bool = False
     sources: list[SourceProgress] = Field(default_factory=list)
     errors: list[dict[str, str]] = Field(default_factory=list)
     report_formats: list[str] = Field(default_factory=list)
@@ -207,6 +222,7 @@ class ResultResponse(BaseModel):
     totals: dict[str, int]
     suggestions: list[dict[str, Any]]
     diagnostics: dict[str, Any]
+    quality_report: dict[str, Any]
     generated_at: str
 
 
@@ -216,3 +232,11 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
     version: str
+
+
+class CapabilitiesResponse(BaseModel):
+    """Public runtime capabilities without credentials."""
+
+    semantic_scholar_key_configured: bool
+    recommended_limit: int
+    anonymous_rate_limit_notice: str

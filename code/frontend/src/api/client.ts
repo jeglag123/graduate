@@ -1,4 +1,5 @@
 import type {
+  CapabilitiesResponse,
   HealthResponse,
   JobResponse,
   SearchRequestPayload,
@@ -48,6 +49,12 @@ export class ApiError extends Error {
 export const api = {
   health(signal?: AbortSignal): Promise<HealthResponse> {
     return requestJson<HealthResponse>("/api/health", { signal });
+  },
+
+  capabilities(signal?: AbortSignal): Promise<CapabilitiesResponse> {
+    return requestJson<CapabilitiesResponse>("/api/capabilities", {
+      signal,
+    });
   },
 
   createSearch(payload: SearchRequestPayload): Promise<JobResponse> {
