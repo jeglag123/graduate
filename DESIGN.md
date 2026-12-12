@@ -123,14 +123,27 @@
 - 每项保留题名、期刊、年份、来源、DOI、被引次数和紧凑的元数据完整度标记。
 - 作者字段为空时不渲染作者行，不使用“作者信息待补充”等重复占位；题名、期刊、年份和来源仍独立可核查。
 - 移动端元数据和来源标签自然换行。
+- 首屏默认显示 6 篇，提供“查看更多 6 篇”和“查看全部论文”；页脚明确显示“当前显示 X / 共 Y 条”。
 
 ### 论文筛选与排行
 
 - 论文清单提供年份、来源、最低被引、元数据完整度和排序方式五个控件；控件最小高度为 40px。
-- 排序支持引用数从高到低、年份从新到旧、完整度优先和题名顺序；所有并列项使用题名和 paper_id 稳定排序。
+- 排序支持引用数从高到低、年份从新到旧、完整度优先、题名顺序和“与当前方向相关度”；所有并列项使用题名和 paper_id 稳定排序。
+- 方向相关度只在存在 direction scope 时可用；无方向范围时选项禁用，并显示“从方向卡片筛选到论文后可用”。
+- 方向相关度公式固定为：关键词重叠 30% + 题名/摘要命中 15% + 关键词图邻接 15% + 引用支持 15% + 年份新近度 10% + 元数据完整度 15%。分数为 0–1 相对相关度，不显示为概率。
+- 每篇方向范围内论文显示匹配关键词、匹配理由和两位小数相对分数；重复 DOI 或 paper_id 只保留元数据、引用和年份更优的一条。
 - 作者与期刊排行只读取当前结果中后端返回的 `authors` / `venues`，并与当前返回论文的 `paper_ids` 取交集；空名称和没有可见论文的实体不会进入排行。
 - 排行默认显示前 5 项，点击作者或期刊进入该实体对应的论文筛选范围，再次点击或使用“清除范围”恢复。
 - 筛选区在 390px 下改为单列，所有标签和排行名称允许换行，不使用内部横向滚动或固定最小宽度。
+
+### 结果密度与方向待办
+
+- 论文清单默认显示 20 条，提供“加载更多 20 条”和每页 20/50/100 选择；关键词表默认显示 30 条；引用关系表默认显示 12 条；核心论文默认显示 6 条。
+- 所有受控列表使用共享 `useVisibleItems` 与 `PaginationFooter`，始终显示“当前显示 X / 共 Y”，不得静默截断。
+- 方向卡片提供“加入待办/已加入”切换；待办以 `jobId + directionId` 去重，保存类型、标题、关键词、代表论文、论文范围、加入时间和来源查询。
+- “待办”入口同时出现在桌面侧栏和顶部操作区，面板在桌面为右侧抽屉、移动端为底部面板；支持移除、清空、打开原分析、跳转论文范围。
+- 待办只写入浏览器 `localStorage`，刷新后恢复；不依赖账号，不发送到服务端。
+- 待办面板使用 `role="dialog"`、Escape 关闭、焦点循环、背景 `inert` 和关闭后焦点恢复；390px 面板宽度与页面滚动宽度不得溢出。
 
 ### 结果视图导航
 
@@ -336,6 +349,18 @@
 8. 失败来源重试快照去掉 `raw` 和 `source_records`，保留作者、关键词、摘要、来源、引用计数和分析所需标识，避免完整上游响应造成磁盘膨胀。
 9. 版本更新为 `batch-30` / `0.30.0`；正式 8000 继续只保留三源 Uvicorn 服务。
 
+## Batch 31 实现状态
+
+1. 新增共享 `lib/pagination.ts`、`hooks/useVisibleItems.ts` 和 `ui/PaginationFooter.tsx`；论文默认 20 条并支持 20/50/100，关键词默认 30 条，引用表默认 12 条，核心论文默认 6 条，均显示当前显示/总数和加载更多。
+2. 方向卡片支持加入待办或取消已加入；`lib/directionTodos.ts` 以 `jobId + directionId` 去重并持久化到 `localStorage`，保存方向类型、关键词、代表论文、论文范围、来源查询和加入时间。
+3. 顶部操作区和桌面侧栏新增“待办”入口；右侧/底部面板支持移除、清空、打开原分析、跳转论文范围、刷新恢复、Escape、焦点循环和背景 `inert`。
+4. 方向卡片“筛选到论文”继续保留关键词与论文范围，并把 `direction` 写入 URL；刷新后可从结果中的 `direction_recommendations` 重建 scope。
+5. 新增 `lib/directionRelevance.ts`，公式为 `0.30 keyword + 0.15 title/abstract + 0.15 graph adjacency + 0.15 citation + 0.10 recency + 0.15 metadata`；删除重复 DOI/paper_id 后按分数、关键词命中、邻接、引用、年份、完整度和题名/ID 稳定排序。
+6. 论文页在方向范围内默认选择“与当前方向相关度”，每篇显示相对分数、匹配关键词和中文理由；无方向范围时禁用并解释。
+7. 1440/1160/1024/768/390 五档视口六视图布局通过；390px 待办面板 `0–390px`、页面 `scrollWidth=390`，桌面与移动截图非空。
+8. 正式 8000 三源真实样本：`software testing`，2021–2026，每源 20 条；三源各成功 20 条，去重 48 篇，论文首屏 20/48、关键词 30/200、核心论文 6/48，方向 6 个、相关论文 30 条。
+9. 版本更新为 `batch-31` / `0.31.0`；保留正式 8000 单端口，不启动 5173/8043。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
@@ -348,7 +373,10 @@
 - `code/frontend/src/features/topics/DirectionRelatedPapers.tsx`：代表论文、相关论文理由、DOI 与详情入口。
 - `code/frontend/src/features/topics/LegacyTopicList.tsx`：旧任务仅有 `suggestions` 时的兼容展示。
 - `code/frontend/src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和紧凑完整度状态。
+- `code/frontend/src/components/ui/PaginationFooter.tsx`、`hooks/useVisibleItems.ts`、`lib/pagination.ts`：共享首屏数量、加载更多和当前显示/总数。
+- `code/frontend/src/features/papers/PaperListItem.tsx`、`PaperResultToolbar.tsx`、`PaperSelectionBanners.tsx`：论文行、计数工具条和方向/排行范围提示。
 - `code/frontend/src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：论文详情内容和五项完整度清单。
+- `code/frontend/src/features/todos/DirectionTodoPanel.tsx`：本地待办持久化面板和原分析/论文范围入口。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
@@ -356,6 +384,8 @@
 - `code/frontend/src/lib/paperCollection.ts`：论文搜索、筛选、稳定排序和当前结果作者/期刊排行。
 - `code/frontend/src/lib/analysisViewIds.ts`：六类视图 ID、类型和 URL 守卫。
 - `code/frontend/src/lib/directionScope.ts`：方向到论文范围的稳定 ID、关键词和论文 ID 集合。
+- `code/frontend/src/lib/directionTodos.ts`：待办字段、校验、去重与 localStorage。
+- `code/frontend/src/lib/directionRelevance.ts`：方向相关度公式、理由、去重和稳定排序。
 - `code/frontend/src/lib/jobState.ts`：任务/来源状态判断。
 - `code/frontend/src/lib/workspaceErrors.ts`：API 与任务失败恢复状态。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。

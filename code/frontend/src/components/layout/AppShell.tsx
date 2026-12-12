@@ -3,6 +3,7 @@ import {
   CircleOff,
   FileText,
   GitFork,
+  ListTodo,
   LoaderCircle,
   Search,
   Wifi,
@@ -21,6 +22,8 @@ interface AppShellProps {
   analysisAvailable: boolean;
   onSelectView: (view: AnalysisViewId) => void;
   onNewSearch: () => void;
+  todoCount?: number;
+  onOpenTodos?: () => void;
 }
 
 export function AppShell({
@@ -30,6 +33,8 @@ export function AppShell({
   analysisAvailable,
   onSelectView,
   onNewSearch,
+  todoCount = 0,
+  onOpenTodos = () => {},
 }: AppShellProps) {
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -87,6 +92,26 @@ export function AppShell({
               );
             })}
           </nav>
+          <nav
+            className="mt-3 flex w-full flex-col items-center"
+            aria-label="候选事项"
+          >
+            <button
+              type="button"
+              onClick={onOpenTodos}
+              className="side-nav-item relative"
+              aria-label="打开方向待办"
+              title="方向待办"
+            >
+              <ListTodo size={18} strokeWidth={1.8} aria-hidden="true" />
+              <span className="sr-only">待办</span>
+              {todoCount > 0 ? (
+                <span className="absolute right-0.5 top-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-citation px-1 text-[9px] font-semibold leading-none text-white">
+                  {todoCount > 99 ? "99+" : todoCount}
+                </span>
+              ) : null}
+            </button>
+          </nav>
           <div className="mt-auto flex flex-col items-center gap-1.5">
             <a
               href="/docs"
@@ -130,7 +155,7 @@ export function AppShell({
                     className="flex min-h-10 min-w-0 items-center truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   >
                     文脉
-                    <span className="ml-2 font-normal text-ink-muted">
+                    <span className="ml-2 hidden font-normal text-ink-muted sm:inline">
                       Research Atlas
                     </span>
                   </a>
@@ -142,6 +167,25 @@ export function AppShell({
 
               <div className="flex shrink-0 items-center gap-2">
                 <ServiceHealthBadge health={health} />
+                <button
+                  type="button"
+                  onClick={onOpenTodos}
+                  className="relative inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                  aria-label="打开方向待办"
+                  title="方向待办"
+                >
+                  <ListTodo
+                    size={14}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                  <span>待办</span>
+                  {todoCount > 0 ? (
+                    <span className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-citation px-1 text-[9px] font-semibold leading-none text-white">
+                      {todoCount > 99 ? "99+" : todoCount}
+                    </span>
+                  ) : null}
+                </button>
                 <button
                   type="button"
                   onClick={onNewSearch}

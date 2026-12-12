@@ -48,6 +48,7 @@
 | 28 | 新兴方向、交叉方向与相关论文推荐 | DONE | 本批提交 | `npm test` → 51 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 640 passed；demo 与正式 8000 真实小样本方向/相关论文/论文范围验收通过；`compileall`、`git diff --check` → exit 0 |
 | 29 | 移除 Semantic Scholar，保留三源运行 | DONE | 本批提交 | `npm test` → 54 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 563 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 | 30 | 最终审查遗留修复（三源版本） | DONE | 本批提交 | `npm test` → 55 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 575 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图、隔离重试矩阵 40 截图断言通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
+| 31 | 结果分页、方向待办与关键词相关论文 | DONE | 本批提交 | `npm test` → 64 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 575 passed；正式 8000 真实三源 20/20/20，48 篇；五档视口、分页、待办刷新、相关度排序通过；`compileall`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1609,6 +1610,80 @@ exit 0
 - 截图：
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 31：结果分页、方向待办与关键词相关论文
+
+**状态：** DONE
+
+**完成时间：** 2026-12-13
+
+**基线：** `88e2daf`
+
+**实现：**
+
+- 新增共享 `lib/pagination.ts`、`hooks/useVisibleItems.ts` 和 `components/ui/PaginationFooter.tsx`；论文默认 20 条并支持 20/50/100，关键词 30 条，引用边 12 条，核心论文 6 条。
+- 所有受控列表显示“当前显示 X / 共 Y”，提供加载更多/查看更多；论文加载步长随每页选择变化，其余保持固定步长。
+- 新增 `lib/directionTodos.ts` 与 `useDirectionTodos`，以 `jobId + directionId` 去重；保存方向 ID/标题/类型/关键词、代表论文、论文范围、加入时间和来源查询。
+- 方向卡片支持“加入待办/已加入”；顶部操作区和桌面侧栏新增“待办”入口，右侧/底部面板支持移除、清空、打开原分析、跳转论文范围、刷新恢复、Escape、焦点循环和背景 `inert`。
+- 新增 `lib/directionRelevance.ts`，综合关键词重叠、题名/摘要命中、关键词图邻接、引用支持、年份和元数据完整度；公式权重为 `0.30/0.15/0.15/0.15/0.10/0.15`。
+- 方向范围写入 `direction` URL 参数，刷新后从结果方向重建 scope；论文页默认选择“与当前方向相关度”，显示 0–1 相对分数、匹配关键词和理由。
+- 相关度排序先按规范 DOI/paper_id 去重，再按分数、关键词命中数、邻接、引用、年份、完整度、题名和 paper_id 稳定排序；无方向范围时排序选项禁用并说明。
+- `PapersView` 拆分论文行、结果工具条和 scope 提示，保持所有 TSX 低于 380 行。
+- API/前端版本更新为 `batch-31` / `0.31.0`，正式验收服务身份更新为 `batch-31-acceptance`。
+
+**TDD 记录：**
+
+- 首轮前端新增 5 项失败：论文/关键词/引用/核心论文仍全量展开、pagination helper 缺失、待办模块缺失、相关度模块缺失、方向卡片无待办入口。
+- 第二轮新增 4 项失败：论文页未默认方向相关度、待办面板缺失、导航无待办入口、URL 不能恢复 direction scope。
+- 修复过程中观察到 `PapersView.tsx` 492 行触发既有 380 行结构约束，随后拆出 `PaperListItem`、`PaperResultToolbar`、`PaperSelectionBanners` 并重跑结构测试。
+
+**正式 8000 Web 实操：**
+
+- `/api/health`：`ok / wenmai-api / batch-31 / production`；只监听 8000，5173/8043 未监听。
+- demo 任务 `7e5bfbd3d349438b81c8862eec300ccd`：六视图、深链刷新、趋势 CSV、方向证据、加入待办、待办刷新恢复、论文范围与相关度排序通过。
+- 真实三源任务 `014d80b4084f4ca5a45481c93adb029d`：`software testing`，2021–2026，每源 20 条，Crossref/OpenAlex/arXiv 各成功 20 条；60 条去重为 48 篇。
+- 真实论文清单首屏 20/48，加载更多 20 条后达到 40/48，每页 50 通过；关键词首屏 30/200 并加载更多 30 条；核心论文 6/48 并查看更多 6 篇。
+- 真实方向 6 个、相关论文 30 条；方向进入论文默认相关度排序，显示匹配关键词/理由/相对分数；真实引用图仅 5 节点 3 条边，引用表 12 条加载更多由组件契约和 18 条边夹具覆盖。
+- 1440×900、1160×800、1024×768、768×1024、390×844 五档视口 × 六视图通过；390px 页面 `scrollWidth=390`，待办面板横向 `0–390px`。
+
+**证据目录：**
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31-live\
+```
+
+**验证：**
+
+```text
+npm test
+64 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m pytest
+575 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**运行状态：**
+
+- 正式服务：`http://127.0.0.1:8000`，Uvicorn PID `7584`；
+- `/api/health`：`ok / wenmai-api / batch-31 / production`；
+- 5173、8043 未监听。
 
 **审查记录：**
 

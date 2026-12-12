@@ -148,6 +148,55 @@ function venueFixture(overrides = {}) {
   };
 }
 
+function directionFixture(overrides = {}) {
+  return {
+    direction_id: "emerging:alpha+beta",
+    title: "alpha 与 beta：新兴方向线索",
+    direction_type: "emerging",
+    keywords: ["alpha", "beta"],
+    evidence: {
+      keyword_evidence: [
+        {
+          term: "alpha",
+          trend_category: "emerging",
+          frequency_by_year: [
+            { year: 2023, count: 1 },
+            { year: 2024, count: 4 },
+          ],
+          growth_rate: 1,
+          degree: 3,
+          degree_centrality: 0.75,
+          citation_support: 10,
+          paper_count: 4,
+        },
+      ],
+      cooccurrence_support: 3,
+      cooccurrence_pairs: [],
+      citation_support: 10,
+      citation_edge_support: 1,
+      signal_components: {
+        growth: 1,
+        centrality: 0.75,
+        citation: 0.8,
+      },
+      signal_weights: {
+        growth: 0.38,
+        centrality: 0.18,
+        citation: 0.16,
+      },
+      summary: "增长、中心性与引用证据均可追溯。",
+    },
+    reason: "该方向由趋势、图与引用线索共同支持，仅作为候选线索。",
+    representative_paper_ids: ["paper-1"],
+    related_papers: [],
+    confidence: 0.84,
+    data_gaps: ["当前结果集没有更多引用边。"],
+    related_paper_note: "相关论文已排除代表论文和重复 DOI。",
+    signal_type: "heuristic",
+    ...overrides,
+  };
+}
+
 test("citation table labels graph source as citing paper", async () => {
   const { CitationTable } = await loadModule(
     "/src/features/citations/CitationsView.tsx",
@@ -1908,6 +1957,498 @@ test("all-source rate limiting is not presented as a generic retrieval failure",
   assert.equal(error.title, "上游限流");
   assert.doesNotMatch(error.title, /检索失败/);
   assert.match(error.message, /稍后重试/);
+});
+
+test("result collections default to controlled first-screen counts", async () => {
+  const { PapersView } = await loadModule(
+    "/src/features/papers/PapersView.tsx",
+  );
+  const { KeywordTable } = await loadModule(
+    "/src/features/keywords/KeywordTable.tsx",
+  );
+  const { CitationTable } = await loadModule(
+    "/src/features/citations/CitationTable.tsx",
+  );
+  const { CorePaperList } = await loadModule(
+    "/src/features/papers/CorePaperList.tsx",
+  );
+
+  const papers = Array.from({ length: 25 }, (_, index) =>
+    paperFixture({
+      paper_id: `paper-${String(index).padStart(2, "0")}`,
+      doi: `10.1000/paper-${index}`,
+      title: `Paper ${String(index).padStart(2, "0")}`,
+      citation_count: 100 - index,
+    }),
+  );
+  const paperMarkup = render(
+    React.createElement(PapersView, {
+      papers,
+      authors: [],
+      venues: [],
+      onSelectPaper: () => {},
+    }),
+  );
+  assert.match(paperMarkup, /当前显示 20 \/ 共 25/);
+  assert.match(paperMarkup, /加载更多 20 条/);
+  assert.match(paperMarkup, /显示条数/);
+  assert.match(paperMarkup, /Paper 19/);
+  assert.doesNotMatch(paperMarkup, /Paper 20/);
+
+  const metrics = Array.from({ length: 35 }, (_, index) => ({
+    term: `keyword-${String(index).padStart(2, "0")}`,
+    frequency: 35 - index,
+    centrality: (35 - index) / 100,
+    degree: 35 - index,
+    paperCount: 2,
+    category: "stable",
+    growthRate: 0.1,
+    comparisonWindow: "2023-2024",
+  }));
+  const keywordMarkup = render(
+    React.createElement(KeywordTable, { metrics }),
+  );
+  assert.match(keywordMarkup, /当前显示 30 \/ 共 35/);
+  assert.match(keywordMarkup, /加载更多 30 条/);
+  assert.match(keywordMarkup, /keyword-29/);
+  assert.doesNotMatch(keywordMarkup, /keyword-30/);
+
+  const citationPapers = new Map(
+    papers.map((paper) => [paper.paper_id, paper]),
+  );
+  const edges = Array.from({ length: 18 }, (_, index) => ({
+    source: papers[index].paper_id,
+    target: "paper-24",
+    weight: 101 + index,
+  }));
+  const citationMarkup = render(
+    React.createElement(CitationTable, {
+      edges,
+      papers: citationPapers,
+      totalEdgeCount: 18,
+    }),
+  );
+  assert.match(citationMarkup, /当前显示 12 \/ 共 18/);
+  assert.match(citationMarkup, /加载更多 12 条/);
+  assert.match(citationMarkup, />112</);
+  assert.doesNotMatch(citationMarkup, />113</);
+
+  const coreMarkup = render(
+    React.createElement(CorePaperList, {
+      papers,
+      onSelectPaper: () => {},
+      onViewAll: () => {},
+    }),
+  );
+  assert.match(coreMarkup, /当前显示 6 \/ 共 25/);
+  assert.match(coreMarkup, /查看更多 6 篇/);
+  assert.match(coreMarkup, /Paper 05/);
+  assert.doesNotMatch(coreMarkup, /Paper 06/);
+});
+
+test("pagination helper advances by the configured page size", async () => {
+  const { nextVisibleCount, pageSlice } = await loadModule(
+    "/src/lib/pagination.ts",
+  );
+
+  assert.equal(nextVisibleCount(20, 55, 20), 40);
+  assert.equal(nextVisibleCount(40, 55, 20), 55);
+  assert.equal(nextVisibleCount(55, 55, 20), 55);
+  assert.deepEqual(pageSlice(["a", "b", "c"], 2), ["a", "b"]);
+  assert.deepEqual(pageSlice(["a", "b", "c"], 9), ["a", "b", "c"]);
+});
+
+test("direction todos persist, deduplicate, remove, and clear", async () => {
+  const values = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+  };
+
+  const {
+    buildDirectionTodo,
+    clearDirectionTodos,
+    loadDirectionTodos,
+    removeDirectionTodo,
+    saveDirectionTodos,
+    upsertDirectionTodo,
+  } = await loadModule("/src/lib/directionTodos.ts");
+  const direction = directionFixture();
+  const paperIndex = new Map([
+    [
+      "paper-1",
+      paperFixture({
+        paper_id: "paper-1",
+        title: "Representative reliability study",
+      }),
+    ],
+  ]);
+  const todo = buildDirectionTodo({
+    jobId: "a".repeat(32),
+    query: { topic: "reliability", start_year: 2023, end_year: 2024 },
+    direction,
+    paperIndex,
+  });
+  const once = upsertDirectionTodo([], todo);
+  const twice = upsertDirectionTodo(once, {
+    ...todo,
+    title: "duplicate should not replace the first record",
+  });
+
+  assert.equal(twice.length, 1);
+  assert.equal(twice[0].title, todo.title);
+  assert.equal(twice[0].jobId, "a".repeat(32));
+  assert.deepEqual(twice[0].keywords, direction.keywords);
+  assert.deepEqual(
+    twice[0].representativePapers.map((paper) => paper.title),
+    ["Representative reliability study"],
+  );
+  assert.equal(twice[0].query.topic, "reliability");
+  assert.match(twice[0].addedAt, /^\d{4}-\d{2}-\d{2}T/);
+
+  saveDirectionTodos(twice);
+  assert.deepEqual(loadDirectionTodos(), twice);
+  saveDirectionTodos(removeDirectionTodo(twice, todo.id));
+  assert.deepEqual(loadDirectionTodos(), []);
+  saveDirectionTodos(twice);
+  clearDirectionTodos();
+  assert.deepEqual(loadDirectionTodos(), []);
+
+  delete globalThis.window;
+});
+
+test("direction relevance ranks scoped papers and removes duplicate DOIs", async () => {
+  const {
+    DIRECTION_RELEVANCE_WEIGHTS,
+    rankDirectionPapers,
+  } = await loadModule("/src/lib/directionRelevance.ts");
+
+  const direction = directionFixture({
+    keywords: ["alpha", "beta"],
+  });
+  const completeMetadata = {
+    authors: true,
+    abstract: true,
+    doi: true,
+    venue: true,
+    year: true,
+    keywords: true,
+  };
+  const partialMetadata = {
+    authors: false,
+    abstract: false,
+    doi: false,
+    venue: false,
+    year: true,
+    keywords: false,
+  };
+  const strong = paperFixture({
+    paper_id: "paper-strong",
+    doi: "10.1000/shared",
+    title: "Alpha beta reliability",
+    abstract: "Alpha and beta are evaluated together.",
+    keywords: ["alpha", "beta", "gamma"],
+    year: 2024,
+    citation_count: 10,
+    metadata_completeness: completeMetadata,
+  });
+  const weakB = paperFixture({
+    paper_id: "paper-weak-b",
+    doi: "10.1000/weak-b",
+    title: "Unrelated study B",
+    abstract: null,
+    keywords: [],
+    year: 2020,
+    citation_count: 0,
+    metadata_completeness: partialMetadata,
+  });
+  const weakA = paperFixture({
+    paper_id: "paper-weak-a",
+    doi: "10.1000/weak-a",
+    title: "Unrelated study A",
+    abstract: null,
+    keywords: [],
+    year: 2020,
+    citation_count: 0,
+    metadata_completeness: partialMetadata,
+  });
+  const duplicate = paperFixture({
+    ...strong,
+    paper_id: "paper-duplicate",
+    title: "Duplicate DOI row",
+    citation_count: 0,
+    metadata_completeness: partialMetadata,
+  });
+
+  const ranked = rankDirectionPapers({
+    papers: [weakB, duplicate, strong, weakA],
+    scope: {
+      directionId: direction.direction_id,
+      label: direction.title,
+      paperIds: [
+        strong.paper_id,
+        weakB.paper_id,
+        weakA.paper_id,
+        duplicate.paper_id,
+      ],
+      keywords: direction.keywords,
+    },
+    direction,
+    query: { topic: "reliability", start_year: 2023, end_year: 2024 },
+    keywordGraph: {
+      directed: false,
+      nodes: [
+        { node_id: "alpha", term: "alpha", degree: 2 },
+        { node_id: "beta", term: "beta", degree: 2 },
+        { node_id: "gamma", term: "gamma", degree: 1 },
+      ],
+      edges: [{ source: "alpha", target: "gamma", weight: 1 }],
+      metadata: {},
+    },
+    citationGraph: {
+      directed: true,
+      nodes: [],
+      edges: [
+        { source: "paper-strong", target: "paper-1", weight: 1 },
+      ],
+      metadata: {},
+    },
+  });
+
+  assert.deepEqual(
+    Object.values(DIRECTION_RELEVANCE_WEIGHTS),
+    [0.3, 0.15, 0.15, 0.15, 0.1, 0.15],
+  );
+  assert.deepEqual(
+    ranked.map((item) => item.paper.paper_id),
+    ["paper-strong", "paper-weak-a", "paper-weak-b"],
+  );
+  assert.equal(ranked[0].score, 0.925);
+  assert.deepEqual(ranked[0].matchedKeywords, ["alpha", "beta"]);
+  assert.match(ranked[0].reason, /关键词命中/);
+  assert.match(ranked[0].reason, /题名\/摘要命中/);
+  assert.ok(ranked[0].score >= 0 && ranked[0].score <= 1);
+});
+
+test("direction cards expose add-to-todo state", async () => {
+  const { DirectionCard } = await loadModule(
+    "/src/features/topics/DirectionCard.tsx",
+  );
+  const direction = directionFixture();
+  const markup = render(
+    React.createElement(DirectionCard, {
+      direction,
+      paperIndex: new Map(),
+      onSelectPaper: () => {},
+      onExploreDirection: () => {},
+      todoState: "available",
+      onToggleTodo: () => {},
+    }),
+  );
+
+  assert.match(markup, /加入待办/);
+  const addedMarkup = render(
+    React.createElement(DirectionCard, {
+      direction,
+      paperIndex: new Map(),
+      onSelectPaper: () => {},
+      onExploreDirection: () => {},
+      todoState: "added",
+      onToggleTodo: () => {},
+    }),
+  );
+  assert.match(addedMarkup, /已加入/);
+});
+
+test("paper view defaults to explainable direction relevance ordering", async () => {
+  const { PapersView } = await loadModule(
+    "/src/features/papers/PapersView.tsx",
+  );
+  const direction = directionFixture();
+  const strong = paperFixture({
+    paper_id: "paper-strong",
+    doi: "10.1000/strong",
+    title: "Alpha beta reliability",
+    abstract: "Alpha and beta are evaluated together.",
+    keywords: ["alpha", "beta", "gamma"],
+    citation_count: 12,
+  });
+  const weak = paperFixture({
+    paper_id: "paper-weak",
+    doi: "10.1000/weak",
+    title: "Unrelated study",
+    abstract: null,
+    keywords: [],
+    year: 2020,
+    citation_count: 0,
+    metadata_completeness: {
+      authors: false,
+      abstract: false,
+      doi: true,
+      venue: false,
+      year: true,
+      keywords: false,
+    },
+  });
+  const markup = render(
+    React.createElement(PapersView, {
+      papers: [weak, strong],
+      authors: [],
+      venues: [],
+      onSelectPaper: () => {},
+      scope: {
+        directionId: direction.direction_id,
+        label: direction.title,
+        paperIds: [weak.paper_id, strong.paper_id],
+        keywords: direction.keywords,
+      },
+      direction,
+      query: { topic: "reliability", start_year: 2023, end_year: 2024 },
+      keywordGraph: {
+        directed: false,
+        nodes: [
+          { node_id: "alpha", term: "alpha", degree: 2 },
+          { node_id: "beta", term: "beta", degree: 2 },
+          { node_id: "gamma", term: "gamma", degree: 1 },
+        ],
+        edges: [{ source: "alpha", target: "gamma", weight: 1 }],
+        metadata: {},
+      },
+      citationGraph: {
+        directed: true,
+        nodes: [],
+        edges: [],
+        metadata: {},
+      },
+      onClearScope: () => {},
+    }),
+  );
+
+  assert.match(markup, /与当前方向相关度/);
+  assert.match(
+    markup,
+    /<option value="direction_relevance"[^>]*selected=""/,
+  );
+  assert.match(markup, /相对相关度 0\./);
+  assert.match(markup, /关键词命中：alpha、beta/);
+  assert.match(markup, /题名\/摘要命中/);
+  assert.ok(
+    markup.indexOf("Alpha beta reliability") <
+      markup.indexOf("Unrelated study"),
+  );
+
+  const withoutScope = render(
+    React.createElement(PapersView, {
+      papers: [strong, weak],
+      authors: [],
+      venues: [],
+      onSelectPaper: () => {},
+    }),
+  );
+  assert.match(
+    withoutScope,
+    /<option value="direction_relevance"[^>]*disabled=""/,
+  );
+  assert.match(withoutScope, /从方向卡片筛选到论文后可用/);
+});
+
+test("direction todo panel exposes original-analysis and paper-scope links", async () => {
+  const { DirectionTodoPanel } = await loadModule(
+    "/src/features/todos/DirectionTodoPanel.tsx",
+  );
+  const { buildDirectionTodo } = await loadModule(
+    "/src/lib/directionTodos.ts",
+  );
+  const direction = directionFixture();
+  const paper = paperFixture({
+    paper_id: "paper-1",
+    title: "Representative reliability study",
+  });
+  const todo = buildDirectionTodo({
+    jobId: "a".repeat(32),
+    query: { topic: "reliability", start_year: 2023, end_year: 2024 },
+    direction,
+    paperIndex: new Map([[paper.paper_id, paper]]),
+  });
+  const markup = render(
+    React.createElement(DirectionTodoPanel, {
+      todos: [todo],
+      currentUrl: `https://example.test/?job=${"b".repeat(32)}&view=overview`,
+      onClose: () => {},
+      onRemove: () => {},
+      onClear: () => {},
+    }),
+  );
+
+  assert.match(markup, /方向待办/);
+  assert.match(markup, /Representative reliability study/);
+  assert.match(markup, /打开原分析/);
+  assert.match(markup, /查看论文范围/);
+  assert.match(markup, /移除/);
+  assert.match(
+    markup,
+    new RegExp(`job=${"a".repeat(32)}[^"]*view=topics`),
+  );
+  assert.match(
+    markup,
+    new RegExp(
+      `job=${"a".repeat(32)}[^"]*view=papers[^"]*direction=`,
+    ),
+  );
+});
+
+test("app shell exposes a persistent direction-todo entry", async () => {
+  const { AppShell } = await loadModule(
+    "/src/components/layout/AppShell.tsx",
+  );
+  const markup = render(
+    React.createElement(
+      AppShell,
+      {
+        health: {
+          status: "online",
+          data: {
+            status: "ok",
+            service: "wenmai-api",
+            version: "batch-31",
+            runtime: "production",
+          },
+          refresh: () => {},
+        },
+        activeView: "overview",
+        analysisAvailable: true,
+        onSelectView: () => {},
+        onNewSearch: () => {},
+        todoCount: 2,
+        onOpenTodos: () => {},
+      },
+      React.createElement("div", null, "workspace"),
+    ),
+  );
+
+  assert.match(markup, /打开方向待办/);
+  assert.match(markup, />待办</);
+  assert.match(markup, />2</);
+});
+
+test("direction scope can be restored from the workspace URL", async () => {
+  const {
+    directionIdFromUrl,
+    setDirectionScopeInUrl,
+  } = await loadModule("/src/lib/urlState.ts");
+  const directionId = "emerging:alpha+beta";
+  const url = setDirectionScopeInUrl(
+    `https://example.test/?job=${"a".repeat(32)}&view=papers`,
+    directionId,
+  );
+
+  assert.equal(
+    directionIdFromUrl(url),
+    directionId,
+  );
 });
 
 test("direction discovery renders three evidence groups and paper scope", async () => {

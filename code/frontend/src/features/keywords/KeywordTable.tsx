@@ -2,10 +2,20 @@ import {
   TREND_CATEGORY_LABELS,
   type KeywordMetric,
 } from "../../lib/analysis";
+import { PaginationFooter } from "../../components/ui/PaginationFooter";
+import { useVisibleItems } from "../../hooks/useVisibleItems";
 import { formatNumber } from "../../lib/format";
+import { pageSlice } from "../../lib/pagination";
 import { KEYWORD_CATEGORY_COLORS } from "../../charts/chartTokens";
 
 export function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
+  const pagination = useVisibleItems(
+    metrics.length,
+    30,
+    metrics.map((metric) => metric.term).join("|"),
+  );
+  const visibleMetrics = pageSlice(metrics, pagination.visibleCount);
+
   return (
     <section
       className="workspace-panel overflow-hidden"
@@ -44,7 +54,7 @@ export function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {metrics.map((metric) => (
+                {visibleMetrics.map((metric) => (
                   <tr key={metric.term}>
                     <th
                       scope="row"
@@ -83,7 +93,7 @@ export function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
             </table>
           </div>
           <ul className="divide-y divide-line lg:hidden">
-            {metrics.map((metric) => (
+            {visibleMetrics.map((metric) => (
               <li key={metric.term} className="px-5 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <p className="break-words text-xs font-semibold text-ink">
@@ -109,6 +119,12 @@ export function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
               </li>
             ))}
           </ul>
+          <PaginationFooter
+            visibleCount={pagination.visibleCount}
+            totalCount={metrics.length}
+            pageSize={30}
+            onShowMore={pagination.showMore}
+          />
         </>
       )}
     </section>

@@ -17,8 +17,8 @@ const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const OUTPUT_DIR =
+  process.env.WENMAI_BATCH31_OUTPUT ??
   process.env.WENMAI_BATCH30_OUTPUT ??
-  process.env.WENMAI_BATCH29_OUTPUT ??
   path.resolve(
     "C:\\Users\\JJ\\.codex",
     "visualizations",
@@ -26,7 +26,7 @@ const OUTPUT_DIR =
     "12",
     "12",
     "01a26b06-9486-7681-8c88-482d92535407",
-    "batch30",
+    "batch31",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -61,7 +61,7 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-30",
+    version: "batch-31",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
@@ -178,12 +178,12 @@ async function main() {
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch30-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch31-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 30 single-port acceptance passed: ` +
+      `Batch 31 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }
@@ -211,6 +211,51 @@ async function verifyDirectionDiscovery(page, jobId) {
   const cardCount = await cards.count();
   assert.ok(cardCount > 0, "demo must expose at least one direction card");
   const firstCard = cards.first();
+  const directionTitle = await firstCard.locator("h3").first().innerText();
+
+  await firstCard
+    .getByRole("button", { name: "加入待办", exact: true })
+    .click();
+  await firstCard
+    .getByRole("button", { name: "已加入", exact: true })
+    .waitFor();
+  const visibleTodoEntry = page
+    .locator('button[aria-label="打开方向待办"]:visible')
+    .first();
+  await visibleTodoEntry.click();
+  let todoDialog = page.getByRole("dialog", { name: "方向待办" });
+  await todoDialog.waitFor();
+  assert.ok(await todoDialog.getByText(directionTitle).count());
+  assert.ok(
+    await todoDialog.getByText("打开原分析", { exact: true }).count(),
+  );
+  assert.ok(
+    await todoDialog.getByText("查看论文范围", { exact: true }).count(),
+  );
+  await capture(
+    page,
+    "1440x900-direction-todo.png",
+    true,
+  );
+  await todoDialog
+    .getByRole("button", { name: "关闭方向待办", exact: true })
+    .click();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForDemoResult(page);
+  await page
+    .locator('button[aria-label="打开方向待办"]:visible')
+    .first()
+    .click();
+  todoDialog = page.getByRole("dialog", { name: "方向待办" });
+  await todoDialog.waitFor();
+  const todoPersisted =
+    (await todoDialog.getByText(directionTitle).count()) > 0;
+  assert.equal(todoPersisted, true);
+  await todoDialog
+    .getByRole("button", { name: "关闭方向待办", exact: true })
+    .click();
+
   const detailsSummary = firstCard.getByText("查看证据与论文", {
     exact: true,
   });
@@ -245,6 +290,18 @@ async function verifyDirectionDiscovery(page, jobId) {
       exact: true,
     }).count(),
   );
+  const directionSort = page
+    .locator("label")
+    .filter({ hasText: "排序方式" })
+    .locator("select");
+  assert.equal(await directionSort.inputValue(), "direction_relevance");
+  const scopedPaperText = await page.locator("body").innerText();
+  assert.match(scopedPaperText, /相对相关度 0\.\d{2}/);
+  assert.match(scopedPaperText, /匹配关键词：/);
+  assert.match(
+    scopedPaperText,
+    /关键词命中|图邻接|引用支持|方向内代表/,
+  );
   await capture(
     page,
     "1440x900-direction-paper-scope.png",
@@ -267,6 +324,38 @@ async function verifyDirectionDiscovery(page, jobId) {
     waitUntil: "networkidle",
   });
   await waitForDemoResult(page);
+  await page
+    .locator('button[aria-label="打开方向待办"]:visible')
+    .first()
+    .click();
+  todoDialog = page.getByRole("dialog", { name: "方向待办" });
+  await todoDialog.waitFor();
+  const mobileTodoLayout = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    const box = dialog?.getBoundingClientRect();
+    return {
+      pageScrollWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+      dialogLeft: box?.left ?? null,
+      dialogRight: box?.right ?? null,
+      dialogHeight: box?.height ?? null,
+    };
+  });
+  assert.ok(
+    mobileTodoLayout.pageScrollWidth <= mobileTodoLayout.viewportWidth + 1,
+  );
+  assert.ok(
+    mobileTodoLayout.dialogLeft >= -1 &&
+      mobileTodoLayout.dialogRight <= mobileTodoLayout.viewportWidth + 1,
+  );
+  await capture(
+    page,
+    "390x844-direction-todo.png",
+    false,
+  );
+  await todoDialog
+    .getByRole("button", { name: "关闭方向待办", exact: true })
+    .click();
   await page.locator("[data-direction-type] article summary").first().click();
   const mobileLayout = await page.evaluate(() => ({
     pageScrollWidth: document.documentElement.scrollWidth,
@@ -291,6 +380,10 @@ async function verifyDirectionDiscovery(page, jobId) {
     paperScopeVisible: true,
     relatedDoiVisible: true,
     mobileLayout,
+    mobileTodoLayout,
+    todoPersisted,
+    directionSort: "direction_relevance",
+    relevanceReasonVisible: true,
   };
 }
 

@@ -87,9 +87,9 @@ def test_start_health_requires_wenmai_service(service, expected):
 @pytest.mark.parametrize(
     ("version", "runtime", "expected"),
     [
-        ("batch-30", "production", True),
+        ("batch-31", "production", True),
         ("batch-25", "production", False),
-        ("batch-30", "acceptance", False),
+        ("batch-31", "acceptance", False),
     ],
 )
 def test_start_health_requires_version_and_production_runtime(
@@ -115,7 +115,7 @@ def test_start_health_requires_version_and_production_runtime(
         command = (
             f". '{HEALTH_SCRIPT}'; "
             "if (Test-WenmaiBackendHealth "
-            f"-Port {server.server_port} -ExpectedVersion 'batch-30') "
+            f"-Port {server.server_port} -ExpectedVersion 'batch-31') "
             "{ exit 0 } else { exit 1 }"
         )
         completed = subprocess.run(
@@ -145,7 +145,7 @@ def test_start_health_rejects_a_service_without_runtime_identity():
         "MissingRuntimeHealthHandler",
         (HealthHandler,),
         {
-            "version": "batch-30",
+            "version": "batch-31",
             "include_runtime": False,
         },
     )
@@ -156,7 +156,7 @@ def test_start_health_rejects_a_service_without_runtime_identity():
         command = (
             f". '{HEALTH_SCRIPT}'; "
             "if (Test-WenmaiBackendHealth "
-            f"-Port {server.server_port} -ExpectedVersion 'batch-30') "
+            f"-Port {server.server_port} -ExpectedVersion 'batch-31') "
             "{ exit 0 } else { exit 1 }"
         )
         completed = subprocess.run(
@@ -181,10 +181,10 @@ def test_start_health_rejects_a_service_without_runtime_identity():
 @pytest.mark.parametrize(
     ("version", "runtime", "include_runtime", "expected"),
     [
-        ("batch-30", "production", True, True),
+        ("batch-31", "production", True, True),
         ("batch-29", "production", True, False),
-        ("batch-30", "acceptance", True, False),
-        ("batch-30", "production", False, False),
+        ("batch-31", "acceptance", True, False),
+        ("batch-31", "production", False, False),
     ],
 )
 def test_start_backend_reuses_only_the_current_production_identity(

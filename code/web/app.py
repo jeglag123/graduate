@@ -27,7 +27,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-30"
+API_VERSION = "batch-31"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 STATIC_ASSET_SUFFIXES = frozenset(
     {

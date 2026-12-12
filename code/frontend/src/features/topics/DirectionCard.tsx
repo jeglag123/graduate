@@ -1,5 +1,7 @@
 import {
   ArrowRight,
+  BookmarkCheck,
+  BookmarkPlus,
   CircleAlert,
   GitBranch,
 } from "lucide-react";
@@ -22,6 +24,8 @@ interface DirectionCardProps {
   paperIndex: Map<string, Paper>;
   onSelectPaper: (paper: Paper) => void;
   onExploreDirection: (scope: DirectionPaperScope) => void;
+  todoState?: "available" | "added";
+  onToggleTodo?: () => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -37,8 +41,11 @@ export function DirectionCard({
   paperIndex,
   onSelectPaper,
   onExploreDirection,
+  todoState = "available",
+  onToggleTodo = () => {},
 }: DirectionCardProps) {
   const anchorId = directionAnchorId(direction.direction_id);
+  const todoAdded = todoState === "added";
   return (
     <article className="min-w-0 rounded-[7px] border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
@@ -79,18 +86,46 @@ export function DirectionCard({
         </span>
       </div>
 
-      <button
-        type="button"
-        onClick={() =>
-          onExploreDirection(
-            buildDirectionPaperScope(direction),
-          )
-        }
-        className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 focus-visible:ring-offset-2"
-      >
-        筛选到论文
-        <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
-      </button>
+      <div className="mt-4 grid gap-2">
+        <button
+          type="button"
+          aria-pressed={todoAdded}
+          onClick={onToggleTodo}
+          className={[
+            "inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-[7px] border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 focus-visible:ring-offset-2",
+            todoAdded
+              ? "border-accent/20 bg-accent-soft text-accent-strong hover:bg-accent-soft/75"
+              : "border-line bg-surface text-ink-muted hover:border-line-strong hover:bg-surface-strong hover:text-ink",
+          ].join(" ")}
+        >
+          {todoAdded ? (
+            <BookmarkCheck
+              size={14}
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+          ) : (
+            <BookmarkPlus
+              size={14}
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+          )}
+          {todoAdded ? "已加入" : "加入待办"}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onExploreDirection(
+              buildDirectionPaperScope(direction),
+            )
+          }
+          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 focus-visible:ring-offset-2"
+        >
+          筛选到论文
+          <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </div>
 
       <details className="mt-3 border-t border-line pt-3">
         <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-[5px] text-xs font-medium text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/45">

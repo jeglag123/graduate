@@ -12,6 +12,13 @@ import type {
   SearchResult,
 } from "../../types/api";
 import type { DirectionPaperScope } from "../../lib/directionScope";
+import { buildDirectionPaperScope } from "../../lib/directionScope";
+import type { DirectionTodo } from "../../lib/directionTodos";
+import {
+  clearDirectionScopeInUrl,
+  directionIdFromUrl,
+  setDirectionScopeInUrl,
+} from "../../lib/urlState";
 import { ResultsOverview } from "../overview/ResultsOverview";
 import { AnalysisDiagnostics } from "./AnalysisDiagnostics";
 import { ResultViewTabs } from "./ResultViewTabs";
@@ -55,6 +62,9 @@ interface ResultsWorkspaceProps {
   onViewChange: (view: AnalysisViewId) => void;
   onNewSearch: () => void;
   onRetryFailed: () => unknown | Promise<unknown>;
+  directionTodos?: readonly DirectionTodo[];
+  onAddDirectionTodo?: (todo: DirectionTodo) => void;
+  onRemoveDirectionTodo?: (id: string) => void;
 }
 
 export function ResultsWorkspace({
@@ -64,19 +74,49 @@ export function ResultsWorkspace({
   onViewChange,
   onNewSearch,
   onRetryFailed,
+  directionTodos = [],
+  onAddDirectionTodo = () => {},
+  onRemoveDirectionTodo = () => {},
 }: ResultsWorkspaceProps) {
   const [selectedPaper, setSelectedPaper] = useState<Paper | null>(null);
   const [directionScope, setDirectionScope] =
-    useState<DirectionPaperScope | null>(null);
+    useState<DirectionPaperScope | null>(() =>
+      directionScopeFromUrl(result),
+    );
   const closePaper = useCallback(() => setSelectedPaper(null), []);
   const exploreDirection = useCallback(
     (scope: DirectionPaperScope) => {
       setSelectedPaper(null);
       setDirectionScope(scope);
+      if (typeof window !== "undefined") {
+        window.history.replaceState(
+          null,
+          "",
+          setDirectionScopeInUrl(
+            window.location.href,
+            scope.directionId,
+          ),
+        );
+      }
       onViewChange("papers");
     },
     [onViewChange],
   );
+  const clearDirectionScope = useCallback(() => {
+    setDirectionScope(null);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(
+        null,
+        "",
+        clearDirectionScopeInUrl(window.location.href),
+      );
+    }
+  }, []);
+  const scopedDirection =
+    result.direction_recommendations?.find(
+      (direction) =>
+        direction.direction_id === directionScope?.directionId,
+    ) ?? null;
 
   return (
     <div className="space-y-5">
@@ -125,6 +165,9 @@ export function ResultsWorkspace({
               jobId={result.job_id}
               onSelectPaper={setSelectedPaper}
               onExploreDirection={exploreDirection}
+              directionTodos={directionTodos}
+              onAddDirectionTodo={onAddDirectionTodo}
+              onRemoveDirectionTodo={onRemoveDirectionTodo}
             />
           ) : null}
           {activeView === "papers" ? (
@@ -134,7 +177,11 @@ export function ResultsWorkspace({
               venues={result.venues}
               onSelectPaper={setSelectedPaper}
               scope={directionScope}
-              onClearScope={() => setDirectionScope(null)}
+              direction={scopedDirection}
+              query={result.query}
+              keywordGraph={result.graphs.keywords}
+              citationGraph={result.graphs.citations}
+              onClearScope={clearDirectionScope}
             />
           ) : null}
         </Suspense>
@@ -144,6 +191,19 @@ export function ResultsWorkspace({
       </Suspense>
     </div>
   );
+}
+
+function directionScopeFromUrl(
+  result: SearchResult,
+): DirectionPaperScope | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const directionId = directionIdFromUrl(window.location.href);
+  const direction = result.direction_recommendations?.find(
+    (item) => item.direction_id === directionId,
+  );
+  return direction ? buildDirectionPaperScope(direction) : null;
 }
 
 function ViewLoading() {

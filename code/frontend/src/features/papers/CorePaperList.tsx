@@ -5,6 +5,8 @@ import {
   Quote,
 } from "lucide-react";
 
+import { PaginationFooter } from "../../components/ui/PaginationFooter";
+import { useVisibleItems } from "../../hooks/useVisibleItems";
 import { formatNumber } from "../../lib/format";
 import {
   doiUrl,
@@ -12,6 +14,7 @@ import {
   sourceSummary,
 } from "../../lib/paperMetadata";
 import { sortPapersByCitations } from "../../lib/paperCollection";
+import { pageSlice } from "../../lib/pagination";
 import type { Paper } from "../../types/api";
 import { PaperMetadataBadge } from "./PaperMetadataBadge";
 
@@ -28,7 +31,13 @@ export function CorePaperList({
   onSelectPaper,
   onViewAll,
 }: CorePaperListProps) {
-  const sorted = sortPapersByCitations(papers).slice(0, limit);
+  const sorted = sortPapersByCitations(papers);
+  const pagination = useVisibleItems(
+    sorted.length,
+    limit,
+    sorted.map((paper) => paper.paper_id).join("|"),
+  );
+  const visiblePapers = pageSlice(sorted, pagination.visibleCount);
 
   return (
     <section
@@ -67,7 +76,7 @@ export function CorePaperList({
         </div>
       ) : (
         <ol className="divide-y divide-line">
-          {sorted.map((paper, index) => {
+          {visiblePapers.map((paper, index) => {
             const context = paperCitationContext(paper);
             return (
               <li
@@ -131,11 +140,20 @@ export function CorePaperList({
         </ol>
       )}
 
+      {papers.length > 0 ? (
+        <PaginationFooter
+          visibleCount={pagination.visibleCount}
+          totalCount={papers.length}
+          pageSize={limit}
+          onShowMore={pagination.showMore}
+          moreLabel={`查看更多 ${formatNumber(limit)} 篇`}
+        />
+      ) : null}
+
       {papers.length > limit ? (
         <div className="flex flex-col gap-2 border-t border-line bg-surface-strong px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="text-xs leading-5 text-ink-muted">
-            当前展示被引次数最高的 {limit} 篇，共{" "}
-            {formatNumber(papers.length)} 篇。
+            可在当前结果内继续加载，或进入论文视图使用完整筛选。
           </p>
           <button
             type="button"

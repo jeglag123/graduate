@@ -1,30 +1,41 @@
 import {
   useDeferredValue,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import {
-  ChevronRight,
   FileSearch,
-  Quote,
   RotateCcw,
   Search,
 } from "lucide-react";
 
-import { formatNumber } from "../../lib/format";
+import { PaginationFooter } from "../../components/ui/PaginationFooter";
+import { useVisibleItems } from "../../hooks/useVisibleItems";
 import { filterAndSortPapers } from "../../lib/paperCollection";
-import {
-  paperCitationContext,
-  sourceSummary,
-} from "../../lib/paperMetadata";
+import { pageSlice } from "../../lib/pagination";
 import { sourceLabel } from "../../lib/sources";
+import {
+  directionRelevanceOrder,
+  rankDirectionPapers,
+  type RankedDirectionPaper,
+} from "../../lib/directionRelevance";
 import type { DirectionPaperScope } from "../../lib/directionScope";
-import type { Author, Paper, Venue } from "../../types/api";
+import type {
+  Author,
+  DirectionRecommendation,
+  GraphTable,
+  Paper,
+  QuerySummary,
+  Venue,
+} from "../../types/api";
 import {
   PaperFilters,
   type PaperFilterState,
 } from "./PaperFilters";
-import { PaperMetadataBadge } from "./PaperMetadataBadge";
+import { PaperListItem } from "./PaperListItem";
+import { PaperResultToolbar } from "./PaperResultToolbar";
+import { PaperSelectionBanners } from "./PaperSelectionBanners";
 import {
   PaperRankings,
   type PaperRankingSelection,
@@ -37,6 +48,10 @@ interface PapersViewProps {
   onSelectPaper: (paper: Paper) => void;
   scope?: DirectionPaperScope | null;
   onClearScope?: () => void;
+  direction?: DirectionRecommendation | null;
+  query?: QuerySummary;
+  keywordGraph?: GraphTable;
+  citationGraph?: GraphTable;
 }
 
 const INITIAL_FILTERS: PaperFilterState = {
@@ -47,6 +62,13 @@ const INITIAL_FILTERS: PaperFilterState = {
   sort: "citations_desc",
 };
 
+const EMPTY_GRAPH: GraphTable = {
+  directed: false,
+  nodes: [],
+  edges: [],
+  metadata: {},
+};
+
 export function PapersView({
   papers,
   authors,
@@ -54,13 +76,29 @@ export function PapersView({
   onSelectPaper,
   scope = null,
   onClearScope = () => {},
+  direction = null,
+  query = { topic: "", start_year: 0, end_year: 0 },
+  keywordGraph = EMPTY_GRAPH,
+  citationGraph = EMPTY_GRAPH,
 }: PapersViewProps) {
-  const [query, setQuery] = useState("");
+  const [searchText, setSearchText] = useState("");
   const [filters, setFilters] =
-    useState<PaperFilterState>(INITIAL_FILTERS);
+    useState<PaperFilterState>(() => filtersForScope(scope));
+  const [pageSize, setPageSize] = useState(20);
   const [selectedRanking, setSelectedRanking] =
     useState<PaperRankingSelection | null>(null);
-  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
+
+  useEffect(() => {
+    setFilters((current) => ({
+      ...current,
+      sort: scope ? "direction_relevance" : "citations_desc",
+    }));
+    setSelectedRanking(null);
+  }, [scope?.directionId]);
+
+  const deferredQuery = useDeferredValue(
+    searchText.trim().toLocaleLowerCase(),
+  );
   const scopePaperIds = useMemo(
     () => new Set(scope?.paperIds ?? []),
     [scope],
@@ -88,6 +126,43 @@ export function PapersView({
         })),
     [papers],
   );
+  const rankedByDirection = useMemo(() => {
+    if (!scope || !direction) {
+      return [] as RankedDirectionPaper[];
+    }
+    return rankDirectionPapers({
+      papers,
+      scope,
+      direction,
+      query,
+      keywordGraph,
+      citationGraph,
+    });
+  }, [
+    citationGraph,
+    direction,
+    keywordGraph,
+    papers,
+    query,
+    scope,
+  ]);
+  const relevanceByPaper = useMemo(
+    () =>
+      new Map(
+        rankedByDirection.map((item) => [
+          item.paper.paper_id,
+          item,
+        ]),
+      ),
+    [rankedByDirection],
+  );
+  const directionOrder = useMemo(
+    () =>
+      scope && direction
+        ? directionRelevanceOrder(rankedByDirection)
+        : null,
+    [direction, rankedByDirection, scope],
+  );
   const filtered = useMemo(
     () =>
       filterAndSortPapers(papers, {
@@ -102,29 +177,49 @@ export function PapersView({
           selectedRanking?.rank.paperIds ?? null,
           scope ? scopePaperIds : null,
         ),
+        directionOrder,
       }),
     [
       deferredQuery,
       filters,
       papers,
+      directionOrder,
       scope,
       scopePaperIds,
       selectedRanking,
     ],
   );
+  const pagination = useVisibleItems(
+    filtered.length,
+    pageSize,
+    [
+      deferredQuery,
+      filters.year,
+      filters.source,
+      filters.minCitations,
+      filters.completeness,
+      filters.sort,
+      scope?.directionId ?? "",
+      selectedRanking?.rank.id ?? "",
+    ].join("|"),
+  );
+  const visiblePapers = pageSlice(filtered, pagination.visibleCount);
   const hasActiveFilters =
-    Boolean(query.trim()) ||
+    Boolean(searchText.trim()) ||
     filters.year !== "all" ||
     filters.source !== "all" ||
     filters.minCitations !== "0" ||
     filters.completeness !== "all" ||
-    filters.sort !== "citations_desc" ||
+    filters.sort !==
+      (scope
+        ? "direction_relevance"
+        : INITIAL_FILTERS.sort) ||
     selectedRanking !== null ||
     scope !== null;
 
   function resetFilters() {
-    setQuery("");
-    setFilters(INITIAL_FILTERS);
+    setSearchText("");
+    setFilters(filtersForScope(scope));
     setSelectedRanking(null);
     onClearScope();
   }
@@ -156,8 +251,8 @@ export function PapersView({
           />
           <input
             type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
             placeholder="题名、作者、期刊或关键词"
             className="min-h-10 w-full rounded-[7px] border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none transition-[border-color,box-shadow] hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
@@ -168,6 +263,7 @@ export function PapersView({
         value={filters}
         years={years}
         sources={sources}
+        directionSortAvailable={Boolean(scope && direction)}
         onChange={(patch) =>
           setFilters((current) => ({ ...current, ...patch }))
         }
@@ -179,69 +275,28 @@ export function PapersView({
         venues={venues}
         selected={selectedRanking}
         onSelect={(selection) => {
-          setQuery("");
+          setSearchText("");
           setSelectedRanking(selection);
         }}
       />
 
-      {scope ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-5 py-2 sm:px-6">
-          <div className="min-w-0">
-            <p className="break-words text-[11px] leading-5 text-accent-strong">
-              当前方向范围：{scope.label}
-            </p>
-            <p className="break-words text-[10px] leading-4 text-ink-muted">
-              关键词：{scope.keywords.join(" × ")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClearScope}
-            className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium text-accent-strong hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-          >
-            清除方向范围
-          </button>
-        </div>
-      ) : null}
+      <PaperSelectionBanners
+        scope={scope}
+        selectedRanking={selectedRanking}
+        onClearScope={() => {
+          setFilters(filtersForScope(null));
+          onClearScope();
+        }}
+        onClearRanking={() => setSelectedRanking(null)}
+      />
 
-      {selectedRanking ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-5 py-2 sm:px-6">
-          <p className="text-[11px] leading-5 text-accent-strong">
-            当前范围：
-            {selectedRanking.kind === "author" ? "作者" : "期刊"} ·{" "}
-            {selectedRanking.rank.label}
-          </p>
-          <button
-            type="button"
-            onClick={() => setSelectedRanking(null)}
-            className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium text-accent-strong hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-          >
-            清除范围
-          </button>
-        </div>
-      ) : null}
-
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-strong px-5 py-2 text-[11px] text-ink-muted sm:px-6">
-        <span aria-live="polite">
-          共 {formatNumber(filtered.length)} 篇
-          {filtered.length !== papers.length
-            ? ` / 当前结果 ${formatNumber(papers.length)} 篇`
-            : ""}
-        </span>
-        <div className="flex items-center gap-2">
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium text-ink-muted hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-            >
-              <RotateCcw size={12} strokeWidth={1.9} aria-hidden="true" />
-              重置筛选
-            </button>
-          ) : null}
-          <span>点击论文打开详情</span>
-        </div>
-      </div>
+      <PaperResultToolbar
+        visibleCount={pagination.visibleCount}
+        filteredCount={filtered.length}
+        totalCount={papers.length}
+        hasActiveFilters={hasActiveFilters}
+        onReset={resetFilters}
+      />
 
       {filtered.length === 0 ? (
         <div className="px-5 py-12 text-center sm:px-6">
@@ -271,62 +326,29 @@ export function PapersView({
           ) : null}
         </div>
       ) : (
-        <ol className="divide-y divide-line">
-          {filtered.map((paper, index) => {
-            const context = paperCitationContext(paper);
-            return (
-              <li key={paper.paper_id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectPaper(paper)}
-                  className="group grid w-full gap-3 px-5 py-4 text-left transition-colors duration-150 hover:bg-surface-strong/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
-                >
-                  <span className="min-w-0">
-                    <span className="flex items-start gap-2.5">
-                      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-surface-strong text-[11px] font-semibold tabular-nums text-ink-muted">
-                        {index + 1}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block break-words text-sm font-semibold leading-6 text-ink group-hover:text-accent-strong">
-                          {paper.title}
-                        </span>
-                        {context ? (
-                          <span className="mt-1 block break-words text-xs leading-5 text-ink-muted">
-                            {context}
-                          </span>
-                        ) : null}
-                        <span className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <PaperMetadataBadge paper={paper} />
-                          <span className="text-[10px] text-ink-faint">
-                            {sourceSummary(paper.source)}
-                          </span>
-                        </span>
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex items-center justify-between gap-3 pl-8 text-xs text-ink-muted sm:justify-end sm:pl-0">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Quote
-                        size={13}
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                      <span className="tabular-nums">
-                        {formatNumber(paper.citation_count)} 次被引
-                      </span>
-                    </span>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.8}
-                      className="text-ink-faint transition-transform duration-150 group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <ol className="divide-y divide-line">
+            {visiblePapers.map((paper, index) => {
+              return (
+                <PaperListItem
+                  key={paper.paper_id}
+                  paper={paper}
+                  index={index}
+                  relevance={relevanceByPaper.get(paper.paper_id)}
+                  onSelectPaper={onSelectPaper}
+                />
+              );
+            })}
+          </ol>
+          <PaginationFooter
+            visibleCount={pagination.visibleCount}
+            totalCount={filtered.length}
+            pageSize={pageSize}
+            onShowMore={pagination.showMore}
+            pageSizeOptions={[20, 50, 100]}
+            onPageSizeChange={setPageSize}
+          />
+        </>
       )}
     </section>
   );
@@ -346,4 +368,13 @@ function intersectedPaperIds(
     return rankingIds;
   }
   return rankingIds.filter((paperId) => scopeIds.has(paperId));
+}
+
+function filtersForScope(
+  scope: DirectionPaperScope | null,
+): PaperFilterState {
+  return {
+    ...INITIAL_FILTERS,
+    sort: scope ? "direction_relevance" : "citations_desc",
+  };
 }

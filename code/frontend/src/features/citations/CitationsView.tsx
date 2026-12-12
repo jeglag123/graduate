@@ -5,6 +5,7 @@ import { ChartFrame } from "../../charts/ChartFrame";
 import { CHART_COLORS } from "../../charts/chartTokens";
 import { NetworkGraph } from "../../charts/NetworkGraph";
 import type { NetworkLegendItem } from "../../charts/network/networkTypes";
+import { selectNetworkEdges } from "../../charts/network/networkSelection";
 import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
 import {
   filterGraph,
@@ -51,6 +52,15 @@ export function CitationsView({ result, jobId }: CitationsViewProps) {
         maxEdges: CITATION_EDGE_LIMIT,
       }),
     [result.graphs.citations, maxNodes],
+  );
+  const tableEdges = useMemo(
+    () =>
+      selectNetworkEdges(
+        graph.nodes,
+        result.graphs.citations.edges,
+        Number.MAX_SAFE_INTEGER,
+      ).edges,
+    [graph.nodes, result.graphs.citations.edges],
   );
   const selectedNode =
     graph.nodes.find((node) => graphNodeId(node) === selectedId) ?? null;
@@ -125,9 +135,9 @@ export function CitationsView({ result, jobId }: CitationsViewProps) {
       </ChartFrame>
 
       <CitationTable
-        edges={graph.edges}
+        edges={tableEdges}
         papers={paperIndex}
-        totalEdgeCount={graph.stats.candidateEdgeCount}
+        totalEdgeCount={tableEdges.length}
       />
 
       <CitationDiagnostics

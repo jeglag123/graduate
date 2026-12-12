@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-30 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。活动检索来源固定为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
+Batch 1-31 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。活动检索来源固定为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
 
 当前能力：
 
@@ -52,6 +52,9 @@ Batch 1-30 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - `direction_recommendations` 输出 `emerging`、`bridging`、`foundational` 三类方向，包含趋势/中心性/引用证据、代表论文、相关论文、线索强度和数据边界；
 - 相关论文按关键词重叠、关键词图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文、重复 `paper_id` 与重复 DOI，并为每篇给出匹配原因；
 - 选题页升级为“方向发现”，三个方向分组在 1024/1160/1440 与移动端无页面溢出；卡片可展开证据并筛选到论文视图。
+- 论文清单默认 20 条并支持每页 20/50/100；关键词默认 30 条、引用边默认 12 条、核心论文默认 6 条，统一显示当前显示/总数并提供加载更多。
+- 方向待办保存到 `localStorage`，以 `jobId + directionId` 去重；刷新后可从“待办”面板打开原分析、跳转论文范围、移除或清空。
+- 方向范围论文默认按相关度排序：关键词重叠 30%、题名/摘要命中 15%、关键词图邻接 15%、引用支持 15%、年份新近度 10%、元数据完整度 15%；显示 0–1 相对分数，不解释为概率。
 
 ## 目录
 
@@ -129,7 +132,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 构建缺失或过期时自动执行 `npm run build`；
 - 检测 8000 端口是否已有健康 FastAPI；
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
-- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-30`；
+- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-31`；
 - 缺少 `runtime`、`runtime=acceptance` 或版本不一致时拒绝复用；
 - 只启动 FastAPI 8000，由它直接返回 React 构建产物与 API；
 - 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
@@ -175,7 +178,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-30`，并返回 `runtime` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-31`，并返回 `runtime` |
 | `GET` | `/api/capabilities` | OpenAlex mailto 状态和三个实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -296,7 +299,7 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 55 passed
+npm test -> 64 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
 python -m pytest -> 575 passed, 1 Starlette deprecation warning
@@ -323,6 +326,8 @@ Batch 29 新增 `tests/test_batch29_contracts.py`，覆盖三源注册、适配�
 
 Batch 30 新增 `tests/test_batch30_contracts.py` 和启动脚本回归，覆盖严格生产健康身份、重试合并来源展示、501 篇 venue 平均被引、方向空卡片与 readiness、代表论文间引用边、单来源绝对 deadline、缺失静态资源 404 和紧凑重试快照；前端新增合并来源健康与“本次仅重试”契约，前端共 55 项。
 
+Batch 31 扩展 `frontend/tests/ui-contracts.test.mjs` 到 64 项，覆盖论文/关键词/引用/核心论文默认数量、加载更多、当前显示/总数、待办 localStorage 持久化与去重、方向相关度六项公式、重复 DOI 排除、稳定排序、待办面板链接、方向 URL scope 和导航入口；`tests/test_frontend_build.py` 继续约束所有 TSX 不超过 380 行。
+
 浏览器/API 验收可用假 fetcher 重跑：
 
 ```powershell
@@ -340,12 +345,12 @@ npm run acceptance:browser
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch30
+npm run acceptance:batch31
 ```
 
-覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 30 报告和截图：
+覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图，并检查待办刷新恢复、方向相关度排序和 390px 面板边界。Batch 31 报告和截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31\`
 
 真实浏览器检索：
 
@@ -357,7 +362,7 @@ npm run acceptance:live-search
 
 输出报告与截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31-live\`
 
 视觉截图：
 
@@ -371,6 +376,8 @@ npm run acceptance:live-search
 - Batch 28 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\`
 - Batch 30 重试矩阵：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\`
 - Batch 30 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\`
+- Batch 31 单端口验收：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31\`
+- Batch 31 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31-live\`
 
 ## 已知限制
 
@@ -379,4 +386,5 @@ npm run acceptance:live-search
 - 取消后不再发起新页、新请求或新退避；已经进入操作系统的单个 HTTP 请求仍可能运行到自身超时。
 - `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。
 - 结果 JSON 默认只返回前 500 篇论文和前 200 个关键词；报告导出仍使用完整 PipelineResult。
+- 真实引用图在小样本下可能只有少量边，引用表“加载更多 12 条”由组件夹具覆盖；不能据此推断所有查询都有足够引用覆盖。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。

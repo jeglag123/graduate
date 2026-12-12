@@ -16,6 +16,7 @@ import {
   recentSearchToDraft,
   rememberSearch,
 } from "../../lib/storage";
+import type { DirectionTodo } from "../../lib/directionTodos";
 import {
   isActiveJobStatus,
   sourceHealthRows,
@@ -38,12 +39,18 @@ interface WorkspacePageProps {
   workspace: WorkspaceController;
   activeView: AnalysisViewId;
   onViewChange: (view: AnalysisViewId) => void;
+  directionTodos?: readonly DirectionTodo[];
+  onAddDirectionTodo?: (todo: DirectionTodo) => void;
+  onRemoveDirectionTodo?: (id: string) => void;
 }
 
 export function WorkspacePage({
   workspace,
   activeView,
   onViewChange,
+  directionTodos = [],
+  onAddDirectionTodo = () => {},
+  onRemoveDirectionTodo = () => {},
 }: WorkspacePageProps) {
   const [draft, setDraft] = useState<SearchDraft>(() =>
     createDefaultSearchDraft(),
@@ -179,6 +186,9 @@ export function WorkspacePage({
             onViewChange={onViewChange}
             onNewSearch={handleNewSearch}
             onRetryFailed={workspace.retryFailedSources}
+            directionTodos={directionTodos}
+            onAddDirectionTodo={onAddDirectionTodo}
+            onRemoveDirectionTodo={onRemoveDirectionTodo}
           />
         ) : null}
 

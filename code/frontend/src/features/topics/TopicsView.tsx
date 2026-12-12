@@ -13,6 +13,11 @@ import {
   csvFileName,
 } from "../../lib/csv";
 import type { DirectionPaperScope } from "../../lib/directionScope";
+import {
+  buildDirectionTodo,
+  directionTodoKey,
+  type DirectionTodo,
+} from "../../lib/directionTodos";
 import { indexPapers } from "../../lib/paperCollection";
 import type {
   DirectionRecommendation,
@@ -28,6 +33,9 @@ interface TopicsViewProps {
   jobId?: string;
   onSelectPaper: (paper: Paper) => void;
   onExploreDirection?: (scope: DirectionPaperScope) => void;
+  directionTodos?: readonly DirectionTodo[];
+  onAddDirectionTodo?: (todo: DirectionTodo) => void;
+  onRemoveDirectionTodo?: (id: string) => void;
 }
 
 const DIRECTION_GROUPS: Array<{
@@ -61,6 +69,9 @@ export function TopicsView({
   jobId,
   onSelectPaper,
   onExploreDirection = () => {},
+  directionTodos = [],
+  onAddDirectionTodo = () => {},
+  onRemoveDirectionTodo = () => {},
 }: TopicsViewProps) {
   const paperIndex = useMemo(
     () => indexPapers(result.papers),
@@ -83,6 +94,30 @@ export function TopicsView({
     directions.length > 0
       ? buildDirectionCsv(directions)
       : buildTopicCsv(suggestions);
+  const todoDirectionIds = new Set(
+    directionTodos
+      .filter((todo) => todo.jobId === result.job_id)
+      .map((todo) => todo.directionId),
+  );
+
+  function toggleDirectionTodo(direction: DirectionRecommendation) {
+    const key = directionTodoKey(
+      result.job_id,
+      direction.direction_id,
+    );
+    if (todoDirectionIds.has(direction.direction_id)) {
+      onRemoveDirectionTodo(key);
+      return;
+    }
+    onAddDirectionTodo(
+      buildDirectionTodo({
+        jobId: result.job_id,
+        query: result.query,
+        direction,
+        paperIndex,
+      }),
+    );
+  }
 
   return (
     <section
@@ -133,6 +168,8 @@ export function TopicsView({
             paperIndex={paperIndex}
             onSelectPaper={onSelectPaper}
             onExploreDirection={onExploreDirection}
+            todoDirectionIds={todoDirectionIds}
+            onToggleDirectionTodo={toggleDirectionTodo}
           />
         ))}
       </div>
@@ -172,6 +209,8 @@ function DirectionGroup({
   paperIndex,
   onSelectPaper,
   onExploreDirection,
+  todoDirectionIds,
+  onToggleDirectionTodo,
 }: {
   type: DirectionType;
   label: string;
@@ -182,6 +221,8 @@ function DirectionGroup({
   paperIndex: Map<string, Paper>;
   onSelectPaper: (paper: Paper) => void;
   onExploreDirection: (scope: DirectionPaperScope) => void;
+  todoDirectionIds: Set<string>;
+  onToggleDirectionTodo: (direction: DirectionRecommendation) => void;
 }) {
   const message = readinessMessages.find((item) =>
     item.startsWith(`${label}数据不足`),
@@ -223,6 +264,12 @@ function DirectionGroup({
               paperIndex={paperIndex}
               onSelectPaper={onSelectPaper}
               onExploreDirection={onExploreDirection}
+              todoState={
+                todoDirectionIds.has(direction.direction_id)
+                  ? "added"
+                  : "available"
+              }
+              onToggleTodo={() => onToggleDirectionTodo(direction)}
             />
           ))
         ) : (

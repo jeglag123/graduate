@@ -102,8 +102,8 @@ def test_batch27_api_and_frontend_versions_are_aligned():
         / "package.json"
     ).read_text(encoding="utf-8")
 
-    assert API_VERSION == "batch-30"
-    assert '"version": "0.30.0"' in package
+    assert API_VERSION == "batch-31"
+    assert '"version": "0.31.0"' in package
 
 
 def test_openalex_uses_polite_pool_mailto_and_stable_user_agent(

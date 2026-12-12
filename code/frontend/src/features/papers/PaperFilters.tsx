@@ -16,6 +16,7 @@ interface PaperFiltersProps {
   years: number[];
   sources: Array<{ value: string; label: string }>;
   onChange: (patch: Partial<PaperFilterState>) => void;
+  directionSortAvailable?: boolean;
 }
 
 const SELECT_CLASS =
@@ -26,6 +27,7 @@ export function PaperFilters({
   years,
   sources,
   onChange,
+  directionSortAvailable = false,
 }: PaperFiltersProps) {
   return (
     <div className="grid min-w-0 gap-3 border-b border-line px-5 py-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-5">
@@ -99,6 +101,7 @@ export function PaperFilters({
         排序方式
         <select
           value={value.sort}
+          aria-describedby="paper-direction-sort-help"
           onChange={(event) =>
             onChange({
               sort: event.target.value as PaperSortOption,
@@ -110,7 +113,21 @@ export function PaperFilters({
           <option value="year_desc">年份从新到旧</option>
           <option value="completeness_desc">完整度优先</option>
           <option value="title_asc">题名顺序</option>
+          <option
+            value="direction_relevance"
+            disabled={!directionSortAvailable}
+          >
+            与当前方向相关度
+          </option>
         </select>
+        <span
+          id="paper-direction-sort-help"
+          className="mt-1 block text-[10px] font-normal leading-4 text-ink-faint"
+        >
+          {directionSortAvailable
+            ? "按关键词、题名/摘要命中、图邻接、引用、年份与完整度排序"
+            : "从方向卡片筛选到论文后可用"}
+        </span>
       </label>
     </div>
   );

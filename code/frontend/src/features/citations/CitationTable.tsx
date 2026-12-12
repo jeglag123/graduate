@@ -1,5 +1,8 @@
 import { formatNumber } from "../../lib/format";
 import { paperDisplayTitle } from "../../lib/paperMetadata";
+import { PaginationFooter } from "../../components/ui/PaginationFooter";
+import { useVisibleItems } from "../../hooks/useVisibleItems";
+import { pageSlice } from "../../lib/pagination";
 import type { GraphEdge, Paper } from "../../types/api";
 
 interface CitationTableProps {
@@ -13,6 +16,14 @@ export function CitationTable({
   papers,
   totalEdgeCount = edges.length,
 }: CitationTableProps) {
+  const pagination = useVisibleItems(
+    edges.length,
+    12,
+    edges.map((edge) => `${edge.source}-${edge.target}`).join("|"),
+  );
+  const visibleEdges = pageSlice(edges, pagination.visibleCount);
+  const candidateDifference = Math.max(0, totalEdgeCount - edges.length);
+
   return (
     <section
       className="workspace-panel overflow-hidden"
@@ -26,8 +37,12 @@ export function CitationTable({
           引用关系表
         </h2>
         <p className="mt-1 text-sm leading-6 text-ink-muted">
-          网络图的可访问表格替代；当前展示 {formatNumber(edges.length)} /{" "}
-          {formatNumber(totalEdgeCount)} 条候选有向边。
+          网络图的可访问表格替代；当前显示{" "}
+          {formatNumber(pagination.visibleCount)} / 共{" "}
+          {formatNumber(edges.length)} 条可核查有向边。
+          {candidateDifference > 0
+            ? ` 另有 ${formatNumber(candidateDifference)} 条候选边未进入当前公开图。`
+            : ""}
         </p>
       </div>
       {edges.length === 0 ? (
@@ -49,7 +64,7 @@ export function CitationTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {edges.map((edge) => (
+                {visibleEdges.map((edge) => (
                   <tr key={`${edge.source}-${edge.target}`}>
                     <th
                       scope="row"
@@ -71,7 +86,7 @@ export function CitationTable({
             </table>
           </div>
           <ul className="divide-y divide-line lg:hidden">
-            {edges.map((edge) => (
+            {visibleEdges.map((edge) => (
               <li
                 key={`${edge.source}-${edge.target}`}
                 className="px-5 py-3 text-xs leading-5"
@@ -90,6 +105,12 @@ export function CitationTable({
               </li>
             ))}
           </ul>
+          <PaginationFooter
+            visibleCount={pagination.visibleCount}
+            totalCount={edges.length}
+            pageSize={12}
+            onShowMore={pagination.showMore}
+          />
         </>
       )}
     </section>

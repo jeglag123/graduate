@@ -31,7 +31,7 @@ FIXTURE_DIR = PROJECT_ROOT / "tests" / "fixtures"
 STATIC_DIR = PROJECT_ROOT / "web" / "static" / "dist"
 PRODUCTION_PORTS = frozenset({8000, 5173})
 DEFAULT_ACCEPTANCE_PORT = 8043
-ACCEPTANCE_API_VERSION = "batch-30-acceptance"
+ACCEPTANCE_API_VERSION = "batch-31-acceptance"
 
 
 class AcceptanceServiceError(RuntimeError):

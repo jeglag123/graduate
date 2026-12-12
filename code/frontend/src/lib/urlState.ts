@@ -6,6 +6,7 @@ import {
 const JOB_ID_PATTERN = /^[a-f0-9]{32}$/;
 const JOB_QUERY_KEY = "job";
 const VIEW_QUERY_KEY = "view";
+const DIRECTION_QUERY_KEY = "direction";
 
 export function jobIdFromUrl(value: string): string | null {
   return validJobId(parseUrl(value).searchParams.get(JOB_QUERY_KEY));
@@ -14,6 +15,35 @@ export function jobIdFromUrl(value: string): string | null {
 export function analysisViewFromUrl(value: string): AnalysisViewId {
   const view = parseUrl(value).searchParams.get(VIEW_QUERY_KEY);
   return isAnalysisViewId(view) ? view : "overview";
+}
+
+export function directionIdFromUrl(value: string): string | null {
+  const directionId = parseUrl(value).searchParams
+    .get(DIRECTION_QUERY_KEY)
+    ?.trim();
+  return directionId && directionId.length <= 240
+    ? directionId
+    : null;
+}
+
+export function setDirectionScopeInUrl(
+  currentUrl: string,
+  directionId: string,
+): string {
+  const url = parseUrl(currentUrl);
+  const normalized = directionId.trim();
+  if (normalized) {
+    url.searchParams.set(DIRECTION_QUERY_KEY, normalized);
+  } else {
+    url.searchParams.delete(DIRECTION_QUERY_KEY);
+  }
+  return url.toString();
+}
+
+export function clearDirectionScopeInUrl(
+  currentUrl: string,
+): string {
+  return setDirectionScopeInUrl(currentUrl, "");
 }
 
 export function resolveInitialJobId(

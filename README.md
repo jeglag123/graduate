@@ -4,13 +4,16 @@
 
 ## 当前状态
 
-Batch 1-30 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
+Batch 1-31 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
 
 - 三源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
 - 新兴、交叉和基础三类方向推荐，附带趋势/中心性/引用证据、代表论文和相关论文理由；
 - 相关论文按方向关键词、图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文与重复 DOI；
 - 方向卡片可展开证据与论文，并可一键收敛到论文视图的当前方向范围；
+- 论文默认显示 20 条并支持每页 20/50/100、关键词默认 30 条、引用边默认 12 条、核心论文默认 6 条；所有受控列表显示“当前显示 X / 共 Y”并提供加载更多；
+- 方向卡片支持加入浏览器本地待办，保存 `jobId`、方向、类型、关键词、代表论文、加入时间和来源查询；待办面板支持刷新恢复、去重、移除、清空、打开原分析与跳转论文范围；
+- 从方向进入论文范围时默认按“与当前方向相关度”稳定排序，展示匹配关键词、匹配理由和 0–1 相对分数；无方向范围时该排序禁用并说明原因；
 - FastAPI JSON API、后台任务、逐源进度、取消、超时、结果恢复和报告下载；
 - React + TypeScript + Vite + Tailwind CSS + Recharts 科研工作台；
 - 离线 demo、最近查询、六类分析视图、论文详情抽屉和 Markdown/CSV 导出；
@@ -125,7 +128,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 - 检查 `frontend/src`、Vite/TypeScript 配置与锁文件是否比 `web/static/dist/index.html` 更新；
 - 构建缺失或过期时自动执行 `npm run build`；
-- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-30/production`；
+- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-31/production`；
 - 根路径、SPA 深链和 `/assets/*` 都由 FastAPI 返回，未知 `/api/*` 仍返回 JSON 404；
 - 最终唯一入口：`http://127.0.0.1:8000`。
 
@@ -162,21 +165,24 @@ cd code
 
 ## 真实联网状态
 
-2026-12-13 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条），任务 `f89cef8ed525487aa792eca678d9353d` 为 `completed`：
+2026-12-13 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 20 条），任务 `014d80b4084f4ca5a45481c93adb029d` 为 `completed`：
 
-- Crossref：成功 5 条；
-- OpenAlex：成功 5 条，耗时约 3.6 ms；
-- arXiv：成功 5 条；
-- 15 条记录去重后 14 篇，任务与页面均显示“检索完成”，没有失败来源重试；
-- 真实样本生成 6 个方向，覆盖 `emerging`、`bridging`、`foundational`，相关论文 25 条；
-- 桌面与 390px 浏览器均完成方向展开、相关论文理由/DOI 和论文范围跳转检查。
+- Crossref：成功 20 条；
+- OpenAlex：成功 20 条；
+- arXiv：成功 20 条；
+- 60 条记录去重后 48 篇，三源均成功；
+- 论文清单首屏显示 20/48，点击“加载更多 20 条”和切换到每页 50 条均通过；
+- 关键词共 200 条，默认显示 30，点击“加载更多 30 条”通过；
+- 核心论文默认显示 6/48；真实引用图为 5 个节点、3 条边，因此本轮真实样本未触发引用表 12 条以上的加载更多，组件与 18 条边夹具契约已覆盖；
+- 真实样本生成 6 个方向，覆盖 `emerging`、`bridging`、`foundational`，相关论文 30 条；
+- 方向进入论文后默认选中“与当前方向相关度”，页面显示匹配关键词、匹配理由和 `0.xx` 相对分数；390px 无横向溢出。
 
 验证设置 `NO_PROXY` 绕过系统代理后，Crossref、OpenAlex 和 arXiv 均返回 200。响应、来源健康、图表和页面正文均不再出现 Semantic Scholar 行或对应 429；OpenAlex mailto 仍保留为可选礼貌池配置。
 
 真实浏览器证据：
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31-live\
 ```
 
 ## 验证
@@ -196,19 +202,19 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 55 passed、TypeScript 检查通过、生产构建通过、完整 pytest `575 passed`、编译通过。
+当前验证结果：`npm test` 64 passed、TypeScript 检查通过、生产构建通过、完整 pytest `575 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.30.0`，FastAPI 健康版本 `batch-30`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.31.0`，FastAPI 健康版本 `batch-31`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 单端口生产验收：
 
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch30
+npm run acceptance:batch31
 ```
 
-证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\`。
+证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31\`。
 
 真实浏览器检索可复验：
 

@@ -13,7 +13,8 @@ export type PaperSortOption =
   | "citations_desc"
   | "year_desc"
   | "completeness_desc"
-  | "title_asc";
+  | "title_asc"
+  | "direction_relevance";
 
 export interface PaperFilterOptions {
   query?: string;
@@ -23,6 +24,7 @@ export interface PaperFilterOptions {
   completeness?: PaperCompletenessFilter;
   sort?: PaperSortOption;
   entityPaperIds?: readonly string[] | null;
+  directionOrder?: ReadonlyMap<string, number> | null;
 }
 
 export interface PaperRank {
@@ -61,6 +63,7 @@ export function filterAndSortPapers(
   const entityPaperIds = options.entityPaperIds
     ? new Set(options.entityPaperIds)
     : null;
+  const directionOrder = options.directionOrder ?? null;
 
   const filtered = papers.filter((paper) => {
     if (query && !paperSearchText(paper).includes(query)) {
@@ -91,11 +94,23 @@ export function filterAndSortPapers(
     if (entityPaperIds && !entityPaperIds.has(paper.paper_id)) {
       return false;
     }
+    if (
+      options.sort === "direction_relevance" &&
+      directionOrder &&
+      !directionOrder.has(paper.paper_id)
+    ) {
+      return false;
+    }
     return true;
   });
 
   return filtered.sort((left, right) =>
-    comparePapers(left, right, options.sort ?? "citations_desc"),
+    comparePapers(
+      left,
+      right,
+      options.sort ?? "citations_desc",
+      directionOrder,
+    ),
   );
 }
 
@@ -279,7 +294,15 @@ function comparePapers(
   left: Paper,
   right: Paper,
   sort: PaperSortOption,
+  directionOrder: ReadonlyMap<string, number> | null,
 ): number {
+  if (sort === "direction_relevance" && directionOrder) {
+    return (
+      (directionOrder.get(left.paper_id) ?? Number.MAX_SAFE_INTEGER) -
+        (directionOrder.get(right.paper_id) ?? Number.MAX_SAFE_INTEGER) ||
+      comparePaperIdentity(left, right)
+    );
+  }
   if (sort === "year_desc") {
     return (
       numericYear(right) - numericYear(left) ||
