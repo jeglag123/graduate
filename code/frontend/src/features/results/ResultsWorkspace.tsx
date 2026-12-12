@@ -113,6 +113,8 @@ export function ResultsWorkspace({
           {activeView === "papers" ? (
             <PapersView
               papers={result.papers}
+              authors={result.authors}
+              venues={result.venues}
               onSelectPaper={setSelectedPaper}
             />
           ) : null}

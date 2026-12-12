@@ -95,6 +95,58 @@ function baseResult(overrides = {}) {
   };
 }
 
+function paperFixture(overrides = {}) {
+  return {
+    paper_id: "paper-1",
+    doi: "10.1000/example",
+    title: "Reliable service paper",
+    year: 2024,
+    venue: "Reliable Systems",
+    authors: ["Alice Chen"],
+    keywords: ["reliability"],
+    abstract: "A study of reliable services.",
+    citation_count: 10,
+    source: ["crossref"],
+    merged_paper_ids: [],
+    authors_available: true,
+    metadata_completeness: {
+      authors: true,
+      abstract: true,
+      doi: true,
+      venue: true,
+      year: true,
+      keywords: true,
+    },
+    quality_flags: [],
+    ...overrides,
+  };
+}
+
+function authorFixture(overrides = {}) {
+  return {
+    author_id: "author-1",
+    name: "Alice Chen",
+    aliases: [],
+    affiliation: null,
+    paper_ids: ["paper-1"],
+    source: ["crossref"],
+    suspected_author_ids: [],
+    ...overrides,
+  };
+}
+
+function venueFixture(overrides = {}) {
+  return {
+    venue_id: "venue-1",
+    name: "Reliable Systems",
+    paper_ids: ["paper-1"],
+    paper_count: 1,
+    average_citation_count: 10,
+    source: ["crossref"],
+    ...overrides,
+  };
+}
+
 test("citation table labels graph source as citing paper", async () => {
   const { CitationTable } = await loadModule(
     "/src/features/citations/CitationsView.tsx",
@@ -499,4 +551,267 @@ test("active job storage survives refresh and clears explicitly", async () => {
   assert.equal(storage.loadActiveJobId(), null);
 
   delete globalThis.window;
+});
+
+test("optional author formatting returns null instead of placeholder copy", async () => {
+  const { formatAuthors } = await loadModule("/src/lib/paper.ts");
+
+  assert.equal(formatAuthors([]), null);
+  assert.equal(formatAuthors([" ", ""]), null);
+  assert.equal(formatAuthors(["Alice Chen"]), "Alice Chen");
+});
+
+test("paper cards omit missing-author copy and show metadata completeness", async () => {
+  const { PapersView } = await loadModule(
+    "/src/features/papers/PapersView.tsx",
+  );
+  const missingAuthors = paperFixture({
+    paper_id: "paper-missing",
+    title: "Paper without authors",
+    authors: [],
+    authors_available: false,
+    metadata_completeness: {
+      authors: false,
+      abstract: true,
+      doi: true,
+      venue: true,
+      year: true,
+      keywords: true,
+    },
+  });
+  const complete = paperFixture({ paper_id: "paper-complete" });
+
+  const markup = render(
+    React.createElement(PapersView, {
+      papers: [missingAuthors, complete],
+      authors: [authorFixture()],
+      venues: [venueFixture()],
+      onSelectPaper: () => {},
+    }),
+  );
+
+  assert.doesNotMatch(markup, /作者信息待补充/);
+  assert.match(markup, /元数据部分缺失/);
+  assert.match(markup, /元数据完整/);
+  assert.match(markup, /Paper without authors/);
+});
+
+test("author and venue rankings skip empty values and only use returned entities", async () => {
+  const { buildAuthorRankings, buildVenueRankings } = await loadModule(
+    "/src/lib/paper.ts",
+  );
+
+  assert.equal(typeof buildAuthorRankings, "function");
+  assert.equal(typeof buildVenueRankings, "function");
+
+  const papers = [
+    paperFixture({ paper_id: "paper-1" }),
+    paperFixture({
+      paper_id: "paper-2",
+      title: "Second paper",
+      citation_count: 20,
+    }),
+  ];
+  const authors = [
+    authorFixture(),
+    authorFixture({
+      author_id: "blank-author",
+      name: "   ",
+      paper_ids: ["paper-2"],
+    }),
+    authorFixture({
+      author_id: "not-in-current-set",
+      name: "Outside Entity",
+      paper_ids: ["missing-paper"],
+    }),
+  ];
+  const venues = [
+    venueFixture({ paper_ids: ["paper-1", "paper-2"] }),
+    venueFixture({
+      venue_id: "blank-venue",
+      name: "",
+      paper_ids: ["paper-2"],
+    }),
+  ];
+
+  const authorRanks = buildAuthorRankings(papers, authors);
+  const venueRanks = buildVenueRankings(papers, venues);
+
+  assert.deepEqual(
+    authorRanks.map((rank) => [rank.label, rank.paperCount]),
+    [["Alice Chen", 1]],
+  );
+  assert.deepEqual(
+    venueRanks.map((rank) => [rank.label, rank.paperCount]),
+    [["Reliable Systems", 2]],
+  );
+});
+
+test("paper filtering and sorting handle empty authors deterministically", async () => {
+  const { filterAndSortPapers } = await loadModule("/src/lib/paper.ts");
+
+  assert.equal(typeof filterAndSortPapers, "function");
+
+  const papers = [
+    paperFixture({
+      paper_id: "paper-old",
+      title: "Older partial paper",
+      year: 2022,
+      authors: [],
+      authors_available: false,
+      citation_count: 30,
+      source: ["arxiv"],
+      metadata_completeness: {
+        authors: false,
+        abstract: true,
+        doi: true,
+        venue: true,
+        year: true,
+        keywords: true,
+      },
+    }),
+    paperFixture({
+      paper_id: "paper-new",
+      title: "New complete paper",
+      year: 2024,
+      citation_count: 12,
+    }),
+    paperFixture({
+      paper_id: "paper-middle",
+      title: "Middle complete paper",
+      year: 2023,
+      citation_count: 18,
+      source: ["openalex"],
+    }),
+  ];
+
+  const filtered = filterAndSortPapers(papers, {
+    query: "complete",
+    year: 2024,
+    source: "crossref",
+    minCitations: 10,
+    completeness: "complete",
+    sort: "citations_desc",
+  });
+  const missingAuthorSearch = filterAndSortPapers(papers, {
+    query: "paper",
+    sort: "completeness_desc",
+  });
+
+  assert.deepEqual(filtered.map((paper) => paper.paper_id), ["paper-new"]);
+  assert.deepEqual(
+    missingAuthorSearch.map((paper) => paper.paper_id),
+    ["paper-middle", "paper-new", "paper-old"],
+  );
+});
+
+test("paper view exposes 40px filters and clickable current-result rankings", async () => {
+  const { PapersView } = await loadModule(
+    "/src/features/papers/PapersView.tsx",
+  );
+  const markup = render(
+    React.createElement(PapersView, {
+      papers: [paperFixture()],
+      authors: [authorFixture()],
+      venues: [venueFixture()],
+      onSelectPaper: () => {},
+    }),
+  );
+
+  assert.match(markup, /筛选年份/);
+  assert.match(markup, /筛选来源/);
+  assert.match(markup, /最低被引/);
+  assert.match(markup, /筛选元数据/);
+  assert.match(markup, /排序方式/);
+  assert.match(markup, /作者排行/);
+  assert.match(markup, /期刊排行/);
+  assert.match(markup, /筛选作者：Alice Chen/);
+  assert.match(markup, /筛选期刊：Reliable Systems/);
+  assert.ok((markup.match(/min-h-10/g) ?? []).length >= 7);
+});
+
+test("paper detail reports missing authors once and lists five checked fields", async () => {
+  const { PaperDetailContent } = await loadModule(
+    "/src/features/papers/PaperDetailDrawer.tsx",
+  );
+
+  assert.equal(typeof PaperDetailContent, "function");
+
+  const paper = paperFixture({
+    authors: [],
+    authors_available: false,
+    abstract: null,
+    doi: null,
+    venue: null,
+    year: null,
+    metadata_completeness: {
+      authors: false,
+      abstract: false,
+      doi: false,
+      venue: false,
+      year: false,
+      keywords: false,
+    },
+  });
+  const markup = render(
+    React.createElement(PaperDetailContent, { paper }),
+  );
+
+  assert.equal(
+    (markup.match(/作者字段未收录/g) ?? []).length,
+    1,
+  );
+  assert.match(markup, /元数据完整度/);
+  assert.match(markup, /0 \/ 5/);
+  assert.match(markup, /摘要/);
+  assert.match(markup, /DOI/);
+  assert.match(markup, /期刊/);
+  assert.match(markup, /年份/);
+});
+
+test("topic representative papers omit missing-author copy", async () => {
+  const { TopicsView } = await loadModule(
+    "/src/features/topics/TopicsView.tsx",
+  );
+  const paper = paperFixture({
+    authors: [],
+    authors_available: false,
+  });
+  const result = baseResult({
+    papers: [paper],
+    suggestions: [
+      {
+        title: "Observability reliability",
+        keywords: ["reliability"],
+        representative_paper_ids: ["paper-1"],
+        trend_evidence: "近期论文持续出现。",
+        reason: "由当前结果排序。",
+        confidence: 0.72,
+        score_components: {
+          frequency: 0.8,
+          growth: 0.6,
+          centrality: 0.5,
+          citation: 0.7,
+        },
+        score_weights: {
+          frequency: 0.3,
+          growth: 0.3,
+          centrality: 0.2,
+          citation: 0.2,
+        },
+        signal_type: "heuristic",
+      },
+    ],
+  });
+
+  const markup = render(
+    React.createElement(TopicsView, {
+      result,
+      onSelectPaper: () => {},
+    }),
+  );
+
+  assert.doesNotMatch(markup, /作者信息待补充/);
+  assert.match(markup, /Reliable service paper/);
+  assert.match(markup, /2024/);
 });

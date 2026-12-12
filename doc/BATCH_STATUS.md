@@ -37,7 +37,7 @@
 | 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 19 | 数据质量、作者补全与来源可靠性 | DONE | 本批次提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 20 | 图表与交互网络图升级 | DONE | 本批次提交 | `npm test` → 15 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 关键词与引用截图完成 |
-| 21 | 论文、作者与元数据呈现 | PENDING | - | - |
+| 21 | 论文、作者与元数据呈现 | DONE | 本批次提交 | `npm test` → 22 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 论文视图截图完成 |
 | 22 | 失败重试与实用功能拓展 | PENDING | - | - |
 | 23 | 集成、性能与最终交付 | PENDING | - | - |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
@@ -1303,4 +1303,76 @@ exit 0
 - 当前 `src/lib/paper.ts` 的 `formatAuthors` 仍返回“作者信息待补充”占位；Batch 21 应拆为可空格式化函数，列表缺作者时省略该行，详情只提示一次。
 - 论文列表、详情抽屉、作者/期刊模型和核心论文排序均已存在；作者与期刊排行只应聚合当前结果中已返回的 `authors` / `venues`，不得虚构。
 - 图表 token 与网络分类色已集中在 `src/charts/chartTokens.ts`，论文完整度状态应沿用现有 success/empty/failure 语义色，不另造单色体系。
+
+### Batch 21：论文、作者与元数据呈现
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- 本批次提交：去除重复作者占位，增加五项元数据完整度、论文筛选排序、当前结果作者/期刊排行和 Batch 21 文档收尾。
+
+**实现：**
+
+- `formatAuthors` 改为 `string | null`，空数组和纯空白作者返回 `null`；新增 `paperCitationContext`，列表只在作者、期刊或年份存在时渲染上下文行。
+- 核心论文、论文清单和选题代表论文均省略空作者行；论文详情只在作者字段显示一次“作者字段未收录”。
+- 新增五项完整度派生：作者、摘要、DOI、期刊/会议、年份。派生逻辑使用 `metadata_completeness`，同时复核当前字段，避免后端布尔值与实际空值冲突。
+- 论文卡片显示“元数据完整”或“元数据部分缺失 N”，核心论文和完整清单使用同一紧凑徽标。
+- `filterAndSortPapers` 支持搜索、年份、来源、最低被引、完整度和稳定排序；题名与 `paper_id` 作为并列排序键。
+- 论文清单新增五个 40px 控件：筛选年份、筛选来源、最低被引、筛选元数据、排序方式；390px 下单列布局。
+- `buildAuthorRankings` 与 `buildVenueRankings` 只读取当前结果的 `authors` / `venues`，空名称、空 paper ID、以及不在当前返回论文集合中的实体全部排除。
+- 作者与期刊排行默认显示前 5 项；点击后显示当前范围并收敛论文清单，可通过“清除范围”或“重置筛选”恢复。
+- 详情拆为 `PaperDetailContent.tsx` 与 `PaperMetadataCompleteness.tsx`，保留 DOI 外链、来源、被引、摘要和关键词；焦点陷阱与抽屉行为不变。
+- 前端包版本更新为 `0.21.0`，API 版本更新为 `batch-21`。
+
+**TDD 记录：**
+
+先在 `frontend/tests/ui-contracts.test.mjs` 新增 7 项 Batch 21 契约，观察到 7 个预期失败：空作者返回占位、列表显示占位、排行辅助函数缺失、筛选排序辅助函数缺失、筛选/排行 UI 缺失、详情完整度组件缺失、代表论文显示占位。实现后前端从 15 项增加到 22 项并全部通过。修正一处测试夹具：空作者搜索词从只命中部分论文的 `older partial` 改为三篇均命中的 `paper`。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+22 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+578 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+**浏览器与视觉检查：**
+
+- FastAPI 生产构建在 `http://127.0.0.1:8021` 启动，`/api/health` 返回 `batch-21`，离线 demo 加载 7 篇去重论文。
+- 1440×900：论文视图无横向溢出；5 个筛选控件高度均为 40px；作者/期刊排行各 5 项；来源筛选实测从 7 篇收敛到 1 篇；作者排行实测收敛到 Alice Chen 对应 1 篇；详情显示 5/5 元数据完整度。
+- 390×844：`documentElement.scrollWidth == documentElement.clientWidth == 390`；筛选控件与 10 个排行入口高度均为 40px；排行和论文卡片单列可读。
+- demo 页面中“作者信息待补充”出现次数为 0；7 张论文卡片均无空作者行，含 DOI/期刊缺失的条目显示“元数据部分缺失 2”。
+- 截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`：`papers-1440.png`、`papers-390.png`、`papers-390-viewport.png`、`papers-390-list.png`、`papers-390-cards.png`。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理，也未执行 `git push`。
+
+**Batch 22 交接：**
+
+- `filterAndSortPapers` 和 `PaperFilterState` 已提供前端纯函数筛选入口，可在分享链接恢复或低质量记录开关后复用。
+- `PaperDetailContent` 可从抽屉独立渲染，后续增加代表论文或趋势证据上下文时不需要改焦点与 portal 逻辑。
+- `buildAuthorRankings` / `buildVenueRankings` 严格使用后端返回实体并只统计当前已返回论文，Batch 22 不应从前端字符串重新构造作者或期刊。
+- 当前 API 结果契约未新增字段，仍使用 Batch 19 的 `authors_available`、`metadata_completeness`、`quality_flags`；`batch-21` 只标记界面版本。
+- Batch 22 的 `retry-failed`、分享链接、最近查询恢复、图表 CSV 和 `include_low_quality` 界面开关均尚未实现。
 

@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-18 和最终统一修复已完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。
+Batch 1-21 和最终统一修复已完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -17,6 +17,8 @@ Batch 1-18 和最终统一修复已完成。React + FastAPI 是主界面，Strea
 - 刷新后恢复活跃任务，新建检索前取消旧任务，最近查询可恢复任务结果；
 - 单一 canonical `graphs` 结果字段，论文默认最多 500 条、关键词默认最多 200 条，并返回总数；
 - 强制刷新、可配置总超时和 Semantic Scholar 引用元数据成本开关；
+- 论文作者为空时省略作者行，详情只提示一次；列表显示紧凑元数据完整度；
+- 论文清单支持年份、来源、最低被引、完整度筛选和稳定排序，并提供当前结果内的作者/期刊排行；
 - 1440×900、768×1024、390×844 的关键页面与状态已做实际浏览器检查，记录见 `doc/FINAL_ACCEPTANCE.md`。
 
 ## 技术架构
@@ -144,9 +146,9 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 9 passed、TypeScript 检查通过、生产构建通过、完整 pytest `567 passed`、编译通过。
+当前验证结果：`npm test` 22 passed、TypeScript 检查通过、生产构建通过、完整 pytest `578 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.21.0`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 ## 文档
 

@@ -113,8 +113,17 @@
 
 - 使用语义有序列表，不使用需要横向滚动的宽表。
 - 排序依据是当前结果集内的被引次数，需在标题说明中明确。
-- 每项保留题名、作者、期刊、年份、来源、DOI 和被引次数。
+- 每项保留题名、期刊、年份、来源、DOI、被引次数和紧凑的元数据完整度标记。
+- 作者字段为空时不渲染作者行，不使用“作者信息待补充”等重复占位；题名、期刊、年份和来源仍独立可核查。
 - 移动端元数据和来源标签自然换行。
+
+### 论文筛选与排行
+
+- 论文清单提供年份、来源、最低被引、元数据完整度和排序方式五个控件；控件最小高度为 40px。
+- 排序支持引用数从高到低、年份从新到旧、完整度优先和题名顺序；所有并列项使用题名和 paper_id 稳定排序。
+- 作者与期刊排行只读取当前结果中后端返回的 `authors` / `venues`，并与当前返回论文的 `paper_ids` 取交集；空名称和没有可见论文的实体不会进入排行。
+- 排行默认显示前 5 项，点击作者或期刊进入该实体对应的论文筛选范围，再次点击或使用“清除范围”恢复。
+- 筛选区在 390px 下改为单列，所有标签和排行名称允许换行，不使用内部横向滚动或固定最小宽度。
 
 ### 结果视图导航
 
@@ -145,6 +154,8 @@
 
 - 核心论文和论文清单均可打开详情抽屉。
 - 抽屉显示作者、期刊、年份、来源、摘要、DOI 外链和被引次数；桌面从右侧展开，移动端从底部展开并处理安全区。
+- 抽屉顶部展示作者、摘要、DOI、期刊/会议、年份五项元数据完整度，并同时给出“已收录/缺失”文字。
+- 空作者只在作者字段显示一次“作者字段未收录”，完整度列表不重复这句提示。
 - 打开后焦点进入关闭按钮，Tab 在抽屉内循环，Escape 关闭，关闭后焦点回到触发论文。
 - 打开期间主应用根节点设置 `inert`，避免键盘和辅助技术继续访问背景内容。
 
@@ -211,6 +222,16 @@
 7. 所有 TSX 文件保持低于 350 行；`KeywordsView`、`CitationsView` 的详情、指标、表格和诊断均已拆分。
 8. 1440×900 与 390×844 的离线 demo 关键词、引用视图已实际截图；移动端 `scrollWidth == clientWidth`，引用边箭头属性完整。
 
+## Batch 21 实现状态
+
+1. `formatAuthors` 返回 `string | null`，作者为空或只含空白时不再输出占位；核心论文、论文清单和选题代表论文只在有上下文时渲染作者/期刊/年份行。
+2. `paperMetadataMissingFields` 使用 Batch 19 的 `metadata_completeness` 并复核当前字段值，列表显示“元数据完整”或“元数据部分缺失 N”。
+3. 论文清单增加年份、来源、最低被引、完整度和稳定排序；筛选控件、排行入口和重置操作为 40px，390px 单列显示。
+4. 作者与期刊排行只聚合当前结果返回实体和当前论文 ID，空名称、空结果实体及不在当前论文集合中的实体均被排除。
+5. 论文详情增加五项完整度清单，DOI 与来源继续可核查；空作者提示在抽屉内只出现一次。
+6. `filterAndSortPapers`、`paperCitationContext`、`buildAuthorRankings` 和 `buildVenueRankings` 为纯函数，筛选、搜索和排序可使用空作者数据。
+7. 前端契约从 15 项增加到 22 项；1440×900 与 390×844 的离线 demo 论文视图已实际截图，移动端 `scrollWidth == clientWidth`。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
@@ -219,10 +240,12 @@
 - `code/frontend/src/charts/network/`：确定性力导向布局、边筛选、节点、边和图例模块。
 - `code/frontend/src/features/results/`：结果头部、视图 Tab、导出和视图装配。
 - `code/frontend/src/features/trends|keywords|citations|topics|papers/`：六个结果视图及详情。
+- `code/frontend/src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和紧凑完整度状态。
+- `code/frontend/src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：论文详情内容和五项完整度清单。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
-- `code/frontend/src/lib/paper.ts`：作者、DOI、来源和论文排序共享格式。
+- `code/frontend/src/lib/paper.ts`：可空作者、DOI、来源、元数据完整度、论文筛选排序和当前结果排行。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。
 - `code/frontend/src/hooks/useWorkspace.ts`：创建、轮询、取消、结果加载。
 - `code/frontend/src/lib/storage.ts`：最近查询的 localStorage 持久化。

@@ -8,11 +8,12 @@ import {
 import { formatNumber } from "../../lib/format";
 import {
   doiUrl,
-  formatAuthors,
+  paperCitationContext,
   sortPapersByCitations,
   sourceSummary,
 } from "../../lib/paper";
 import type { Paper } from "../../types/api";
+import { PaperMetadataBadge } from "./PaperMetadataBadge";
 
 interface CorePaperListProps {
   papers: Paper[];
@@ -66,63 +67,67 @@ export function CorePaperList({
         </div>
       ) : (
         <ol className="divide-y divide-line">
-          {sorted.map((paper, index) => (
-            <li
-              key={paper.paper_id}
-              className="grid gap-3 px-5 py-4 transition-colors duration-150 hover:bg-surface-strong/65 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
-            >
-              <div className="min-w-0">
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-surface-strong text-[11px] font-semibold tabular-nums text-ink-muted">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="break-words text-sm font-semibold leading-6 text-ink">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPaper(paper)}
-                        className="inline-flex min-h-10 items-center text-left underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+          {sorted.map((paper, index) => {
+            const context = paperCitationContext(paper);
+            return (
+              <li
+                key={paper.paper_id}
+                className="grid gap-3 px-5 py-4 transition-colors duration-150 hover:bg-surface-strong/65 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-surface-strong text-[11px] font-semibold tabular-nums text-ink-muted">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="break-words text-sm font-semibold leading-6 text-ink">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPaper(paper)}
+                          className="inline-flex min-h-10 items-center text-left underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                        >
+                          {paper.title}
+                        </button>
+                      </h3>
+                      {context ? (
+                        <p className="mt-1 break-words text-xs leading-5 text-ink-muted">
+                          {context}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-8">
+                    <PaperMetadataBadge paper={paper} />
+                    <span className="rounded-[5px] border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                      {sourceSummary(paper.source)}
+                    </span>
+                    {paper.doi ? (
+                      <a
+                        href={doiUrl(paper.doi)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 py-0.5 text-[10px] font-medium text-citation-strong underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-citation/45"
+                        aria-label={`在新窗口打开 DOI：${paper.doi}`}
                       >
-                        {paper.title}
-                      </button>
-                    </h3>
-                    <p className="mt-1 break-words text-xs leading-5 text-ink-muted">
-                      {formatAuthors(paper.authors)}
-                      {paper.venue ? ` · ${paper.venue}` : ""}
-                      {paper.year ? ` · ${paper.year}` : ""}
-                    </p>
+                        DOI
+                        <ExternalLink
+                          size={10}
+                          strokeWidth={1.9}
+                          aria-hidden="true"
+                        />
+                      </a>
+                    ) : null}
                   </div>
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-8">
-                  <span className="rounded-[5px] border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
-                    {sourceSummary(paper.source)}
+                <div className="flex items-center gap-1.5 self-start pl-8 text-xs text-ink-muted sm:pl-0">
+                  <Quote size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {formatNumber(paper.citation_count)} 次被引
                   </span>
-                  {paper.doi ? (
-                    <a
-                      href={doiUrl(paper.doi)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 py-0.5 text-[10px] font-medium text-citation-strong underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-citation/45"
-                      aria-label={`在新窗口打开 DOI：${paper.doi}`}
-                    >
-                      DOI
-                      <ExternalLink
-                        size={10}
-                        strokeWidth={1.9}
-                        aria-hidden="true"
-                      />
-                    </a>
-                  ) : null}
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5 self-start pl-8 text-xs text-ink-muted sm:pl-0">
-                <Quote size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span className="tabular-nums">
-                  {formatNumber(paper.citation_count)} 次被引
-                </span>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       )}
 

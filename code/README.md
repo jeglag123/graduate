@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-20 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
+Batch 1-21 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
 
 当前能力：
 
@@ -23,6 +23,9 @@ Batch 1-20 和最终统一修复已完成。FastAPI 是主后端，`frontend/` �
 - 趋势图使用渐变、完整年份轴和缺失年份断点；来源健康图同时显示成功、空结果、失败与质量过滤状态；
 - 引用未匹配诊断将原始代码翻译为中文解释，并给出扩大返回上限、增加来源或启用引用元数据的恢复建议；
 - 论文详情抽屉、DOI 外链、Markdown/CSV 报告；
+- 空作者在列表与代表论文中省略作者行，详情只显示一次“作者字段未收录”；
+- 论文清单显示元数据完整度，支持年份、来源、最低被引、完整度筛选及引用/年份/完整度/题名排序；
+- 作者与期刊排行只聚合当前结果返回的实体，空值不显示，点击后收敛到对应论文清单；
 - 受限网络结构化错误 `network_restricted` 和前端恢复路径；
 - 导入 `web.app` 不修改任务状态；ASGI lifespan 启动时执行恢复、孤儿结果清理和任务保留策略；
 - 活跃 jobId 刷新恢复、新建检索前取消旧任务、最近查询恢复任务；
@@ -142,7 +145,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-20` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-21` |
 | `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -215,6 +218,8 @@ queued / running / success / empty / failed / cancelled / timed_out
 - `src/features/jobs/`：任务整体/逐源进度和取消；
 - `src/features/results/`：结果头部、视图 Tab、导出和装配；
 - `src/features/overview|trends|keywords|citations|topics|papers/`：六类视图；
+- `src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和完整度状态；
+- `src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：详情字段和五项完整度清单；
 - `src/charts/`：Recharts 图表、共享 token 和轻量 SVG 网络；
 - `src/charts/network/`：确定性 `d3-force` 布局、边筛选、节点/边/图例渲染和邻接高亮；
 - `src/lib/diagnostics.ts`：引用未匹配诊断的中文解释与恢复建议；
@@ -248,7 +253,7 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 15 passed
+npm test -> 22 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
 python -m pytest -> 578 passed, 1 Starlette deprecation warning
@@ -257,9 +262,12 @@ python -m compileall src web app.py -> exit 0
 
 `tests/test_batch19_quality.py` 覆盖 19 条 IEEE Computer Society 前页、ISBN 页、真实缺作者论文保留、多来源作者补全、质量报告、真实计时、可重试状态、S2 429 单次重试/抖动、capabilities 不泄露 Key、API/旧结果契约和 Batch 22 参数。其余 Web/前端测试继续覆盖任务、报告、分析视图和交互契约。
 
-Batch 20 新增 `frontend/tests/ui-contracts.test.mjs` 契约覆盖：固定 tick 布局稳定、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。
+Batch 20 的 `frontend/tests/ui-contracts.test.mjs` 契约覆盖固定 tick 布局、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。Batch 21 继续增加可空作者、列表/代表论文无占位、五项详情完整度、空值排行过滤、筛选排序和 40px 控件测试，前端共 22 项。
 
-视觉截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`：`keywords-1440.png`、`citations-1440.png`、`keywords-390.png`、`citations-390.png`。
+视觉截图：
+
+- Batch 20：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`
+- Batch 21：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`，包含桌面论文视图、390px 筛选、排行和论文卡片截图。
 
 ## 已知限制
 

@@ -12,8 +12,8 @@ import {
 } from "../../lib/analysis";
 import { formatNumber, formatPercent } from "../../lib/format";
 import {
-  formatAuthors,
   indexPapers,
+  paperCitationContext,
 } from "../../lib/paper";
 import type {
   Paper,
@@ -157,38 +157,42 @@ function SuggestionItem({
             </p>
           ) : (
             <ul className="mt-2 space-y-2">
-              {papers.map((paper) => (
-                <li key={paper.paper_id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectPaper(paper)}
-                    className="group flex w-full items-start justify-between gap-3 rounded-[5px] py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-                  >
-                    <span className="min-w-0">
-                      <span className="block break-words text-xs font-medium leading-5 text-ink group-hover:text-accent-strong">
-                        {paper.title}
+              {papers.map((paper) => {
+                const context = paperCitationContext(paper, 2);
+                return (
+                  <li key={paper.paper_id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectPaper(paper)}
+                      className="group flex min-h-10 w-full items-start justify-between gap-3 rounded-[5px] py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                    >
+                      <span className="min-w-0">
+                        <span className="block break-words text-xs font-medium leading-5 text-ink group-hover:text-accent-strong">
+                          {paper.title}
+                        </span>
+                        {context ? (
+                          <span className="mt-0.5 block text-[10px] leading-4 text-ink-faint">
+                            {context}
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="mt-0.5 block text-[10px] leading-4 text-ink-faint">
-                        {formatAuthors(paper.authors, 2)}
-                        {paper.year ? ` · ${paper.year}` : ""}
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-ink-muted">
+                        <Quote
+                          size={11}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                        {formatNumber(paper.citation_count)}
+                        <ArrowUpRight
+                          size={11}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
                       </span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-ink-muted">
-                      <Quote
-                        size={11}
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                      {formatNumber(paper.citation_count)}
-                      <ArrowUpRight
-                        size={11}
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
