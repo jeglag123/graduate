@@ -1,9 +1,10 @@
 {
   "name": "wenmai-research-atlas",
   "private": true,
-  "version": "0.22.0",
+  "version": "0.23.0",
   "type": "module",
   "scripts": {
+    "acceptance:browser": "node scripts/batch23-acceptance.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/ensure-dist-gitkeep.mjs",
     "test": "node --test tests/*.test.mjs",
@@ -24,6 +25,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"

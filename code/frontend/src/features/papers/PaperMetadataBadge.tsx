@@ -3,7 +3,7 @@ import { BadgeCheck, CircleAlert } from "lucide-react";
 import {
   paperMetadataComplete,
   paperMetadataMissingFields,
-} from "../../lib/paper";
+} from "../../lib/paperMetadata";
 import type { Paper } from "../../types/api";
 
 export function PaperMetadataBadge({ paper }: { paper: Paper }) {

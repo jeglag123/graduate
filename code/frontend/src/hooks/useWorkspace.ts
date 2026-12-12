@@ -2,25 +2,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, isAbortError } from "../api/client";
 import {
+  isActiveJobStatus,
+  isResultJobStatus,
+  isTerminalFailureStatus,
+} from "../lib/jobState";
+import {
   clearActiveJob,
   loadActiveJobId,
   rememberActiveJob,
 } from "../lib/storage";
 import { resolveInitialJobId } from "../lib/urlState";
+import {
+  jobFailureError,
+  workspaceErrorFromException,
+} from "../lib/workspaceErrors";
 import type {
   JobResponse,
   SearchRequestPayload,
   SearchResult,
   WorkspaceErrorState,
 } from "../types/api";
-
-const ACTIVE_JOB_STATUSES = new Set(["queued", "running"]);
-const RESULT_JOB_STATUSES = new Set(["completed", "partial"]);
-const TERMINAL_FAILURE_STATUSES = new Set([
-  "failed",
-  "cancelled",
-  "timed_out",
-]);
 
 export interface WorkspaceController {
   job: JobResponse | null;
@@ -78,7 +79,7 @@ export function useWorkspace(): WorkspaceController {
           return;
         }
         setResult(null);
-        setError(toWorkspaceError(caught, "结果读取失败"));
+        setError(workspaceErrorFromException(caught, "结果读取失败"));
       } finally {
         if (token === sessionToken.current) {
           setIsResultLoading(false);
@@ -96,7 +97,7 @@ export function useWorkspace(): WorkspaceController {
           await api.cancelJob(previousJobId);
         } catch (caught) {
           if (!(caught instanceof ApiError && caught.status === 404)) {
-            setError(toWorkspaceError(caught, "切换任务失败"));
+            setError(workspaceErrorFromException(caught, "切换任务失败"));
             return false;
           }
         }
@@ -124,7 +125,7 @@ export function useWorkspace(): WorkspaceController {
           return false;
         }
         setJob(next);
-        if (TERMINAL_FAILURE_STATUSES.has(next.status)) {
+        if (isTerminalFailureStatus(next.status)) {
           setResult(null);
           setError(jobFailureError(next));
           clearActiveJob();
@@ -142,12 +143,14 @@ export function useWorkspace(): WorkspaceController {
           caught.status !== 404 &&
           caught.code !== "job_not_found"
         ) {
-          setError(toWorkspaceError(caught, "上次任务恢复失败"));
+          setError(
+            workspaceErrorFromException(caught, "上次任务恢复失败"),
+          );
           return false;
         }
         activeJobId.current = null;
         clearActiveJob();
-        setError(toWorkspaceError(caught, "上次任务恢复失败"));
+        setError(workspaceErrorFromException(caught, "上次任务恢复失败"));
         return false;
       } finally {
         if (token === sessionToken.current) {
@@ -175,7 +178,7 @@ export function useWorkspace(): WorkspaceController {
   }, [restoreJob]);
 
   useEffect(() => {
-    if (!job || !ACTIVE_JOB_STATUSES.has(job.status)) {
+    if (!job || !isActiveJobStatus(job.status)) {
       return;
     }
 
@@ -198,7 +201,7 @@ export function useWorkspace(): WorkspaceController {
         failures = 0;
         setPollNotice(null);
         setJob(next);
-        if (ACTIVE_JOB_STATUSES.has(next.status)) {
+        if (isActiveJobStatus(next.status)) {
           timer = window.setTimeout(poll, 1_000);
         }
       } catch (caught) {
@@ -240,14 +243,14 @@ export function useWorkspace(): WorkspaceController {
     if (!job || tokenForJobIsStale(job, activeJobId, sessionToken)) {
       return;
     }
-    if (RESULT_JOB_STATUSES.has(job.status)) {
+    if (isResultJobStatus(job.status)) {
       if (loadedResultJobId.current !== job.job_id) {
         loadedResultJobId.current = job.job_id;
         void loadResult(job.job_id, sessionToken.current);
       }
       return;
     }
-    if (TERMINAL_FAILURE_STATUSES.has(job.status)) {
+    if (isTerminalFailureStatus(job.status)) {
       setResult(null);
       setError(jobFailureError(job));
       clearActiveJob();
@@ -297,7 +300,7 @@ export function useWorkspace(): WorkspaceController {
         if (token !== sessionToken.current) {
           return null;
         }
-        setError(toWorkspaceError(caught, failureTitle));
+        setError(workspaceErrorFromException(caught, failureTitle));
         return null;
       } finally {
         if (token === sessionToken.current) {
@@ -332,7 +335,7 @@ export function useWorkspace(): WorkspaceController {
 
   const cancelCurrentJob = useCallback(async () => {
     const currentJobId = activeJobId.current;
-    if (!currentJobId || !job || !ACTIVE_JOB_STATUSES.has(job.status)) {
+    if (!currentJobId || !job || !isActiveJobStatus(job.status)) {
       return;
     }
     setIsCancelling(true);
@@ -344,7 +347,7 @@ export function useWorkspace(): WorkspaceController {
       setJob(cancelled);
       clearActiveJob();
     } catch (caught) {
-      setError(toWorkspaceError(caught, "取消任务失败"));
+      setError(workspaceErrorFromException(caught, "取消任务失败"));
     } finally {
       setIsCancelling(false);
     }
@@ -378,7 +381,7 @@ export function useWorkspace(): WorkspaceController {
         await api.cancelJob(currentJobId);
       } catch (caught) {
         if (!(caught instanceof ApiError && caught.status === 404)) {
-          setError(toWorkspaceError(caught, "结束当前任务失败"));
+          setError(workspaceErrorFromException(caught, "结束当前任务失败"));
           return;
         }
       }
@@ -407,77 +410,6 @@ export function useWorkspace(): WorkspaceController {
     retryPolling,
     clearWorkspace,
     clearError,
-  };
-}
-
-function toWorkspaceError(
-  caught: unknown,
-  fallbackTitle: string,
-): WorkspaceErrorState {
-  if (caught instanceof ApiError) {
-    return {
-      title: fallbackTitle,
-      message: caught.message,
-      code: caught.code,
-      fieldErrors: caught.fieldErrors,
-      canRetry: caught.isNetworkError,
-    };
-  }
-  return {
-    title: fallbackTitle,
-    message: caught instanceof Error ? caught.message : "发生未知错误",
-    canRetry: true,
-  };
-}
-
-function jobFailureError(job: JobResponse): WorkspaceErrorState {
-  const latest = job.errors[job.errors.length - 1];
-  const restrictedSource = job.sources.find(
-    (source) => source.error_code === "network_restricted",
-  );
-  const legacyRestrictedSource = job.sources.some((source) =>
-    /10013|access permissions/i.test(source.error ?? ""),
-  );
-  if (
-    latest?.code === "network_restricted" ||
-    restrictedSource ||
-    legacyRestrictedSource
-  ) {
-    return {
-      title: "网络策略限制了外部学术 API",
-      message: "后端已识别为受限网络，并停止继续重试底层连接。",
-      code: "network_restricted",
-      canRetry: false,
-      recoverySteps: [
-        "在普通 PowerShell 中，从仓库根目录运行 code\\start.ps1。",
-        "如果系统仍禁止学术 API 套接字访问，请使用“打开离线演示”完成功能验收。",
-      ],
-    };
-  }
-  if (job.status === "cancelled") {
-    return {
-      title: "任务已取消",
-      message: "已停止等待本次检索。你可以调整条件后重新提交。",
-      code: "cancelled",
-    };
-  }
-  if (job.status === "timed_out") {
-    return {
-      title: "任务超过时间预算",
-      message:
-        latest?.message ??
-        "外部数据源响应较慢。可以减少来源或返回上限后重试。",
-      code: "timeout",
-      canRetry: true,
-    };
-  }
-  return {
-    title: "检索失败",
-    message:
-      latest?.message ??
-      "所有数据来源均未返回可用结果，请检查网络或稍后重试。",
-    code: latest?.code ?? "job_failed",
-    canRetry: true,
   };
 }
 

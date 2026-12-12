@@ -1,7 +1,7 @@
 import type {
   PaperCompletenessFilter,
   PaperSortOption,
-} from "../../lib/paper";
+} from "../../lib/paperCollection";
 
 export interface PaperFilterState {
   year: string;

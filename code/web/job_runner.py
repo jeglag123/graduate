@@ -235,6 +235,7 @@ class PipelineRunner:
                             retryable=bool(
                                 getattr(exc, "retryable", False)
                             ),
+                            error_code=error_code,
                         )
                         context.source_finished(
                             source,
@@ -452,6 +453,11 @@ def _source_result_from_snapshot(
             )
             if isinstance(reason, str)
         },
+        error_code=(
+            str(item["error_code"])
+            if item.get("error_code")
+            else None
+        ),
     )
 
 

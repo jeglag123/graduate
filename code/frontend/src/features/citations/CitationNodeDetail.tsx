@@ -2,7 +2,7 @@ import { ExternalLink } from "lucide-react";
 
 import { graphNodeLabel } from "../../lib/analysis";
 import { formatNumber } from "../../lib/format";
-import { doiUrl } from "../../lib/paper";
+import { doiUrl } from "../../lib/paperMetadata";
 import type { GraphNode, Paper } from "../../types/api";
 
 export function CitationNodeDetail({

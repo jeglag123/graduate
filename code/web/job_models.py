@@ -6,9 +6,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 import time
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 from src.utils.errors import ValidationError
+
+if TYPE_CHECKING:
+    from web.jobs import JobManager
 
 
 ACTIVE_STATUSES = frozenset({"queued", "running"})

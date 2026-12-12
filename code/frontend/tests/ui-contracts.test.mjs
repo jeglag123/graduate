@@ -555,7 +555,7 @@ test("active job storage survives refresh and clears explicitly", async () => {
 });
 
 test("optional author formatting returns null instead of placeholder copy", async () => {
-  const { formatAuthors } = await loadModule("/src/lib/paper.ts");
+  const { formatAuthors } = await loadModule("/src/lib/paperMetadata.ts");
 
   assert.equal(formatAuthors([]), null);
   assert.equal(formatAuthors([" ", ""]), null);
@@ -599,7 +599,7 @@ test("paper cards omit missing-author copy and show metadata completeness", asyn
 
 test("author and venue rankings skip empty values and only use returned entities", async () => {
   const { buildAuthorRankings, buildVenueRankings } = await loadModule(
-    "/src/lib/paper.ts",
+    "/src/lib/paperCollection.ts",
   );
 
   assert.equal(typeof buildAuthorRankings, "function");
@@ -649,7 +649,9 @@ test("author and venue rankings skip empty values and only use returned entities
 });
 
 test("paper filtering and sorting handle empty authors deterministically", async () => {
-  const { filterAndSortPapers } = await loadModule("/src/lib/paper.ts");
+  const { filterAndSortPapers } = await loadModule(
+    "/src/lib/paperCollection.ts",
+  );
 
   assert.equal(typeof filterAndSortPapers, "function");
 
@@ -1157,4 +1159,111 @@ test("all required analysis views expose current-data CSV downloads", async () =
     ),
     /下载来源数据 CSV/,
   );
+});
+
+test("analysis view ids are centralized and URL parsing accepts every view", async () => {
+  const {
+    ANALYSIS_VIEW_IDS,
+    isAnalysisViewId,
+  } = await loadModule("/src/lib/analysisViewIds.ts");
+  const { analysisViewFromUrl } = await loadModule("/src/lib/urlState.ts");
+
+  assert.deepEqual(ANALYSIS_VIEW_IDS, [
+    "overview",
+    "trends",
+    "keywords",
+    "citations",
+    "topics",
+    "papers",
+  ]);
+  for (const view of ANALYSIS_VIEW_IDS) {
+    assert.equal(isAnalysisViewId(view), true);
+    assert.equal(
+      analysisViewFromUrl(`https://example.test/?view=${view}`),
+      view,
+    );
+  }
+  assert.equal(isAnalysisViewId("unknown"), false);
+  assert.equal(
+    analysisViewFromUrl("https://example.test/?view=unknown"),
+    "overview",
+  );
+});
+
+test("job status predicates share active, result, and failure semantics", async () => {
+  const {
+    hasFailedSource,
+    isActiveJobStatus,
+    isResultJobStatus,
+    isTerminalFailureStatus,
+  } = await loadModule("/src/lib/jobState.ts");
+
+  assert.equal(isActiveJobStatus("queued"), true);
+  assert.equal(isActiveJobStatus("running"), true);
+  assert.equal(isActiveJobStatus("partial"), false);
+  assert.equal(isResultJobStatus("completed"), true);
+  assert.equal(isResultJobStatus("partial"), true);
+  assert.equal(isResultJobStatus("failed"), false);
+  assert.equal(isTerminalFailureStatus("failed"), true);
+  assert.equal(isTerminalFailureStatus("cancelled"), true);
+  assert.equal(isTerminalFailureStatus("timed_out"), true);
+  assert.equal(isTerminalFailureStatus("completed"), false);
+  assert.equal(
+    hasFailedSource({
+      sources: [{ status: "success" }, { status: "failed" }],
+    }),
+    true,
+  );
+  assert.equal(
+    hasFailedSource({ sources: [{ status: "success" }] }),
+    false,
+  );
+});
+
+test("workspace errors preserve structured network and timeout recovery", async () => {
+  const {
+    jobFailureError,
+    workspaceErrorFromException,
+  } = await loadModule("/src/lib/workspaceErrors.ts");
+  const { ApiError } = await loadModule("/src/api/client.ts");
+  const baseJob = {
+    job_id: "a".repeat(32),
+    status: "failed",
+    sources: [],
+    errors: [],
+  };
+
+  const restricted = jobFailureError({
+    ...baseJob,
+    sources: [
+      {
+        source: "openalex",
+        status: "failed",
+        error_code: "network_restricted",
+        error: "blocked",
+      },
+    ],
+  });
+  assert.equal(restricted.code, "network_restricted");
+  assert.equal(restricted.canRetry, false);
+  assert.equal(restricted.recoverySteps.length, 2);
+
+  const timedOut = jobFailureError({
+    ...baseJob,
+    status: "timed_out",
+    errors: [{ code: "timeout", message: "budget exhausted" }],
+  });
+  assert.equal(timedOut.code, "timeout");
+  assert.equal(timedOut.canRetry, true);
+
+  const apiError = workspaceErrorFromException(
+    new ApiError("local API unavailable", {
+      status: 0,
+      code: "network_error",
+    }),
+    "恢复失败",
+  );
+  assert.equal(apiError.title, "恢复失败");
+  assert.equal(apiError.code, "network_error");
+  assert.equal(apiError.canRetry, true);
 });

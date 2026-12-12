@@ -1,16 +1,11 @@
-import type { AnalysisViewId } from "../types/api";
+import {
+  isAnalysisViewId,
+  type AnalysisViewId,
+} from "./analysisViewIds";
 
 const JOB_ID_PATTERN = /^[a-f0-9]{32}$/;
 const JOB_QUERY_KEY = "job";
 const VIEW_QUERY_KEY = "view";
-const ANALYSIS_VIEWS = new Set<AnalysisViewId>([
-  "overview",
-  "trends",
-  "keywords",
-  "citations",
-  "topics",
-  "papers",
-]);
 
 export function jobIdFromUrl(value: string): string | null {
   return validJobId(parseUrl(value).searchParams.get(JOB_QUERY_KEY));
@@ -18,9 +13,7 @@ export function jobIdFromUrl(value: string): string | null {
 
 export function analysisViewFromUrl(value: string): AnalysisViewId {
   const view = parseUrl(value).searchParams.get(VIEW_QUERY_KEY);
-  return ANALYSIS_VIEWS.has(view as AnalysisViewId)
-    ? (view as AnalysisViewId)
-    : "overview";
+  return isAnalysisViewId(view) ? view : "overview";
 }
 
 export function resolveInitialJobId(

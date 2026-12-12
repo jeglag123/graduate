@@ -3,7 +3,7 @@ import { Check, Minus } from "lucide-react";
 import {
   PAPER_METADATA_FIELDS,
   paperMetadataMissingFields,
-} from "../../lib/paper";
+} from "../../lib/paperMetadata";
 import type { Paper } from "../../types/api";
 
 export function PaperMetadataCompleteness({ paper }: { paper: Paper }) {

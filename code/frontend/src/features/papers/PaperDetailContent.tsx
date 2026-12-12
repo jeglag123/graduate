@@ -6,7 +6,7 @@ import {
   doiUrl,
   formatAuthors,
   sourceSummary,
-} from "../../lib/paper";
+} from "../../lib/paperMetadata";
 import type { Paper } from "../../types/api";
 import { PaperMetadataCompleteness } from "./PaperMetadataCompleteness";
 

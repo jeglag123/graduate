@@ -16,6 +16,7 @@ import {
   recentSearchToDraft,
   rememberSearch,
 } from "../../lib/storage";
+import { isActiveJobStatus } from "../../lib/jobState";
 import type {
   AnalysisViewId,
   RecentSearch,
@@ -49,9 +50,9 @@ export function WorkspacePage({
   );
   const capabilities = useCapabilities();
 
-  const jobIsActive =
-    workspace.job?.status === "queued" ||
-    workspace.job?.status === "running";
+  const jobIsActive = workspace.job
+    ? isActiveJobStatus(workspace.job.status)
+    : false;
   const hasResult = Boolean(workspace.result);
   const showPollingError =
     workspace.error?.code === "poll_failed" && jobIsActive;

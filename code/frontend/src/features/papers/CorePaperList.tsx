@@ -9,9 +9,9 @@ import { formatNumber } from "../../lib/format";
 import {
   doiUrl,
   paperCitationContext,
-  sortPapersByCitations,
   sourceSummary,
-} from "../../lib/paper";
+} from "../../lib/paperMetadata";
+import { sortPapersByCitations } from "../../lib/paperCollection";
 import type { Paper } from "../../types/api";
 import { PaperMetadataBadge } from "./PaperMetadataBadge";
 

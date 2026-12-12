@@ -108,23 +108,6 @@ class SourceQualityReport:
     elapsed_ms: float = 0.0
     retryable: bool = False
 
-    @property
-    def reasons(self) -> dict[str, int]:
-        return dict(self.reason_counts)
-
-    @property
-    def fetched(self) -> int:
-        return self.fetched_count
-
-    @property
-    def retained(self) -> int:
-        return self.retained_count
-
-    @property
-    def filtered(self) -> int:
-        return self.filtered_count
-
-
 @dataclass(frozen=True)
 class QualityReport:
     """Aggregated quality-gate counts across all selected sources."""
@@ -135,18 +118,6 @@ class QualityReport:
     reason_counts: dict[str, int] = field(default_factory=dict)
     sources: list[SourceQualityReport] = field(default_factory=list)
     include_low_quality: bool = False
-
-    @property
-    def total_fetched(self) -> int:
-        return self.total_fetched_count
-
-    @property
-    def total_retained(self) -> int:
-        return self.total_retained_count
-
-    @property
-    def total_filtered(self) -> int:
-        return self.total_filtered_count
 
     def to_dict(self) -> dict[str, Any]:
         """Return the public JSON contract without losing compatibility."""

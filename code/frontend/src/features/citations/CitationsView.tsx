@@ -13,7 +13,7 @@ import {
 } from "../../lib/analysis";
 import { buildCitationCsv, csvFileName } from "../../lib/csv";
 import { rankedCitationDiagnostics } from "../../lib/diagnostics";
-import { indexPapers } from "../../lib/paper";
+import { indexPapers } from "../../lib/paperCollection";
 import type { GraphNode, SearchResult } from "../../types/api";
 import { CitationDiagnostics } from "./CitationDiagnostics";
 import { CitationMetrics } from "./CitationMetrics";

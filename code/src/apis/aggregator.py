@@ -47,6 +47,7 @@ class SourceFetchResult:
     retryable: bool = False
     filtered_count: int = 0
     filter_reasons: dict[str, int] = field(default_factory=dict)
+    error_code: str | None = None
 
     @property
     def has_papers(self) -> bool:

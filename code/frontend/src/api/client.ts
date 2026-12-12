@@ -98,7 +98,7 @@ export const api = {
   },
 };
 
-export function reportUrl(jobId: string, format: "md" | "csv"): string {
+function reportUrl(jobId: string, format: "md" | "csv"): string {
   return `/api/jobs/${encodeURIComponent(jobId)}/report?format=${format}`;
 }
 

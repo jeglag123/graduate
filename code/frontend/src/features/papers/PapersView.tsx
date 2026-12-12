@@ -12,11 +12,11 @@ import {
 } from "lucide-react";
 
 import { formatNumber } from "../../lib/format";
+import { filterAndSortPapers } from "../../lib/paperCollection";
 import {
-  filterAndSortPapers,
   paperCitationContext,
   sourceSummary,
-} from "../../lib/paper";
+} from "../../lib/paperMetadata";
 import { sourceLabel } from "../../lib/sources";
 import type { Author, Paper, Venue } from "../../types/api";
 import {

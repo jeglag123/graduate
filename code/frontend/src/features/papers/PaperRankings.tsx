@@ -6,7 +6,7 @@ import {
   buildAuthorRankings,
   buildVenueRankings,
   type PaperRank,
-} from "../../lib/paper";
+} from "../../lib/paperCollection";
 import type { Author, Paper, Venue } from "../../types/api";
 
 export interface PaperRankingSelection {

@@ -1,5 +1,5 @@
 import { formatNumber } from "../../lib/format";
-import { paperDisplayTitle } from "../../lib/paper";
+import { paperDisplayTitle } from "../../lib/paperMetadata";
 import type { GraphEdge, Paper } from "../../types/api";
 
 interface CitationTableProps {

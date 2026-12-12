@@ -13,10 +13,8 @@ import {
 import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
 import { buildTopicCsv, csvFileName } from "../../lib/csv";
 import { formatNumber, formatPercent } from "../../lib/format";
-import {
-  indexPapers,
-  paperCitationContext,
-} from "../../lib/paper";
+import { indexPapers } from "../../lib/paperCollection";
+import { paperCitationContext } from "../../lib/paperMetadata";
 import type {
   Paper,
   SearchResult,

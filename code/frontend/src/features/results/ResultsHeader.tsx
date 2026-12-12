@@ -7,6 +7,7 @@ import {
   formatDuration,
   formatFullDateTime,
 } from "../../lib/format";
+import { hasFailedSource } from "../../lib/jobState";
 import type {
   AnalysisViewId,
   JobResponse,
@@ -133,8 +134,4 @@ export function ResultsHeader({
       </div>
     </section>
   );
-}
-
-function hasFailedSource(job: JobResponse): boolean {
-  return job.sources.some((source) => source.status === "failed");
 }

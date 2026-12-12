@@ -170,6 +170,11 @@ def serialize_pipeline_result(
                     else False
                 ),
                 "error": result.source_errors.get(source),
+                "error_code": (
+                    source_results[source].error_code
+                    if source in source_results
+                    else None
+                ),
             }
             for source in sorted(
                 set(result.source_counts)
@@ -289,6 +294,7 @@ def _serialize_source_fetch_result(source: Any) -> dict[str, Any]:
         "elapsed_ms": float(source.elapsed_ms),
         "retryable": bool(source.retryable),
         "error": source.error_message,
+        "error_code": source.error_code,
     }
 
 
@@ -333,6 +339,7 @@ def _normalize_legacy_sources(payload: dict[str, Any]) -> None:
         normalized.setdefault("filter_reasons", {})
         normalized.setdefault("elapsed_ms", 0.0)
         normalized.setdefault("retryable", False)
+        normalized.setdefault("error_code", None)
         normalized_sources.append(normalized)
     payload["sources"] = normalized_sources
 

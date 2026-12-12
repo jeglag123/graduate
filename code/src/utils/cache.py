@@ -175,12 +175,6 @@ class ResponseCache:
                 temporary_path.unlink(missing_ok=True)
                 raise
 
-    def delete(self, key: str) -> None:
-        """Remove a cached payload; a missing key is not an error."""
-        path = self._path_for(key)
-        with self._lock_for(path):
-            path.unlink(missing_ok=True)
-
     def delete_if_payload(self, key: str, payload: Any) -> None:
         """Delete only when the current cache payload still equals ``payload``."""
         path = self._path_for(key)

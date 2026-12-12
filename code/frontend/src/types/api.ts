@@ -145,6 +145,7 @@ export interface ResultSource {
   elapsed_ms: number;
   retryable: boolean;
   error: string | null;
+  error_code: string | null;
 }
 
 export interface PaperMetadataCompleteness {
@@ -333,13 +334,7 @@ export interface QualityReport {
   include_low_quality: boolean;
 }
 
-export type AnalysisViewId =
-  | "overview"
-  | "trends"
-  | "keywords"
-  | "citations"
-  | "topics"
-  | "papers";
+export type { AnalysisViewId } from "../lib/analysisViewIds";
 
 export interface WorkspaceErrorState {
   title: string;

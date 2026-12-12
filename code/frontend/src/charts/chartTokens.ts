@@ -36,15 +36,6 @@ export const KEYWORD_CATEGORY_COLORS: Record<TrendCategory, string> = {
   unclassified: "#728b82",
 };
 
-export const KEYWORD_CATEGORY_LABELS: Record<TrendCategory, string> = {
-  emerging: "新兴",
-  rising: "上升",
-  stable: "稳定",
-  declining: "下降",
-  insufficient: "数据不足",
-  unclassified: "未分类",
-};
-
 export const SOURCE_STATUS_COLORS: Record<SourceStatus, string> = {
   queued: CHART_COLORS.inkMuted,
   running: CHART_COLORS.accent,

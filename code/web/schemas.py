@@ -133,21 +133,6 @@ class SearchRequest(BaseModel):
             raise ValueError("起始年份不能晚于结束年份")
         return self
 
-    def public_payload(self) -> dict[str, Any]:
-        """Return a persistable payload that cannot contain the API key."""
-        return {
-            "topic": self.topic,
-            "start_year": self.start_year,
-            "end_year": self.end_year,
-            "sources": list(self.sources),
-            "limit_per_source": self.limit_per_source,
-            "timeout_seconds": self.timeout_seconds,
-            "force_refresh": self.force_refresh,
-            "include_references": self.include_references,
-            "include_low_quality": self.include_low_quality,
-        }
-
-
 class SourceProgress(BaseModel):
     """Per-source state exposed to the polling client."""
 
