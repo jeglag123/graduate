@@ -1,5 +1,57 @@
 # 最终验收记录
 
+## Batch 25 运行入口隔离与正式后端恢复
+
+**验收日期：** 2026-12-12
+
+**基线：** `ec33b50`
+
+**API / 前端版本：** `batch-25` / `0.25.0`
+
+### 根因与修复
+
+- 8000 原监听 PID 45004 为 `python scripts\batch23_acceptance_server.py --port 8000`；假服务只注册 Crossref/OpenAlex，导致页面报“缺少数据源执行器”。
+- 假服务当前硬禁用 8000/5173，默认 8043；端口被非验收服务占用时在 Uvicorn 启动前退出。
+- 正式 health 为 `ok / wenmai-api / batch-25 / production`；capabilities 返回四源执行器。
+- 8000 当前为 Uvicorn PID 32532，命令不含 `acceptance_server`；5173 为 Vite PID 47444。
+
+### 真实浏览器检索
+
+- 通过 `http://127.0.0.1:5173` 发起 `software testing`，2021–2026，每源 5 条，关闭引用元数据。
+- 任务 `7b8c01f33d8042cf990489d24213ff29`：`partial`，去重后 10 篇。
+- Crossref 成功 5 条；arXiv 成功 5 条；OpenAlex 和 Semantic Scholar 返回 429 `rate_limited`、可重试。
+- 页面无“缺少数据源执行器”，部分失败后结果仍可查看。
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\
+```
+
+### 自动化验证
+
+```text
+python -m pytest
+622 passed, 1 warning
+
+npm test
+43 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**审查边界：** 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
 ## Batch 24 最终审查修复验收
 
 **验收日期：** 2026-12-12

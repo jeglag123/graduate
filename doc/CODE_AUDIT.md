@@ -1,4 +1,50 @@
-# Batch 24 最终审查修复审计
+# 代码结构与运行入口审计
+
+## Batch 25 运行入口隔离审计
+
+**审计日期：** 2026-12-12
+
+**修复基线：** `ec33b50`
+
+**范围：** 验收假 fetcher、正式 Uvicorn 启动、PowerShell health、API 身份能力、429 错误映射、浏览器验收脚本和真实检索脚本。
+
+### 结论
+
+根因不是 Adapter 丢失，而是运行入口错误：验收假服务在 8000 监听并复用了 `service=wenmai-api`，旧 health 只比较服务名，所以正式启动脚本和页面都没有识别出它只注册两源。Batch 25 将入口身份变成可测试契约，而不是继续依赖进程外的人工约定。
+
+结构变化：
+
+- `scripts/batch23_acceptance_server.py`：8000/5173 硬拒绝、默认 8043、启动前独占端口探测、非验收占用明确报错。
+- `frontend/scripts/acceptanceTarget.mjs`：验收 URL 和 `/api/health.runtime` 双重守卫，禁止浏览器矩阵跑在正式后端。
+- `web/app.py`、`web/schemas.py`：health 增加 `runtime`；capabilities 增加实际注册 `sources`。
+- `web/job_runner.py`：`source_names` 从真实 fetcher 映射派生，不硬编码 four-source 成功。
+- `scripts/health.ps1`、`start.ps1`、`start-backend.ps1`：精确校验生产身份和 `batch-25`，端口冲突输出 PID/命令。
+- `web/job_models.py`：429 从通用 `job_failed` 改为 `rate_limited` + `retryable=true`。
+- `frontend/scripts/batch25-live-search.mjs`：真实浏览器小样本验收，保存逐源结构化结果和截图。
+
+### 分类
+
+| 模块 | 用途 | 结论 |
+|---|---|---|
+| `scripts/batch23_acceptance_server.py` | 确定性假 fetcher 服务 | 仅验收使用，保留并加硬隔离 |
+| `frontend/scripts/batch23-acceptance.mjs` | 三视口失败恢复浏览器矩阵 | 仅验收使用，必须命中断言服务 |
+| `frontend/scripts/acceptanceTarget.mjs` | 验收目标解析/身份守卫 | 验收专用，保留 |
+| `frontend/scripts/batch25-live-search.mjs` | 正式四源真实检索证据 | 手工验收入口，保留 |
+| `tests/test_batch25_contracts.py` | 端口、身份、能力、限流契约 | 自动化回归，保留 |
+| `frontend/tests/acceptance-target.test.mjs` | 验收端口/身份守卫 | 自动化回归，保留 |
+
+本批没有新增可安全删除的生产模块，也没有修改 Streamlit legacy 下线策略。
+
+### 验证
+
+- `python -m pytest`：622 passed，1 个既有 Starlette/httpx 弃用警告；
+- `npm test`：43 passed；
+- `npm run typecheck`、`npm run build`：exit 0；
+- `python -m compileall src web app.py`：exit 0；
+- 真实 5173 浏览器检索：10 篇，Crossref/arXiv 成功，OpenAlex/Semantic Scholar 为结构化 429；
+- 8000 监听命令为 Uvicorn，不含 `acceptance_server`。
+
+## Batch 24 最终审查修复审计
 
 **审计日期：** 2026-12-12
 

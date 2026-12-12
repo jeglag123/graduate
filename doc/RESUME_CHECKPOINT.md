@@ -6,13 +6,36 @@
 
 ## 当前断点
 
-- Batch 24 最终审查问题修复已完成，基线 `d1c2ba2`。
-- FastAPI 健康版本为 `batch-24`，前端包版本为 `0.24.0`。
-- 后端 609 passed；前端 39 passed；typecheck、build、compileall、pyflakes、vulture 和 diff check 通过。
-- FastAPI 与 Vite 两个入口各完成 46 项浏览器检查、40 次截图断言（38 个唯一 PNG），三视口 DOM 扫描和 SVG 触控检查通过。
-- 最新代码与文档提交后应保持工作树干净；未执行 `git push`。
+- Batch 25 已完成运行入口隔离与正式后端恢复，基线 `ec33b50`。
+- FastAPI 健康版本为 `batch-25`，前端包版本为 `0.25.0`。
+- 正式后端运行在 `http://127.0.0.1:8000`，Uvicorn PID `32532`；Vite 运行在 `http://127.0.0.1:5173`，PID `47444`。
+- 后端 622 passed；前端 43 passed；typecheck、build、compileall、pyflakes、vulture 和 diff check 按 Batch 25 收尾结果执行。
+- 真实浏览器检索任务 `7b8c01f33d8042cf990489d24213ff29` 为 `partial`：Crossref/arXiv 各 5 条，OpenAlex/Semantic Scholar 为 `rate_limited`，去重后 10 篇。
+- 最终代码与文档提交后应保持工作树干净；未执行 `git push`。
 
-## 验收入口
+## 正式入口
+
+只启动后端：
+
+```powershell
+cd "F:\vscode code\毕业设计\云端api选题\code"
+.\start-backend.ps1
+```
+
+开发模式：
+
+```powershell
+cd "F:\vscode code\毕业设计\云端api选题\code"
+.\start.ps1 -SkipInstall
+```
+
+- FastAPI：`http://127.0.0.1:8000`
+- Vite：`http://127.0.0.1:5173`
+- API 文档：`http://127.0.0.1:8000/docs`
+
+启动脚本只复用 `service=wenmai-api`、`runtime=production`、`version=batch-25` 的后端。端口被其他服务占用时拒绝覆盖，并输出 PID/命令行。
+
+## 假 fetcher 验收入口
 
 ```powershell
 cd "F:\vscode code\毕业设计\云端api选题\code"
@@ -24,34 +47,28 @@ $env:WENMAI_ACCEPTANCE_URL='http://127.0.0.1:8043'
 npm run acceptance:browser
 ```
 
-FastAPI 生产入口：
+假 fetcher 服务禁止使用 8000/5173，必须使用 8043 或其他隔离高位端口。浏览器验收会先校验 `/api/health.runtime=acceptance`，不会把正式后端当作假服务。
 
-```powershell
-cd "F:\vscode code\毕业设计\云端api选题\code"
-python scripts\batch23_acceptance_server.py --port 8000
-```
-
-Vite 开发入口：
+## 真实浏览器检索
 
 ```powershell
 cd "F:\vscode code\毕业设计\云端api选题\code\frontend"
-npm run dev
+$env:WENMAI_HEADLESS='true'
+npm run acceptance:live-search
 ```
 
-- FastAPI / 生产构建：`http://127.0.0.1:8000`
-- Vite：`http://127.0.0.1:5173`
-
-## 证据目录
+证据目录：
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\
 ```
+
+包含 `live-search-report.json` 和 `software-testing-2021-2026.png`。
 
 ## 下次恢复
 
 1. 运行 `git status --short --branch` 与 `git log -5 --oneline`。
-2. 读取 `doc/BATCH_STATUS.md`、`doc/FINAL_ACCEPTANCE.md` 和 `doc/CODE_AUDIT.md`。
-3. 运行完整 Python/前端验证。
-4. 如需复验浏览器，使用上面的假 fetcher 服务与 `npm run acceptance:browser`。
-5. 真实外部学术 API 仍受当前网络限制，需在非受限网络单独复验。
+2. 读取 `doc/BATCH_STATUS.md`、`doc/FINAL_ACCEPTANCE.md`、`doc/CODE_AUDIT.md` 和本断点。
+3. 检查 8000/5173 的 health 与监听进程命令，确认 8000 不含 `acceptance_server`。
+4. 运行完整 Python/前端验证。
+5. 如需失败恢复浏览器矩阵，使用 8043 假 fetcher；如需真实 API 验证，使用 `acceptance:live-search`。

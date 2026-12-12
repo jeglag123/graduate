@@ -1,10 +1,11 @@
 {
   "name": "wenmai-research-atlas",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "type": "module",
   "scripts": {
     "acceptance:browser": "node scripts/batch23-acceptance.mjs",
+    "acceptance:live-search": "node scripts/batch25-live-search.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/ensure-dist-gitkeep.mjs",
     "test": "node --test tests/*.test.mjs",

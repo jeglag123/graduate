@@ -220,6 +220,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
     version: str
+    runtime: Literal["production", "acceptance"]
 
 
 class CapabilitiesResponse(BaseModel):
@@ -228,3 +229,4 @@ class CapabilitiesResponse(BaseModel):
     semantic_scholar_key_configured: bool
     recommended_limit: int
     anonymous_rate_limit_notice: str
+    sources: list[str]

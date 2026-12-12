@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -27,7 +27,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-24"
+API_VERSION = "batch-25"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
@@ -35,8 +35,13 @@ def create_app(
     *,
     job_manager: JobManager | None = None,
     static_dir: Path | str | None = None,
+    api_version: str = API_VERSION,
+    runtime_role: Literal["production", "acceptance"] = "production",
 ) -> FastAPI:
     """Create an app with injectable jobs and static assets for tests."""
+    if runtime_role not in {"production", "acceptance"}:
+        raise ValueError("runtime_role must be production or acceptance")
+
     @asynccontextmanager
     async def lifespan(active_app: FastAPI):
         active_app.state.job_manager.start()
@@ -47,12 +52,14 @@ def create_app(
 
     app = FastAPI(
         title="文脉 Research Atlas API",
-        version=API_VERSION,
+        version=api_version,
         description="多源学术文献趋势分析与选题辅助 API",
         lifespan=lifespan,
     )
     app.state.job_manager = job_manager or JobManager()
     app.state.static_dir = Path(STATIC_DIR if static_dir is None else static_dir)
+    app.state.api_version = api_version
+    app.state.runtime_role = runtime_role
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -85,7 +92,8 @@ def create_app(
         return {
             "status": "ok",
             "service": "wenmai-api",
-            "version": API_VERSION,
+            "version": app.state.api_version,
+            "runtime": app.state.runtime_role,
         }
 
     @app.get(
@@ -93,7 +101,12 @@ def create_app(
         response_model=CapabilitiesResponse,
     )
     async def capabilities() -> dict[str, Any]:
-        return semantic_scholar_capabilities()
+        runner = app.state.job_manager.runner
+        sources = getattr(runner, "source_names", [])
+        return {
+            **semantic_scholar_capabilities(),
+            "sources": list(sources) if isinstance(sources, list) else [],
+        }
 
     @app.post(
         "/api/search",

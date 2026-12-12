@@ -42,6 +42,7 @@
 | 23 | 集成、性能与最终交付 | DONE | `007c9fa` + 文档收尾提交 | `npm test` → 32 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 585 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；三视口浏览器/API 矩阵与截图通过 |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 24 | 最终审查问题修复与重新验收 | DONE | 本批提交 | `npm test` → 39 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 609 passed；`python -m compileall src web app.py` → exit 0；FastAPI/Vite 双入口各 46 项检查、40 次截图断言通过 |
+| 25 | 运行入口隔离与正式后端恢复 | DONE | 本批提交 | `npm test` → 43 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 622 passed；真实浏览器四源小样本任务 `partial`；`compileall`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1603,6 +1604,83 @@ exit 0
 - 截图：
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 25：运行入口隔离与正式后端恢复
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**基线：** `ec33b50`
+
+**根因：**
+
+- 8000 的实际监听进程是 `python scripts\batch23_acceptance_server.py --port 8000`，不是正式 Uvicorn 后端；
+- 该假服务只注册 Crossref/OpenAlex，因此四源页面检索报 `缺少数据源执行器: semantic_scholar, arxiv`；
+- 旧 `health.ps1` 只校验 `status=ok` 和 `service=wenmai-api`，而假服务复用同一服务名，导致 `start.ps1` 错误复用；
+- `RESUME_CHECKPOINT.md` 曾把假 fetcher 的 8000 命令写成“FastAPI 生产入口”，扩大了误操作风险。
+
+**实现：**
+
+- 终止并确认原 PID 45004 的假服务释放 8000；正式后端改用 `start-backend.ps1` / Uvicorn 启动。
+- 假 fetcher 服务硬禁用 8000/5173，默认 8043；新增启动前端口探测、非验收占用明确报错、已运行验收服务识别。
+- 验收服务和浏览器验收脚本都要求 `runtime=acceptance`；`npm run acceptance:browser` 不能在正式后端上运行。
+- `/api/health` 增加 `runtime=production|acceptance`；正式 API 版本更新为 `batch-25`。
+- `/api/capabilities` 增加实际注册的 `sources`，正式入口返回 Crossref、OpenAlex、Semantic Scholar、arXiv，且不泄露 Key。
+- PowerShell health 同时校验服务名、运行时和精确版本；8000 被旧版、验收版或其他进程占用时记录 PID/命令并拒绝覆盖。
+- 429 来源统一为 `error_code=rate_limited`、`retryable=true`，前端显示中文限流和重试提示。
+- 新增 `frontend/scripts/batch25-live-search.mjs` 与 `npm run acceptance:live-search`，通过 5173 实际发起四源小样本检索并保存 JSON/截图。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch25_contracts.py`，观察到 9 项失败：验收端口无守卫、main 不接受参数、占用检测缺失、health 无 runtime、capabilities 无 sources、create_app 无版本/身份参数。
+- 再新增 429 结构化错误测试并观察到实际 `error_code=job_failed` 后修复为 `rate_limited`。
+- 前端先新增 `tests/acceptance-target.test.mjs`，观察到守卫模块缺失；补全后新增限流中文提示契约。
+
+**真实浏览器检索：**
+
+- 入口：`http://127.0.0.1:5173`，代理到正式 `http://127.0.0.1:8000`；
+- 查询：`software testing`，2021–2026，每源 5 条，关闭引用元数据；
+- 任务 `7b8c01f33d8042cf990489d24213ff29`：`partial`，10 篇去重论文；
+- Crossref 成功 5 条；arXiv 成功 5 条；
+- OpenAlex 与 Semantic Scholar 返回 429，均显示 `rate_limited`、可重试；
+- 页面无“缺少数据源执行器”，部分失败后可继续查看结果并使用离线/重试路径。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+43 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+622 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+**运行状态：**
+
+- 正式后端：`http://127.0.0.1:8000`，Uvicorn PID 32532，命令不含 `acceptance_server`；
+- Vite：`http://127.0.0.1:5173`，PID 47444；
+- `/api/health`：`ok / wenmai-api / batch-25 / production`；
+- `/api/capabilities.sources`：四源完整。
 
 **审查记录：**
 

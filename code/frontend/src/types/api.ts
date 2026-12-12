@@ -68,12 +68,14 @@ export interface HealthResponse {
   status: "ok";
   service: string;
   version: string;
+  runtime: "production" | "acceptance";
 }
 
 export interface CapabilitiesResponse {
   semantic_scholar_key_configured: boolean;
   recommended_limit: number;
   anonymous_rate_limit_notice: string;
+  sources: SourceId[];
 }
 
 export interface SourceProgress {

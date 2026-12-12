@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
+$apiVersion = "batch-25"
 $frontendDir = Join-Path $codeRoot "frontend"
 $runtimeDir = Join-Path $codeRoot ".runtime"
 $backendLog = Join-Path $runtimeDir "backend.stdout.log"
@@ -113,7 +114,33 @@ if ($ServeBuilt) {
 }
 
 $backendWasRunning = $false
-$backendWasRunning = Test-WenmaiBackendHealth -Port 8000
+$existingHealth = Get-WenmaiBackendHealth -Port 8000
+$backendWasRunning = Test-WenmaiBackendHealth `
+    -Port 8000 `
+    -ExpectedVersion $apiVersion
+if ($null -ne $existingHealth -and -not $backendWasRunning) {
+    throw (
+        "端口 8000 已有 wenmai-api，但版本=$($existingHealth.version)、" +
+        "runtime=$($existingHealth.runtime)。拒绝复用；请先停止该服务，" +
+        "再启动正式 $apiVersion 后端。"
+    )
+}
+
+$backendListener = Get-NetTCPConnection `
+    -LocalPort 8000 `
+    -State Listen `
+    -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($null -ne $backendListener -and -not $backendWasRunning) {
+    $backendOwner = Get-CimInstance `
+        -ClassName Win32_Process `
+        -Filter "ProcessId = $($backendListener.OwningProcess)" `
+        -ErrorAction SilentlyContinue
+    throw (
+        "端口 8000 已被非 Wenmai PID $($backendListener.OwningProcess) 占用，" +
+        "拒绝覆盖。`n命令：$($backendOwner.CommandLine)"
+    )
+}
 
 $backendProcess = $null
 if (-not $backendWasRunning) {

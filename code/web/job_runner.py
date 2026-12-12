@@ -31,6 +31,7 @@ from web.job_models import (
     JobTimedOutError,
     classify_exception,
 )
+from web.schemas import SUPPORTED_SOURCES
 
 
 DEFAULT_FETCHERS = {
@@ -59,6 +60,15 @@ class PipelineRunner:
             if demo_fixture_dir is not None
             else DEFAULT_DEMO_FIXTURE_DIR
         )
+
+    @property
+    def source_names(self) -> list[str]:
+        """Return registered source executors in the public source order."""
+        return [
+            source
+            for source in SUPPORTED_SOURCES
+            if callable(self.fetchers.get(source))
+        ]
 
     def __call__(self, context: JobExecutionContext) -> PipelineResult:
         if context.parent_job_id is not None:

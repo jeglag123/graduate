@@ -139,6 +139,8 @@ export function SourceHealth({
                       title={
                         source.error_code === "network_restricted"
                           ? "外部网络连接被系统限制"
+                          : source.error_code === "rate_limited"
+                            ? "上游学术 API 正在限流"
                           : source.error ?? undefined
                       }
                     >
@@ -213,6 +215,9 @@ function friendlySourceError(
 ): string {
   if (errorCode === "network_restricted") {
     return "外部网络连接被系统限制";
+  }
+  if (errorCode === "rate_limited") {
+    return "上游学术 API 限流，稍后可重试";
   }
   if (!error) {
     return "未返回可用结果";

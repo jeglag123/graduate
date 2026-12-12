@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-24 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
+Batch 1-25 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 25 将假 fetcher 验收服务与正式 8000/5173 入口硬隔离。
 
 当前能力：
 
@@ -14,7 +14,8 @@ Batch 1-24 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - 从全部 `source_records` 使用真实作者字段补全去重论文，不用来源名、期刊或出版社伪造作者；
 - 稀疏但真实的研究论文保留，并通过 `authors_available`、`metadata_completeness` 和 `quality_flags` 标注；
 - Semantic Scholar 429 优先遵循 `Retry-After`，否则使用带抖动的指数退避并自动重试一次；
-- `GET /api/capabilities` 提供 Key 配置状态和匿名限流提示，不返回 Key；
+- `GET /api/capabilities` 提供 Key 配置状态、匿名限流提示和实际注册的 `sources`，不返回 Key；
+- 429 来源统一返回 `error_code=rate_limited` 和 `retryable=true`，前端给出中文恢复提示；
 - 本地 fixture 离线 demo；
 - 概览、趋势、关键词、引用、选题和论文六个结果视图；
 - Recharts 趋势/关键词/来源健康图，以及 `d3-force` 确定性布局的可键盘操作 SVG 网络；
@@ -115,7 +116,8 @@ cd code
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
 - 等待 `/api/health` 通过后再启动 Vite；
 - 前台启动 `http://127.0.0.1:5173`；
-- 健康检查必须同时满足 `status=ok` 和 `service=wenmai-api`；
+- 健康检查必须同时满足 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-25`；
+- 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
 - 退出时默认保留由脚本启动的后端，避免强杀运行中的任务；使用 `-StopBackendOnExit` 可改为退出即停止。
 
 只启动后端：
@@ -154,8 +156,8 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-24` |
-| `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-25`，并返回 `runtime` |
+| `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限、匿名限流提示和实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
@@ -240,11 +242,11 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 工作台会在 `localStorage` 保存活跃 jobId，刷新后恢复任务；最近查询中的任务可直接恢复。提交新检索或点击“新建检索”前，会先结束当前任务，避免静默丢失后台状态。
 
-## 离线演示与网络限制
+## 离线演示与真实网络
 
 离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
 
-当前执行环境的真实 Crossref 小样本仍返回 `WinError 10013`。本批没有把真实联网失败伪报为成功；离线 demo 已完成全链路验证。
+Batch 25 通过 5173 实际检索 `software testing`（2021-2026，每源 5 条）：Crossref 和 arXiv 各成功 5 条，OpenAlex 与 Semantic Scholar 返回 429 `rate_limited`，任务状态为 `partial`，去重后 10 篇。页面保持可用，且没有“缺少数据源执行器”。
 
 ## 测试
 
@@ -266,10 +268,10 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 39 passed
+npm test -> 43 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 609 passed, 1 Starlette deprecation warning
+python -m pytest -> 622 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
@@ -281,6 +283,8 @@ Batch 22-23 将前端契约扩展到 32 项，新增失败来源重试、分享�
 
 Batch 24 新增 `tests/test_batch24_contracts.py`，覆盖质量门证据组合、三阶段计数、501 篇公开边界、快照缺失、CSV 公式、四源 deadline 和作者 2,000/5,000 性能；前端契约扩展到 39 项，新增 retry action、URL 保留、身份待核验组、quality flags 和 SVG 命中区。
 
+Batch 25 新增 `tests/test_batch25_contracts.py`，覆盖验收端口拒绝、占用检测、`runtime` 身份、`batch-25` health、四源 capabilities、验收服务识别和 `rate_limited` 契约；前端新增验收目标守卫与限流中文提示契约，共 43 项。
+
 浏览器/API 验收可用假 fetcher 重跑：
 
 ```powershell
@@ -291,17 +295,30 @@ cd frontend
 npm run acceptance:browser
 ```
 
-脚本使用本机 Edge 和 `playwright-core`，验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、轮询/结果/恢复/下载 retry、CSV、低质量 flags 和 SVG 触控目标，并生成三视口截图与 DOM 报告。FastAPI 与 Vite 两个入口各 46 项检查、40 次截图断言（38 个唯一 PNG）。
+假 fetcher 服务硬禁用 8000/5173；默认 8043，目标端口被占用时在 Uvicorn 启动前退出。浏览器验收还会读取 `/api/health.runtime`，不是 `acceptance` 就拒绝执行。脚本验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、轮询/结果/恢复/下载 retry、CSV、低质量 flags 和 SVG 触控目标，并生成三视口截图与 DOM 报告。
+
+真实浏览器检索：
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+npm run acceptance:live-search
+```
+
+输出报告与截图：
+
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\`
 
 视觉截图：
 
 - Batch 20：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`
 - Batch 21：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`，包含桌面论文视图、390px 筛选、排行和论文卡片截图。
+- Batch 25 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\`
 - Batch 24：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\` 与 `batch24-vite\`。
 
 ## 已知限制
 
-- 外部学术 API 受网络策略、限流和字段漂移影响；当前环境仍出现 WinError 10013。
+- 外部学术 API 受网络策略、限流和字段漂移影响；Batch 25 实测 OpenAlex 与 Semantic Scholar 可返回 429。
 - 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程存储锁。
 - 取消后不再发起新页、新请求或新退避；已经进入操作系统的单个 HTTP 请求仍可能运行到自身超时。
 - `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。

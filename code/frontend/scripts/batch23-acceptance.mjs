@@ -4,8 +4,15 @@ import path from "node:path";
 
 import { chromium } from "playwright-core";
 
+import {
+  parseAcceptanceBaseUrl,
+  requireAcceptanceTarget,
+} from "./acceptanceTarget.mjs";
 
-const BASE_URL = process.env.WENMAI_ACCEPTANCE_URL ?? "http://127.0.0.1:8043";
+
+const BASE_URL = parseAcceptanceBaseUrl(
+  process.env.WENMAI_ACCEPTANCE_URL ?? "http://127.0.0.1:8043",
+);
 const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
@@ -44,6 +51,7 @@ const report = {
 
 
 async function main() {
+  await requireAcceptanceTarget(BASE_URL);
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({
     executablePath: EDGE_PATH,

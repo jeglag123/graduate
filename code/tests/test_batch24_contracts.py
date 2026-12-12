@@ -782,7 +782,7 @@ def _raise_runtime(message: str):
     raise RuntimeError(message)
 
 
-def test_api_fingerprint_advances_to_batch24(tmp_path):
+def test_api_fingerprint_advances_to_batch25(tmp_path):
     manager = JobManager(data_dir=tmp_path / "jobs")
     client = TestClient(
         create_app(
@@ -793,6 +793,7 @@ def test_api_fingerprint_advances_to_batch24(tmp_path):
     try:
         response = client.get("/api/health")
         assert response.status_code == 200
-        assert response.json()["version"] == "batch-24"
+        assert response.json()["version"] == "batch-25"
+        assert response.json()["runtime"] == "production"
     finally:
         manager.shutdown()

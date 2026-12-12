@@ -400,7 +400,9 @@ def test_capabilities_reports_semantic_scholar_key_state_without_secret(
             "semantic_scholar_key_configured",
             "recommended_limit",
             "anonymous_rate_limit_notice",
+            "sources",
         }
+        assert anonymous_payload["sources"] == []
 
         secret = "s2-super-secret-value"
         monkeypatch.setenv("S2_API_KEY", secret)

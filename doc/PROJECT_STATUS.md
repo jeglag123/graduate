@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-Batch 1-23 的开发、代码审计、全量测试和浏览器矩阵已完成。实现提交为 `007c9fa`；最终两个审查智能体由总调度员在 Batch 23 收尾后统一创建，不在本分支提前启动。
+Batch 1-25 的开发、代码审计、全量测试、正式后端恢复和真实浏览器小样本检索已完成。Batch 25 修复了验收假服务占用 8000 的入口事故，并将假服务限制在 8043 等隔离端口。
 
 ## 已完成
 
@@ -19,28 +19,31 @@ Batch 1-23 的开发、代码审计、全量测试和浏览器矩阵已完成。
 9. 确定性 d3-force 网络、Recharts 图表、键盘/ARIA 和 40px 触控目标；
 10. 六类视图 ID、任务状态、工作区错误、论文元数据/集合和网络布局拆分；
 11. 1440×900、768×1024、390×844 全页面滚动 DOM 检查与 35 次截图断言；
-12. 前端 32 项契约、后端 585 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
-13. `doc/CODE_AUDIT.md` 与完整删除项/legacy 保留/后续建议记录。
+12. 前端 43 项契约、后端 622 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
+13. 假 fetcher 验收端口与 `runtime=acceptance` 身份硬隔离，正式入口精确校验 `batch-25/production`；
+14. `/api/capabilities.sources` 返回四源实际执行器，429 统一为 `rate_limited`；
+15. `doc/CODE_AUDIT.md` 与完整删除项/legacy 保留/后续建议记录。
 
 ## 当前交付状态
 
-- 前端包版本：`0.23.0`
-- FastAPI 健康版本：`batch-23`
+- 前端包版本：`0.25.0`
+- FastAPI 健康版本：`batch-25`
 - React 生产构建输出：`code/web/static/dist/`，构建产物不提交
 - 浏览器验收入口：`frontend/scripts/batch23-acceptance.mjs`
 - 假 fetcher 服务：`scripts/batch23_acceptance_server.py`
-- 机器可读报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\acceptance-report.json`
+- 真实检索报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\live-search-report.json`
+- 正式 FastAPI：`http://127.0.0.1:8000`；Vite：`http://127.0.0.1:5173`
 - 工作树在文档收尾提交后保持干净，尚未 `git push`
 
 ## 真实联网状态
 
-当前执行环境仍可能限制外部学术 API。真实 Crossref 小样本曾返回 `WinError 10013`，系统将其归一化为 `network_restricted`，没有把失败伪报为成功。
+Batch 25 真实浏览器检索已通过 Vite 代理调用正式后端：Crossref 与 arXiv 各成功 5 条，OpenAlex 与 Semantic Scholar 返回 429 `rate_limited`，任务 `partial` 且页面保持可用。
 
-Batch 23 的失败恢复和候选结果合并证据来自注入假 fetcher、本地 fixture 和浏览器/API 自动化，不等同于真实 Crossref、OpenAlex、Semantic Scholar、arXiv 联调。
+Batch 23 的失败恢复和候选结果合并证据仍来自注入假 fetcher、本地 fixture 和浏览器/API 自动化；Batch 25 的联网证据只对应上述小样本。
 
 ## 已知限制
 
-1. 真实 API 的限流、断网、分页和字段漂移仍需在非受限网络复验。
+1. 真实 API 的大样本分页、断网和字段漂移仍需继续复验；当前四个来源均已通过正式执行器路径。
 2. 任务执行器是单进程线程池，多实例部署需要共享队列和跨进程锁。
 3. 请求中的 Semantic Scholar Key 不落盘；服务重启后的手工重试需继续通过 `S2_API_KEY` 提供。
 4. Streamlit 与 Plotly 仍作为 legacy 入口保留，尚未下线依赖和旧测试。
@@ -49,10 +52,9 @@ Batch 23 的失败恢复和候选结果合并证据来自注入假 fetcher、本
 
 ## 下一步
 
-1. 总调度员统一启动代码/数据审查和端到端视觉验收两个审查智能体；
-2. 汇总 Critical/Important 发现并统一修复，完成最终回归；
-3. 在具备外部网络权限的环境复验四源真实 API；
-4. 全部完成后由总调度员执行一次 `git push`。
+1. 在更多研究方向和更大样本上复验真实四源分页、限流和字段漂移；
+2. 如需交付前复审，由总调度员另行决定，不在 Batch 25 自动创建 Reviewer；
+3. 提交后由总调度员决定何时执行 `git push`。
 
 ## 交接入口
 

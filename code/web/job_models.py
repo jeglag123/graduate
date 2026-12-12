@@ -8,7 +8,11 @@ from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any, Mapping
 
-from src.utils.errors import CooperativeStop, ValidationError
+from src.utils.errors import (
+    CooperativeStop,
+    RateLimitError,
+    ValidationError,
+)
 
 if TYPE_CHECKING:
     from web.jobs import JobManager
@@ -22,10 +26,14 @@ SOURCE_ACTIVE_STATUSES = frozenset({"queued", "running"})
 DEFAULT_JOB_TIMEOUT_SECONDS = 30.0
 
 RESTRICTED_NETWORK_CODE = "network_restricted"
+RATE_LIMITED_CODE = "rate_limited"
 RESTRICTED_NETWORK_MESSAGE = (
     "当前环境限制了外部学术 API 的网络访问。请在普通 PowerShell 中从仓库"
     "根目录运行 code\\start.ps1；如果系统仍拦截套接字，请使用离线 demo "
     "完成功能验收。"
+)
+RATE_LIMITED_MESSAGE = (
+    "上游学术 API 触发限流，请稍后重试该来源。"
 )
 _RESTRICTED_NETWORK_MARKERS = (
     "winerror 10013",
@@ -439,14 +447,19 @@ def classify_exception(
     secret: str | None = None,
 ) -> tuple[str, str]:
     message = safe_exception_message(exc, secret)
+    if isinstance(exc, RateLimitError):
+        return RATE_LIMITED_CODE, RATE_LIMITED_MESSAGE
     if is_restricted_network_error(message):
         return RESTRICTED_NETWORK_CODE, RESTRICTED_NETWORK_MESSAGE
     return "job_failed", message
 
 
 def error_code_for_message(message: str | None) -> str | None:
-    if message and is_restricted_network_error(message):
-        return RESTRICTED_NETWORK_CODE
+    if message:
+        if is_restricted_network_error(message):
+            return RESTRICTED_NETWORK_CODE
+        if "rate limit" in message.casefold():
+            return RATE_LIMITED_CODE
     return None
 
 

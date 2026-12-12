@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
+$apiVersion = "batch-25"
 . (Join-Path $codeRoot "scripts\health.ps1")
 
 function Show-NetworkGuidance {
@@ -31,9 +32,34 @@ if ($null -eq $python) {
     throw "未找到 python。请安装 Python 3.11+ 并加入 PATH。"
 }
 
-if (Test-WenmaiBackendHealth -Port $Port) {
-    Write-Host "端口 $Port 已有健康 FastAPI，无需重复启动。"
+$existingHealth = Get-WenmaiBackendHealth -Port $Port
+if (Test-WenmaiBackendHealth -Port $Port -ExpectedVersion $apiVersion) {
+    Write-Host "端口 $Port 已运行正式 $apiVersion FastAPI，无需重复启动。"
     return
+}
+if ($null -ne $existingHealth) {
+    throw (
+        "端口 $Port 已有 wenmai-api，但版本=$($existingHealth.version)、" +
+        "runtime=$($existingHealth.runtime)。请停止该服务后再启动正式 " +
+        "$apiVersion 后端。"
+    )
+}
+
+$existingListener = Get-NetTCPConnection `
+    -LocalPort $Port `
+    -State Listen `
+    -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($null -ne $existingListener) {
+    $owner = Get-CimInstance `
+        -ClassName Win32_Process `
+        -Filter "ProcessId = $($existingListener.OwningProcess)" `
+        -ErrorAction SilentlyContinue
+    throw (
+        "端口 $Port 已被 PID $($existingListener.OwningProcess) 占用，" +
+        "且不是正式 $apiVersion 后端。拒绝启动。`n" +
+        "命令：$($owner.CommandLine)"
+    )
 }
 
 $uvicornArgs = @(

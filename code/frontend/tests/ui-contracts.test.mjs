@@ -1475,3 +1475,32 @@ test("overview shows fetched, quality-retained, and deduplicated counts", async 
   assert.match(markup, /抓取 4 篇/);
   assert.match(markup, /质量保留 3 篇/);
 });
+
+test("source health translates structured API rate limits", async () => {
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const markup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: ["openalex"],
+      progress: [
+        {
+          source: "openalex",
+          status: "failed",
+          fetched_count: 0,
+          quality_retained_count: 0,
+          deduplicated_count: 0,
+          filtered_count: 0,
+          filter_reasons: {},
+          elapsed_seconds: 0.4,
+          elapsed_ms: 400,
+          retryable: true,
+          error: "OpenAlex rate limit persisted",
+          error_code: "rate_limited",
+        },
+      ],
+    }),
+  );
+
+  assert.match(markup, /上游学术 API 限流/);
+});
