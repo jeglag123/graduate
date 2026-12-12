@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 
 import { ChartFrame } from "../../charts/ChartFrame";
+import { KEYWORD_CATEGORY_COLORS } from "../../charts/chartTokens";
 import { KeywordScatterChart } from "../../charts/KeywordScatterChart";
 import { NetworkGraph } from "../../charts/NetworkGraph";
 import {
@@ -9,15 +10,11 @@ import {
   filterGraph,
   graphNodeId,
   graphNodeLabel,
-  TREND_CATEGORY_LABELS,
-  type KeywordMetric,
   type TrendCategory,
 } from "../../lib/analysis";
-import { formatGrowthRate, formatNumber } from "../../lib/format";
-import type {
-  GraphNode,
-  SearchResult,
-} from "../../types/api";
+import type { GraphNode, SearchResult } from "../../types/api";
+import { KeywordNodeDetail } from "./KeywordNodeDetail";
+import { KeywordTable } from "./KeywordTable";
 
 interface KeywordsViewProps {
   result: SearchResult;
@@ -25,9 +22,12 @@ interface KeywordsViewProps {
 
 type CategoryFilter = "all" | TrendCategory;
 
+const KEYWORD_NODE_LIMIT = 16;
+const KEYWORD_EDGE_LIMIT = 24;
+
 export function KeywordsView({ result }: KeywordsViewProps) {
   const [category, setCategory] = useState<CategoryFilter>("all");
-  const [maxNodes, setMaxNodes] = useState(16);
+  const [maxNodes, setMaxNodes] = useState(KEYWORD_NODE_LIMIT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const metrics = useMemo(
     () =>
@@ -38,49 +38,60 @@ export function KeywordsView({ result }: KeywordsViewProps) {
       ),
     [result.keywords, result.graphs.keywords, result.trend],
   );
-  const filteredMetrics =
-    category === "all"
-      ? metrics
-      : metrics.filter((metric) => metric.category === category);
-  const allowedTerms = new Set(
-    filteredMetrics.map((metric) => metric.term),
+  const metricsByTerm = useMemo(
+    () => new Map(metrics.map((metric) => [metric.term, metric])),
+    [metrics],
   );
-  const graph = filterGraph(result.graphs.keywords, {
-    maxNodes,
-    allowedTerms,
-  });
+  const filteredMetrics = useMemo(
+    () =>
+      category === "all"
+        ? metrics
+        : metrics.filter((metric) => metric.category === category),
+    [category, metrics],
+  );
+  const allowedTerms = useMemo(
+    () => new Set(filteredMetrics.map((metric) => metric.term)),
+    [filteredMetrics],
+  );
+  const graph = useMemo(
+    () =>
+      filterGraph(result.graphs.keywords, {
+        maxNodes,
+        maxEdges: KEYWORD_EDGE_LIMIT,
+        allowedTerms,
+      }),
+    [result.graphs.keywords, maxNodes, allowedTerms],
+  );
   const selectedNode =
     graph.nodes.find((node) => graphNodeId(node) === selectedId) ?? null;
   const selectedMetric = selectedNode
-    ? metrics.find(
-        (metric) => metric.term === graphNodeLabel(selectedNode),
-      ) ?? null
+    ? metricsByTerm.get(graphNodeLabel(selectedNode)) ?? null
     : null;
+  const colorForNode = useCallback(
+    (node: GraphNode) =>
+      KEYWORD_CATEGORY_COLORS[
+        metricsByTerm.get(graphNodeLabel(node))?.category ?? "unclassified"
+      ],
+    [metricsByTerm],
+  );
 
   return (
     <div className="space-y-5">
       <ChartFrame
         title="关键词频次与中心性"
-        description="横轴是年度总频次，纵轴是共现图度中心性，圆点大小表示覆盖论文数。筛选只影响当前视图，不改变结果数据。"
-        action={
-          <CategorySelect value={category} onChange={setCategory} />
-        }
+        description="气泡位置表示年度频次与图中心性，面积表示覆盖论文数；颜色沿用网络图中的趋势分类。"
+        action={<CategorySelect value={category} onChange={setCategory} />}
         isEmpty={filteredMetrics.length === 0}
         emptyTitle="当前筛选没有关键词"
-        emptyMessage="可以切换到“全部”分类，或返回检索页扩大数据范围。"
+        emptyMessage="可以切换到“全部分类”，或返回检索页扩大数据范围。"
       >
         <KeywordScatterChart data={filteredMetrics.slice(0, 40)} />
       </ChartFrame>
 
       <ChartFrame
         title="关键词共现网络"
-        description="节点按连接度优先展示。选择节点可查看频次、中心性和增长依据，完整数据保留在表格中。"
-        action={
-          <NodeLimitSelect
-            value={maxNodes}
-            onChange={setMaxNodes}
-          />
-        }
+        description="固定布局优先保留高权重共现关系，最多展示 16 个节点与 24 条边。悬停或选择节点可核对相邻关系。"
+        action={<NodeLimitSelect value={maxNodes} onChange={setMaxNodes} />}
         isEmpty={graph.nodes.length === 0}
         emptyTitle="没有可展示的共现节点"
         emptyMessage="当前结果没有形成关键词共现边，或筛选条件排除了全部节点。"
@@ -91,11 +102,11 @@ export function KeywordsView({ result }: KeywordsViewProps) {
           selectedId={selectedId}
           onSelect={(node) => setSelectedId(graphNodeId(node))}
           ariaLabel="关键词共现网络"
+          variant="keyword"
+          colorForNode={colorForNode}
+          totalEdgeCount={graph.stats.candidateEdgeCount}
         />
-        <KeywordNodeDetail
-          metric={selectedMetric}
-          node={selectedNode}
-        />
+        <KeywordNodeDetail metric={selectedMetric} node={selectedNode} />
       </ChartFrame>
 
       <KeywordTable metrics={filteredMetrics} />
@@ -153,153 +164,7 @@ function NodeLimitSelect({
       >
         <option value={10}>10</option>
         <option value={16}>16</option>
-        <option value={24}>24</option>
       </select>
     </label>
-  );
-}
-
-function KeywordNodeDetail({
-  metric,
-  node,
-}: {
-  metric: KeywordMetric | null;
-  node: GraphNode | null;
-}) {
-  if (!metric || !node) {
-    return (
-      <p className="mx-3 mt-3 border-t border-line pt-3 text-xs leading-5 text-ink-muted">
-        选择一个节点查看详情；也可直接使用下方表格核对全部关键词。
-      </p>
-    );
-  }
-  return (
-    <div className="mx-3 mt-3 border-t border-line pt-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="break-words text-sm font-semibold text-ink">
-          {metric.term}
-        </h3>
-        <span className="text-[11px] text-ink-muted">
-          {TREND_CATEGORY_LABELS[metric.category]}
-        </span>
-      </div>
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:grid-cols-4">
-        <NodeFact label="年度频次" value={formatNumber(metric.frequency)} />
-        <NodeFact label="连接度" value={formatNumber(metric.degree)} />
-        <NodeFact
-          label="中心性"
-          value={metric.centrality.toFixed(3)}
-        />
-        <NodeFact
-          label="增长率"
-          value={formatGrowthRate(metric.growthRate)}
-        />
-      </dl>
-      <p className="mt-2 text-[10px] text-ink-faint">
-        比较窗口 {metric.comparisonWindow} · 覆盖论文{" "}
-        {formatNumber(metric.paperCount)} 篇
-      </p>
-    </div>
-  );
-}
-
-function NodeFact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-ink-faint">{label}</dt>
-      <dd className="mt-0.5 font-medium tabular-nums text-ink">{value}</dd>
-    </div>
-  );
-}
-
-function KeywordTable({ metrics }: { metrics: KeywordMetric[] }) {
-  return (
-    <section
-      className="workspace-panel overflow-hidden"
-      aria-labelledby="keyword-table-heading"
-    >
-      <div className="border-b border-line px-5 py-4 sm:px-6">
-        <h2
-          id="keyword-table-heading"
-          className="text-[17px] font-semibold tracking-[-0.015em] text-ink"
-        >
-          关键词数据表
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-ink-muted">
-          图表的可访问表格替代。移动端使用逐条列表，不要求横向滚动。
-        </p>
-      </div>
-      {metrics.length === 0 ? (
-        <p className="px-5 py-8 text-center text-xs text-ink-muted sm:px-6">
-          当前筛选没有关键词记录。
-        </p>
-      ) : (
-        <>
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full text-left text-xs">
-              <caption className="sr-only">
-                关键词频次、中心性、趋势分类与比较窗口
-              </caption>
-              <thead className="border-b border-line bg-surface-strong text-ink-muted">
-                <tr>
-                  <th className="px-5 py-2.5 font-medium sm:px-6">关键词</th>
-                  <th className="px-3 py-2.5 font-medium">年度频次</th>
-                  <th className="px-3 py-2.5 font-medium">连接度</th>
-                  <th className="px-3 py-2.5 font-medium">中心性</th>
-                  <th className="px-3 py-2.5 font-medium">趋势</th>
-                  <th className="px-5 py-2.5 font-medium sm:px-6">窗口</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {metrics.map((metric) => (
-                  <tr key={metric.term}>
-                    <th
-                      scope="row"
-                      className="max-w-[260px] break-words px-5 py-3 font-medium text-ink sm:px-6"
-                    >
-                      {metric.term}
-                    </th>
-                    <td className="px-3 py-3 tabular-nums text-ink-muted">
-                      {formatNumber(metric.frequency)}
-                    </td>
-                    <td className="px-3 py-3 tabular-nums text-ink-muted">
-                      {formatNumber(metric.degree)}
-                    </td>
-                    <td className="px-3 py-3 tabular-nums text-ink-muted">
-                      {metric.centrality.toFixed(3)}
-                    </td>
-                    <td className="px-3 py-3 text-ink-muted">
-                      {TREND_CATEGORY_LABELS[metric.category]}
-                    </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted sm:px-6">
-                      {metric.comparisonWindow}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ul className="divide-y divide-line lg:hidden">
-            {metrics.map((metric) => (
-              <li key={metric.term} className="px-5 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="break-words text-xs font-semibold text-ink">
-                    {metric.term}
-                  </p>
-                  <span className="shrink-0 text-[10px] text-ink-muted">
-                    {TREND_CATEGORY_LABELS[metric.category]}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] leading-5 text-ink-muted">
-                  频次 {metric.frequency} · 连接度 {metric.degree} · 中心性{" "}
-                  {metric.centrality.toFixed(3)} · 窗口{" "}
-                  {metric.comparisonWindow}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
   );
 }

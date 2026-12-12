@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-19 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
+Batch 1-20 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
 
 当前能力：
 
@@ -17,7 +17,11 @@ Batch 1-19 和最终统一修复已完成。FastAPI 是主后端，`frontend/` �
 - `GET /api/capabilities` 提供 Key 配置状态和匿名限流提示，不返回 Key；
 - 本地 fixture 离线 demo；
 - 概览、趋势、关键词、引用、选题和论文六个结果视图；
-- Recharts 趋势/关键词/来源健康图，以及可键盘操作的轻量 SVG 网络；
+- Recharts 趋势/关键词/来源健康图，以及 `d3-force` 确定性布局的可键盘操作 SVG 网络；
+- 关键词网络最多展示 16 个节点和 24 条高权重边，引用网络最多展示 16 个节点和 36 条有向边；节点大小按连接度/中心性映射，悬停或选择会高亮邻域；
+- 关键词节点使用青绿、琥珀、蓝、珊瑚和灰色区分稳定、上升、新兴、下降与数据不足；引用图保留箭头、自环、节点详情和可访问关系表；
+- 趋势图使用渐变、完整年份轴和缺失年份断点；来源健康图同时显示成功、空结果、失败与质量过滤状态；
+- 引用未匹配诊断将原始代码翻译为中文解释，并给出扩大返回上限、增加来源或启用引用元数据的恢复建议；
 - 论文详情抽屉、DOI 外链、Markdown/CSV 报告；
 - 受限网络结构化错误 `network_restricted` 和前端恢复路径；
 - 导入 `web.app` 不修改任务状态；ASGI lifespan 启动时执行恢复、孤儿结果清理和任务保留策略；
@@ -82,7 +86,7 @@ cd frontend
 npm ci
 ```
 
-依赖由 `package-lock.json` 固定。当前验证组合为 Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2、React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90 和 Recharts 3.11。
+依赖由 `package-lock.json` 固定。当前验证组合为 Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2、React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90、Recharts 3.11、d3-force 3.0 和 `@types/d3-force` 3.0。
 
 ## 开发运行
 
@@ -138,7 +142,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-19` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-20` |
 | `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -212,6 +216,8 @@ queued / running / success / empty / failed / cancelled / timed_out
 - `src/features/results/`：结果头部、视图 Tab、导出和装配；
 - `src/features/overview|trends|keywords|citations|topics|papers/`：六类视图；
 - `src/charts/`：Recharts 图表、共享 token 和轻量 SVG 网络；
+- `src/charts/network/`：确定性 `d3-force` 布局、边筛选、节点/边/图例渲染和邻接高亮；
+- `src/lib/diagnostics.ts`：引用未匹配诊断的中文解释与恢复建议；
 - `src/styles/index.css`：设计 token、焦点、安全区、网络图和响应式细节。
 
 工作台会在 `localStorage` 保存活跃 jobId，刷新后恢复任务；最近查询中的任务可直接恢复。提交新检索或点击“新建检索”前，会先结束当前任务，避免静默丢失后台状态。
@@ -242,7 +248,7 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 9 passed
+npm test -> 15 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
 python -m pytest -> 578 passed, 1 Starlette deprecation warning
@@ -250,6 +256,10 @@ python -m compileall src web app.py -> exit 0
 ```
 
 `tests/test_batch19_quality.py` 覆盖 19 条 IEEE Computer Society 前页、ISBN 页、真实缺作者论文保留、多来源作者补全、质量报告、真实计时、可重试状态、S2 429 单次重试/抖动、capabilities 不泄露 Key、API/旧结果契约和 Batch 22 参数。其余 Web/前端测试继续覆盖任务、报告、分析视图和交互契约。
+
+Batch 20 新增 `frontend/tests/ui-contracts.test.mjs` 契约覆盖：固定 tick 布局稳定、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。
+
+视觉截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`：`keywords-1440.png`、`citations-1440.png`、`keywords-390.png`、`citations-390.png`。
 
 ## 已知限制
 

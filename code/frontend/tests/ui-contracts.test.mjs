@@ -285,6 +285,170 @@ test("network graph renders a visible self-loop edge", async () => {
   assert.match(markup, /data-edge-kind="self-loop"/);
 });
 
+test("network layout stops at a deterministic fixed position", async () => {
+  const { layoutNetwork } = await loadModule(
+    "/src/charts/network/networkLayout.ts",
+  );
+  const nodes = [
+    { node_id: "alpha", label: "alpha", degree: 3, degree_centrality: 1 },
+    { node_id: "beta", label: "beta", degree: 2, degree_centrality: 0.6 },
+    { node_id: "gamma", label: "gamma", degree: 1, degree_centrality: 0.2 },
+  ];
+  const edges = [
+    { source: "alpha", target: "beta", weight: 4 },
+    { source: "beta", target: "gamma", weight: 2 },
+  ];
+
+  const first = layoutNetwork({
+    nodes,
+    edges,
+    variant: "keyword",
+  });
+  const second = layoutNetwork({
+    nodes,
+    edges,
+    variant: "keyword",
+  });
+
+  assert.deepEqual(first.nodes, second.nodes);
+  assert.ok(
+    first.nodes.every(
+      (node) => Number.isFinite(node.x) && Number.isFinite(node.y),
+    ),
+  );
+});
+
+test("network edge cap keeps the highest weighted stable edges", async () => {
+  const { selectNetworkEdges } = await loadModule(
+    "/src/charts/network/networkSelection.ts",
+  );
+  const nodes = ["a", "b", "c", "d"].map((id) => ({
+    node_id: id,
+    label: id,
+  }));
+  const edges = [
+    { source: "a", target: "b", weight: 2 },
+    { source: "b", target: "c", weight: 9 },
+    { source: "c", target: "d", weight: 5 },
+    { source: "a", target: "d", weight: 7 },
+    { source: "d", target: "d", weight: 1 },
+  ];
+
+  const selection = selectNetworkEdges(nodes, edges, 3);
+
+  assert.deepEqual(
+    selection.edges.map((edge) => edge.weight),
+    [9, 7, 5],
+  );
+  assert.equal(selection.hiddenCount, 2);
+});
+
+test("network adjacency helper includes both directions and the selected node", async () => {
+  const { adjacentNodeIds } = await loadModule(
+    "/src/charts/network/networkSelection.ts",
+  );
+  const edges = [
+    { source: "citing", target: "cited", weight: 1 },
+    { source: "other", target: "citing", weight: 1 },
+    { source: "self", target: "self", weight: 1 },
+  ];
+
+  assert.deepEqual(
+    [...adjacentNodeIds("citing", edges)].sort(),
+    ["cited", "citing", "other"],
+  );
+  assert.deepEqual([...adjacentNodeIds("self", edges)], ["self"]);
+  assert.deepEqual([...adjacentNodeIds(null, edges)], []);
+});
+
+test("network labels avoid overlap at the mobile display size", async () => {
+  const { layoutNetwork } = await loadModule(
+    "/src/charts/network/networkLayout.ts",
+  );
+  const nodes = [
+    "microservice reliability architecture",
+    "observability",
+    "fault tolerance",
+    "distributed tracing",
+    "cloud native security",
+  ].map((label, index) => ({
+    node_id: `node-${index}`,
+    label,
+    degree: 5 - index,
+    degree_centrality: 1 - index * 0.15,
+  }));
+  const layout = layoutNetwork({
+    nodes,
+    edges: [],
+    variant: "keyword",
+  });
+
+  const boxes = layout.nodes.map((node) => ({
+    left: node.labelX - node.labelWidth / 2,
+    right: node.labelX + node.labelWidth / 2,
+    top: node.labelY - 8,
+    bottom: node.labelY + 8,
+  }));
+  for (let leftIndex = 0; leftIndex < boxes.length; leftIndex += 1) {
+    for (
+      let rightIndex = leftIndex + 1;
+      rightIndex < boxes.length;
+      rightIndex += 1
+    ) {
+      const left = boxes[leftIndex];
+      const right = boxes[rightIndex];
+      const overlaps =
+        left.left < right.right &&
+        left.right > right.left &&
+        left.top < right.bottom &&
+        left.bottom > right.top;
+      assert.equal(overlaps, false);
+    }
+  }
+});
+
+test("citation diagnostics translate raw reasons and suggest recovery", async () => {
+  const { citationDiagnostic } = await loadModule(
+    "/src/lib/diagnostics.ts",
+  );
+
+  const missing = citationDiagnostic("reference_not_in_result_set");
+  assert.match(missing.title, /不在当前结果集/);
+  assert.match(missing.explanation, /参考文献/);
+  assert.match(missing.suggestion, /扩大|上限|来源/);
+  assert.doesNotMatch(missing.title, /reference_not_in_result_set/);
+});
+
+test("empty citation view explains the reason and next step in Chinese", async () => {
+  const { CitationsView } = await loadModule(
+    "/src/features/citations/CitationsView.tsx",
+  );
+  const result = baseResult({
+    summary: {
+      ...baseResult().summary,
+      citation_record_count: 0,
+      citation_edge_count: 0,
+      candidate_reference_count: 2,
+      unmatched_citation_count: 2,
+    },
+    diagnostics: {
+      errors: {},
+      readiness_messages: [],
+      unmatched_citation_reasons: {
+        reference_not_in_result_set: 2,
+      },
+    },
+  });
+
+  const markup = render(
+    React.createElement(CitationsView, { result }),
+  );
+
+  assert.match(markup, /参考文献不在当前结果集/);
+  assert.match(markup, /扩大每源返回上限/);
+  assert.match(markup, /未匹配原因与恢复建议/);
+});
+
 test("job progress leaves room for the sticky mobile header", async () => {
   const { JobProgress } = await loadModule(
     "/src/features/jobs/JobProgress.tsx",

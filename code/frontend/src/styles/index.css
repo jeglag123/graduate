@@ -218,19 +218,34 @@ input[type="number"] {
 
 .network-canvas {
   min-width: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .network-node {
   cursor: pointer;
   outline: none;
+  transition: opacity 150ms ease-out;
+}
+
+.network-node-muted {
+  opacity: 0.46;
 }
 
 .network-node circle {
   transition:
     fill 160ms ease-out,
+    fill-opacity 160ms ease-out,
     stroke 160ms ease-out,
-    stroke-width 160ms ease-out;
+    stroke-width 160ms ease-out,
+    r 160ms ease-out;
+}
+
+.network-node text,
+.network-label-bg {
+  transition:
+    fill 160ms ease-out,
+    fill-opacity 160ms ease-out;
+  pointer-events: none;
 }
 
 .network-node:hover circle:first-of-type {
@@ -247,13 +262,37 @@ input[type="number"] {
   font-weight: 600;
 }
 
+.network-node-focused {
+  opacity: 1;
+}
+
+.network-node-focused text {
+  fill: var(--color-ink);
+  font-weight: 600;
+}
+
+.network-caption {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-reduced-motion="true"] .network-node,
+[data-reduced-motion="true"] .network-node circle,
+[data-reduced-motion="true"] .network-node text,
+[data-reduced-motion="true"] .network-label-bg {
+  transition: none;
+}
+
 @media (max-width: 639px) {
   .network-node text {
-    font-size: 20px;
+    font-size: 16px;
   }
 
   .network-label-secondary {
     display: none;
+  }
+
+  .network-canvas {
+    min-height: 270px;
   }
 }
 
@@ -289,6 +328,13 @@ input[type="number"] {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .network-node,
+  .network-node circle,
+  .network-node text,
+  .network-label-bg {
+    transition: none !important;
   }
 }
 

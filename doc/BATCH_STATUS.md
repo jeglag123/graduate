@@ -36,7 +36,7 @@
 | 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 19 | 数据质量、作者补全与来源可靠性 | DONE | 本批次提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
-| 20 | 图表与交互网络图升级 | PENDING | - | - |
+| 20 | 图表与交互网络图升级 | DONE | 本批次提交 | `npm test` → 15 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 关键词与引用截图完成 |
 | 21 | 论文、作者与元数据呈现 | PENDING | - | - |
 | 22 | 失败重试与实用功能拓展 | PENDING | - | - |
 | 23 | 集成、性能与最终交付 | PENDING | - | - |
@@ -1232,4 +1232,75 @@ exit 0
 - 来源健康已提供 `retained_count`、`filtered_count`、`filter_reasons`、`elapsed_ms` 和 `retryable`，可直接作为来源图表升级的数据契约；
 - `Paper.quality_flags` / `metadata_completeness` 可供 Batch 21 的论文完整度筛选与详情展示使用；
 - Batch 22 已有后端 `include_low_quality` 参数和旧任务默认值，无需修改质量门本身。
+
+### Batch 20：图表与交互网络图升级
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- 本批次提交：升级确定性 `d3-force` 关键词/引用网络、高权重边筛选、邻域高亮、引用诊断中文解释和 Recharts 视觉语言，并完成桌面/移动端实际截图验收。
+
+**实现：**
+
+- 安装 `d3-force@3.0.1` 与 `@types/d3-force@3.0.10`，前端包版本更新为 `0.20.0`，API 版本更新为 `batch-20`。
+- 新增 `charts/network/networkLayout.ts`：固定 seed、固定初始位置、关键词 170 tick / 引用 190 tick，结束后停止 simulation；节点大小按 degree、degree centrality、PageRank 或 incident citation count 映射。
+- 新增 `networkSelection.ts`：所有边先按权重降序、端点稳定排序，再截断；关键词最多 24 条边，引用最多 36 条边。邻接辅助函数同时覆盖入边与出边。
+- 新增 `NetworkNodes.tsx`、`NetworkEdges.tsx`、`NetworkLegend.tsx`：节点、边、图例拆分；引用边为有向曲线，箭头停在目标节点外缘，自环保留独立路径。
+- 关键词网络默认最多 16 个节点；新兴、上升、稳定、下降、数据不足分别使用蓝、琥珀、青绿、珊瑚、中性灰。关键词散点按同一分类分组着色。
+- hover、键盘焦点和选择状态共享一跳邻域高亮；非邻域节点与边降低对比度。标签在四周候选位置中避让，超长文本截断并保留完整可访问名称。
+- 移动端网络使用 420×500 专用布局视口，提高标签有效字号并隐藏次要标签；`prefers-reduced-motion` 关闭网络过渡，Recharts 全部关闭动画。
+- 趋势图增加渐变、虚线网格、轴线、最新观测标记和统一 Tooltip，缺失年份继续使用 `null` 断线；来源健康图用状态色表达保留数，并用琥珀色单独表达过滤数。
+- 引用空态显示中文原因和恢复建议；`reference_not_in_result_set`、`reference_identifier_missing`、`ambiguous_reference` 均翻译为标题、解释、建议和技术代码。
+- `KeywordsView` 拆出 `KeywordNodeDetail`、`KeywordTable`；`CitationsView` 拆出 `CitationMetrics`、`CitationNodeDetail`、`CitationTable`、`CitationDiagnostics`。全部 TSX 低于 350 行，当前最大为 333 行。
+
+**TDD 记录：**
+
+先在 `frontend/tests/ui-contracts.test.mjs` 新增 6 项契约测试，观察到 5 个预期失败：布局模块缺失、边筛选模块缺失、邻接辅助模块缺失、中文诊断模块缺失、移动标签布局模块缺失。实现后全部转绿，并补空引用视图中文恢复建议测试；前端从 9 项增加到 15 项。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+15 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+578 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+**浏览器与视觉检查：**
+
+- FastAPI 生产构建在 `http://127.0.0.1:8010` 启动，`/api/health` 返回 `batch-20`，离线 demo 恢复 7 篇去重论文。
+- 1440×900 检查关键词散点、关键词网络、引用有向网络和来源健康图；引用箭头位于目标节点外缘，节点角色色和边权重层级清晰。
+- 390×844 检查关键词与引用网络；移动端可见标签分别为 8 条和 6 条，DOM 包围盒重叠数均为 0；`documentElement.scrollWidth == clientWidth`，无页面级横向溢出。
+- 引用移动端 3 条关系边均存在 `marker-end`，箭头没有被节点覆盖；自环保留由组件契约测试覆盖。
+- 截图保存在 `C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`：`keywords-1440.png`、`citations-1440.png`、`keywords-390.png`、`citations-390.png`。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理，也未执行 `git push`。
+
+**Batch 21 交接：**
+
+- `Paper` 已包含 `authors_available`、`metadata_completeness` 和 `quality_flags`，可直接用于作者、摘要、DOI、期刊、年份完整度筛选与排序。
+- 当前 `src/lib/paper.ts` 的 `formatAuthors` 仍返回“作者信息待补充”占位；Batch 21 应拆为可空格式化函数，列表缺作者时省略该行，详情只提示一次。
+- 论文列表、详情抽屉、作者/期刊模型和核心论文排序均已存在；作者与期刊排行只应聚合当前结果中已返回的 `authors` / `venues`，不得虚构。
+- 图表 token 与网络分类色已集中在 `src/charts/chartTokens.ts`，论文完整度状态应沿用现有 success/empty/failure 语义色，不另造单色体系。
 

@@ -7,6 +7,7 @@ import type {
   Suggestion,
   TrendData,
 } from "../types/api";
+import { selectNetworkEdges } from "../charts/network/networkSelection";
 
 export type TrendCategory =
   | "emerging"
@@ -38,6 +39,17 @@ export interface TopicComponent {
   value: number;
   weight: number;
   contribution: number;
+}
+
+export interface FilteredGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  stats: {
+    candidateEdgeCount: number;
+    visibleEdgeCount: number;
+    hiddenEdgeCount: number;
+    visibleWeightFloor: number | null;
+  };
 }
 
 export const TREND_CATEGORY_LABELS: Record<TrendCategory, string> = {
@@ -148,9 +160,10 @@ export function filterGraph(
   graph: GraphTable,
   options: {
     maxNodes: number;
+    maxEdges?: number;
     allowedTerms?: Set<string>;
   },
-): { nodes: GraphNode[]; edges: GraphEdge[] } {
+): FilteredGraph {
   const nodes = [...graph.nodes]
     .filter((node) => {
       if (!options.allowedTerms) {
@@ -165,10 +178,24 @@ export function filterGraph(
     )
     .slice(0, options.maxNodes);
   const visible = new Set(nodes.map(graphNodeId));
-  const edges = graph.edges.filter(
+  const candidateEdges = graph.edges.filter(
     (edge) => visible.has(edge.source) && visible.has(edge.target),
   );
-  return { nodes, edges };
+  const edgeSelection = selectNetworkEdges(
+    nodes,
+    candidateEdges,
+    options.maxEdges ?? Number.MAX_SAFE_INTEGER,
+  );
+  return {
+    nodes,
+    edges: edgeSelection.edges,
+    stats: {
+      candidateEdgeCount: candidateEdges.length,
+      visibleEdgeCount: edgeSelection.edges.length,
+      hiddenEdgeCount: edgeSelection.hiddenCount,
+      visibleWeightFloor: edgeSelection.visibleWeightFloor,
+    },
+  };
 }
 
 export function buildTopicComponents(

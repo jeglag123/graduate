@@ -128,9 +128,17 @@
 - Recharts 只承担趋势面积图、关键词散点图和来源健康横向条形图；关键词/引用网络使用确定性轻量 SVG。
 - 图表颜色来自 `charts/chartTokens.ts`，与页面语义色一致。成功、空结果、失败必须同时有文字标签，颜色不能单独承担含义。
 - 趋势图从查询起始年到结束年生成完整年份轴；缺失年份使用 `null` 与 `connectNulls={false}` 断线，不按 0 补齐。
-- 来源健康条形图保留所有来源行，零结果使用最小可见基线并在图例和列表中明确显示 `0 篇`。
+- 趋势图使用青绿到透明的面积渐变、虚线网格、可见轴线和最新观测标记；Tooltip 统一显示年份与“篇”单位。
+- 来源健康条形图保留所有来源行。保留数按 `success/empty/failed` 状态着色，质量过滤数固定使用琥珀色；图例同时解释成功、空结果、失败和过滤，零结果使用最小可见基线。
+- 关键词气泡图按 `emerging/rising/stable/declining/insufficient` 分组着色，颜色与关键词网络节点完全一致，不使用单一绿色。
 - 每个网络图都提供可选节点、键盘焦点、节点详情和表格替代；移动端表格替代改为逐条列表。
-- 网络边使用更强中性线，节点保留选中态 `aria-pressed`；移动端提高标签字号并隐藏次要标签，避免缩小后不可读。
+- 关键词网络最多展示 16 个节点和 24 条边，引用网络最多展示 16 个节点和 36 条边；超出上限时按权重降序保留，并在图例显示“可见边 / 候选边”。
+- 网络布局使用固定 seed、固定初始位置和固定 tick 数后停止的 `d3-force`，不使用持续抖动或随机布局。
+- 关键词节点颜色承载趋势语义：新兴为蓝、上升为琥珀、稳定为青绿、下降为珊瑚、数据不足为中性灰；节点面积按中心性/连接度映射，默认第一屏不隐藏语义图例。
+- 引用图使用“引用方 → 被引方”的有向曲线，箭头停在目标节点外缘；自环保留为环形箭头，引用方、被引核心与均衡节点使用不同角色色。
+- 悬停或选择节点时突出该节点与一跳邻居，其他节点和边降低对比度。选择状态设置 `aria-pressed`，焦点状态与悬停状态使用相同邻域规则。
+- 标签按节点四周候选位置避让，超过长度后截断并提供完整 `aria-label`；移动端切换到更窄、更高的专用布局，提升字号并隐藏次要标签，避免整体缩放后不可读。
+- `prefers-reduced-motion` 同时关闭网络节点过渡和页面非必要动画；所有 Recharts 动画关闭。
 - Recharts 视图按需加载，避免把图表运行时全部放入首屏主包。
 
 ### 论文详情
@@ -192,15 +200,28 @@
 9. 抽屉增加底部安全区、背景 `inert`、焦点循环和关闭后焦点恢复。
 10. 受限网络不再显示底层 WinError 堆栈；错误面板展示结构化恢复步骤，逐源状态使用 `error_code`。
 
+## Batch 20 实现状态
+
+1. 安装并固定 `d3-force@3.0.1` 与 `@types/d3-force@3.0.10`，网络布局与筛选拆为 `networkLayout.ts`、`networkSelection.ts`、`NetworkNodes.tsx`、`NetworkEdges.tsx`、`NetworkLegend.tsx`。
+2. 关键词网络默认 16 节点、最多 24 条高权重边；引用网络默认 16 节点、最多 36 条高权重有向边。强制刷新或切换节点上限不会改变后端图数据。
+3. 布局对同一节点/边输入输出同一组坐标：固定随机源、固定初始位置、关键词 170 tick、引用 190 tick，完成后显式停止。
+4. 引用边从引用节点指向被引节点，箭头不再被目标节点覆盖；自环使用独立曲线路径并计入边上限。
+5. 邻接高亮、内部标签避让和移动端专用画布均由纯函数/独立组件实现；桌面与 390px 实测可见标签零重叠。
+6. 引用空态和 `reference_not_in_result_set`、`reference_identifier_missing`、`ambiguous_reference` 均显示中文标题、解释与恢复建议，同时保留技术代码便于诊断。
+7. 所有 TSX 文件保持低于 350 行；`KeywordsView`、`CitationsView` 的详情、指标、表格和诊断均已拆分。
+8. 1440×900 与 390×844 的离线 demo 关键词、引用视图已实际截图；移动端 `scrollWidth == clientWidth`，引用边箭头属性完整。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
 - `code/frontend/src/components/`：布局、按钮、状态和反馈原语。
 - `code/frontend/src/charts/`：图表 token、Recharts 图、网络 SVG 和空态框架。
+- `code/frontend/src/charts/network/`：确定性力导向布局、边筛选、节点、边和图例模块。
 - `code/frontend/src/features/results/`：结果头部、视图 Tab、导出和视图装配。
 - `code/frontend/src/features/trends|keywords|citations|topics|papers/`：六个结果视图及详情。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
+- `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
 - `code/frontend/src/lib/paper.ts`：作者、DOI、来源和论文排序共享格式。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。
 - `code/frontend/src/hooks/useWorkspace.ts`：创建、轮询、取消、结果加载。
