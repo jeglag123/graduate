@@ -1,6 +1,14 @@
 """Keyword extraction and annual trend analysis."""
 
 from .citation_graph import build_citation_graph
+from .direction_recommendation import (
+    DirectionKeywordEvidence,
+    DirectionRecommendation,
+    DirectionType,
+    RelatedPaperRecommendation,
+    explain_direction_readiness,
+    recommend_directions,
+)
 from .graph_metrics import (
     GraphMetrics,
     compute_graph_metrics,
@@ -18,6 +26,10 @@ from .trends import TrendReport, TrendThresholds, analyze_trends
 
 __all__ = [
     "GraphMetrics",
+    "DirectionKeywordEvidence",
+    "DirectionRecommendation",
+    "DirectionType",
+    "RelatedPaperRecommendation",
     "TopicSuggestion",
     "TrendReport",
     "TrendThresholds",
@@ -25,9 +37,11 @@ __all__ = [
     "build_citation_graph",
     "build_keyword_graph",
     "compute_graph_metrics",
+    "explain_direction_readiness",
     "explain_suggestion_readiness",
     "extract_keywords",
     "graph_to_edge_table",
     "graph_to_node_table",
     "recommend_topics",
+    "recommend_directions",
 ]

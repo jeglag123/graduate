@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
-$apiVersion = "batch-27"
+$apiVersion = "batch-28"
 $frontendDir = Join-Path $codeRoot "frontend"
 $runtimeDir = Join-Path $codeRoot ".runtime"
 $backendLog = Join-Path $runtimeDir "backend.stdout.log"

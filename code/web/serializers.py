@@ -297,9 +297,27 @@ def serialize_pipeline_result(
             }
             for suggestion in result.suggestions
         ],
+        "direction_recommendations": [
+            _bounded_direction_recommendation(
+                serialize_direction_recommendation(direction),
+                returned_paper_ids,
+            )
+            for direction in getattr(
+                result,
+                "direction_recommendations",
+                [],
+            )
+        ],
         "diagnostics": {
             "errors": dict(sorted(result.errors.items())),
             "readiness_messages": list(result.readiness_messages),
+            "direction_readiness_messages": list(
+                getattr(
+                    result,
+                    "direction_readiness_messages",
+                    [],
+                )
+            ),
             "unmatched_citation_reasons": dict(
                 sorted(result.unmatched_citation_reasons.items())
             ),
@@ -485,6 +503,11 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
     }
     if not isinstance(normalized.get("quality_report"), dict):
         normalized["quality_report"] = empty_quality_report().to_dict()
+    if not isinstance(
+        normalized.get("direction_recommendations"),
+        list,
+    ):
+        normalized["direction_recommendations"] = []
     normalized["papers"] = [
         _normalize_legacy_paper(paper)
         for paper in normalized["papers"]
@@ -715,6 +738,37 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
                 if paper_id in returned_paper_ids
             ]
 
+    directions = payload.get("direction_recommendations")
+    if isinstance(directions, list):
+        normalized_directions = []
+        for direction in directions:
+            if not isinstance(direction, dict):
+                continue
+            normalized_directions.append(
+                _bounded_direction_recommendation(
+                    direction,
+                    returned_paper_ids,
+                )
+            )
+        payload["direction_recommendations"] = normalized_directions
+    else:
+        payload["direction_recommendations"] = []
+
+    diagnostics = payload.get("diagnostics")
+    if isinstance(diagnostics, dict):
+        readiness = diagnostics.get(
+            "direction_readiness_messages"
+        )
+        diagnostics["direction_readiness_messages"] = (
+            [
+                str(message)
+                for message in readiness
+                if isinstance(message, str) and message.strip()
+            ]
+            if isinstance(readiness, list)
+            else []
+        )
+
 
 def _non_negative_int(value: Any, fallback: int) -> int:
     return (
@@ -844,6 +898,70 @@ def serialize_suggestion(suggestion: Any) -> dict[str, Any]:
             sorted(suggestion.score_weights.items())
         ),
         "signal_type": "heuristic",
+    }
+
+
+def serialize_direction_recommendation(
+    direction: Any,
+) -> dict[str, Any]:
+    """Serialize a direction clue and its related-paper recommendations."""
+    return {
+        "direction_id": direction.direction_id,
+        "title": direction.title,
+        "direction_type": direction.direction_type,
+        "keywords": list(direction.keywords),
+        "evidence": _safe_json(direction.evidence),
+        "reason": direction.reason,
+        "representative_paper_ids": list(
+            direction.representative_paper_ids
+        ),
+        "related_papers": [
+            {
+                "paper_id": paper.paper_id,
+                "title": paper.title,
+                "doi": paper.doi,
+                "year": paper.year,
+                "source": list(paper.source),
+                "score": paper.score,
+                "match_reason": paper.match_reason,
+                "evidence": _safe_json(paper.evidence),
+            }
+            for paper in direction.related_papers
+        ],
+        "confidence": direction.confidence,
+        "data_gaps": list(direction.data_gaps),
+        "related_paper_note": direction.related_paper_note,
+        "signal_type": "heuristic",
+    }
+
+
+def _bounded_direction_recommendation(
+    direction: dict[str, Any],
+    returned_paper_ids: set[str],
+) -> dict[str, Any]:
+    representative_ids = direction.get(
+        "representative_paper_ids"
+    )
+    bounded_representatives = [
+        paper_id
+        for paper_id in (
+            representative_ids
+            if isinstance(representative_ids, list)
+            else []
+        )
+        if paper_id in returned_paper_ids
+    ]
+    related = direction.get("related_papers")
+    bounded_related = [
+        paper
+        for paper in (related if isinstance(related, list) else [])
+        if isinstance(paper, dict)
+        and paper.get("paper_id") in returned_paper_ids
+    ]
+    return {
+        **direction,
+        "representative_paper_ids": bounded_representatives,
+        "related_papers": bounded_related,
     }
 
 

@@ -1754,3 +1754,162 @@ test("all-source rate limiting is not presented as a generic retrieval failure",
   assert.doesNotMatch(error.title, /检索失败/);
   assert.match(error.message, /稍后重试/);
 });
+
+test("direction discovery renders three evidence groups and paper scope", async () => {
+  const { TopicsView } = await loadModule(
+    "/src/features/topics/TopicsView.tsx",
+  );
+  const { buildDirectionPaperScope } = await loadModule(
+    "/src/lib/directionScope.ts",
+  );
+  const paper = paperFixture({
+    paper_id: "related-paper",
+    doi: "10.1000/related",
+    title: "Related bridging study",
+  });
+  const direction = {
+    direction_id: "emerging:emerging-x+bridge-a",
+    title: "emerging-x 与 bridge-a：新兴交叉线索",
+    direction_type: "emerging",
+    keywords: ["emerging-x", "bridge-a"],
+    evidence: {
+      keyword_evidence: [
+        {
+          term: "emerging-x",
+          trend_category: "emerging",
+          frequency_by_year: [
+            { year: 2023, count: 0 },
+            { year: 2024, count: 4 },
+          ],
+          growth_rate: null,
+          degree: 3,
+          degree_centrality: 0.75,
+          citation_support: 5,
+          paper_count: 4,
+        },
+      ],
+      cooccurrence_support: 3,
+      citation_support: 5,
+      citation_edge_support: 2,
+      signal_components: {
+        growth: 1,
+        centrality: 0.75,
+        citation: 0.8,
+      },
+      summary: "增长、中心性与引用证据均可追溯。",
+    },
+    reason: "该方向由趋势、图与引用线索共同支持，仅作为候选线索。",
+    representative_paper_ids: ["paper-1"],
+    related_papers: [
+      {
+        paper_id: "related-paper",
+        title: "Related bridging study",
+        doi: "10.1000/related",
+        year: 2024,
+        source: ["crossref"],
+        score: 0.82,
+        match_reason:
+          "关键词命中：bridge-a；引用支持 5；元数据完整 6/6。",
+        evidence: {
+          keyword_overlap: 0.5,
+          graph_adjacency: 0,
+          citation_support: 0.8,
+          year_recency: 1,
+          metadata_completeness: 1,
+        },
+      },
+    ],
+    confidence: 0.84,
+    data_gaps: ["当前结果集没有更多引用边。"],
+    related_paper_note: "相关论文已排除代表论文和重复 DOI。",
+    signal_type: "heuristic",
+  };
+  const result = baseResult({
+    papers: [paper],
+    direction_recommendations: [
+      direction,
+      {
+        ...direction,
+        direction_id: "bridging:bridge-a+bridge-b",
+        title: "bridge-a × bridge-b：跨主题连接",
+        direction_type: "bridging",
+        keywords: ["bridge-a", "bridge-b"],
+        related_papers: [],
+      },
+      {
+        ...direction,
+        direction_id: "foundational:stable-core",
+        title: "stable-core：基础支撑方向",
+        direction_type: "foundational",
+        keywords: ["stable-core"],
+        related_papers: [],
+      },
+    ],
+    diagnostics: {
+      errors: {},
+      readiness_messages: [],
+      direction_readiness_messages: [],
+      unmatched_citation_reasons: {},
+    },
+  });
+  const markup = render(
+    React.createElement(TopicsView, {
+      result,
+      jobId: result.job_id,
+      onSelectPaper: () => {},
+      onExploreDirection: () => {},
+    }),
+  );
+
+  assert.match(markup, /方向发现/);
+  assert.match(markup, /新兴方向/);
+  assert.match(markup, /交叉方向/);
+  assert.match(markup, /基础方向/);
+  assert.match(markup, /查看证据与论文/);
+  assert.match(markup, /关键词命中/);
+  assert.match(markup, /10\.1000\/related/);
+  assert.match(markup, /筛选到论文/);
+
+  const scope = buildDirectionPaperScope(direction);
+  assert.deepEqual(scope.paperIds.sort(), [
+    "paper-1",
+    "related-paper",
+  ]);
+  assert.deepEqual(scope.keywords, ["emerging-x", "bridge-a"]);
+  assert.equal(scope.directionId, direction.direction_id);
+});
+
+test("direction paper scope filters the paper list and shows a clear range", async () => {
+  const { PapersView } = await loadModule(
+    "/src/features/papers/PapersView.tsx",
+  );
+  const outside = paperFixture({
+    paper_id: "outside-paper",
+    title: "Outside direction",
+  });
+  const inside = paperFixture({
+    paper_id: "inside-paper",
+    title: "Inside direction",
+  });
+  const markup = render(
+    React.createElement(PapersView, {
+      papers: [outside, inside],
+      authors: [],
+      venues: [],
+      onSelectPaper: () => {},
+      scope: {
+        directionId: "emerging:reliability",
+        label: "reliability：新兴方向线索",
+        paperIds: ["inside-paper"],
+        keywords: ["reliability"],
+      },
+      onClearScope: () => {},
+    }),
+  );
+
+  assert.match(markup, /当前方向范围/);
+  assert.match(markup, /关键词：reliability/);
+  assert.match(markup, /清除方向范围/);
+  assert.match(markup, /Inside direction/);
+  assert.doesNotMatch(markup, /Outside direction/);
+});

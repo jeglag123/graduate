@@ -11,6 +11,7 @@ import type {
   Paper,
   SearchResult,
 } from "../../types/api";
+import type { DirectionPaperScope } from "../../lib/directionScope";
 import { ResultsOverview } from "../overview/ResultsOverview";
 import { AnalysisDiagnostics } from "./AnalysisDiagnostics";
 import { ResultViewTabs } from "./ResultViewTabs";
@@ -65,7 +66,17 @@ export function ResultsWorkspace({
   onRetryFailed,
 }: ResultsWorkspaceProps) {
   const [selectedPaper, setSelectedPaper] = useState<Paper | null>(null);
+  const [directionScope, setDirectionScope] =
+    useState<DirectionPaperScope | null>(null);
   const closePaper = useCallback(() => setSelectedPaper(null), []);
+  const exploreDirection = useCallback(
+    (scope: DirectionPaperScope) => {
+      setSelectedPaper(null);
+      setDirectionScope(scope);
+      onViewChange("papers");
+    },
+    [onViewChange],
+  );
 
   return (
     <div className="space-y-5">
@@ -113,6 +124,7 @@ export function ResultsWorkspace({
               result={result}
               jobId={result.job_id}
               onSelectPaper={setSelectedPaper}
+              onExploreDirection={exploreDirection}
             />
           ) : null}
           {activeView === "papers" ? (
@@ -121,6 +133,8 @@ export function ResultsWorkspace({
               authors={result.authors}
               venues={result.venues}
               onSelectPaper={setSelectedPaper}
+              scope={directionScope}
+              onClearScope={() => setDirectionScope(null)}
             />
           ) : null}
         </Suspense>

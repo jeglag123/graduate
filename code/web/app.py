@@ -28,7 +28,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-27"
+API_VERSION = "batch-28"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 

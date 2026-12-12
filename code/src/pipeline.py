@@ -10,13 +10,16 @@ from typing import Any
 import networkx as nx
 
 from src.analysis import (
+    DirectionRecommendation,
     TrendReport,
     TopicSuggestion,
     analyze_trends,
     build_citation_graph,
     build_keyword_graph,
+    explain_direction_readiness,
     explain_suggestion_readiness,
     extract_keywords,
+    recommend_directions,
     recommend_topics,
 )
 from src.apis.aggregator import SourceFetchResult
@@ -68,6 +71,12 @@ class PipelineResult:
     source_results: list[SourceFetchResult] = field(default_factory=list)
     quality_report: QualityReport = field(default_factory=empty_quality_report)
     include_low_quality: bool = False
+    direction_recommendations: list[DirectionRecommendation] = field(
+        default_factory=list
+    )
+    direction_readiness_messages: list[str] = field(
+        default_factory=list
+    )
 
     def __post_init__(self) -> None:
         if self.citation_record_count == 0 and self.citations:
@@ -217,6 +226,8 @@ def run_pipeline(
     citation_graph = nx.DiGraph()
     suggestions: list[TopicSuggestion] = []
     readiness_messages: list[str] = []
+    direction_recommendations: list[DirectionRecommendation] = []
+    direction_readiness_messages: list[str] = []
 
     keywords_ok = True
     try:
@@ -277,9 +288,30 @@ def run_pipeline(
             )
         except Exception as exc:
             errors["suggestions"] = _error_text(exc)
+        try:
+            direction_readiness_messages = explain_direction_readiness(
+                trend_report,
+                keyword_graph,
+                citation_graph,
+                unique_papers,
+            )
+        except Exception as exc:
+            errors["direction_readiness"] = _error_text(exc)
+        try:
+            direction_recommendations = recommend_directions(
+                trend_report,
+                keyword_graph,
+                citation_graph,
+                unique_papers,
+            )
+        except Exception as exc:
+            errors["direction_recommendations"] = _error_text(exc)
     else:
         readiness_messages = [
             "趋势、关键词图或引用图分析未完成，暂不能生成选题建议。"
+        ]
+        direction_readiness_messages = [
+            "趋势、关键词图或引用图分析未完成，暂不能生成方向推荐。"
         ]
 
     source_counts = _source_counts(papers, validated_sources)
@@ -326,6 +358,10 @@ def run_pipeline(
         source_results=source_results,
         quality_report=quality_report,
         include_low_quality=include_low_quality,
+        direction_recommendations=direction_recommendations,
+        direction_readiness_messages=(
+            direction_readiness_messages
+        ),
     )
 
 

@@ -31,7 +31,7 @@ test("acceptance runner requires an acceptance runtime identity", () => {
       assertAcceptanceHealth({
         status: "ok",
         service: "wenmai-api",
-        version: "batch-27",
+        version: "batch-28",
         runtime: "production",
       }),
     /拒绝把正式后端当作验收服务/,
@@ -40,7 +40,7 @@ test("acceptance runner requires an acceptance runtime identity", () => {
     assertAcceptanceHealth({
       status: "ok",
       service: "wenmai-api",
-      version: "batch-27-acceptance",
+      version: "batch-28-acceptance",
       runtime: "acceptance",
     }),
   );

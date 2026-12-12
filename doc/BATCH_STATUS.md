@@ -45,6 +45,7 @@
 | 25 | 运行入口隔离与正式后端恢复 | DONE | 本批提交 | `npm test` → 43 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 622 passed；真实浏览器四源小样本任务 `partial`；`compileall`、`git diff --check` → exit 0 |
 | 26 | 单端口生产运行与分辨率 UI 修复 | DONE | 本批提交 | `npm test` → 47 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 626 passed；单端口六档视口 × 六视图矩阵通过；`compileall`、`git diff --check` → exit 0 |
 | 27 | 上游限流可靠性、来源配置与真实小样本验收 | DONE | 本批提交 | `npm test` → 49 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 634 passed；正式 8000 真实四源小样本 `partial`；`compileall`、`git diff --check` → exit 0 |
+| 28 | 新兴方向、交叉方向与相关论文推荐 | DONE | 本批提交 | `npm test` → 51 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 640 passed；demo 与正式 8000 真实小样本方向/相关论文/论文范围验收通过；`compileall`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1842,6 +1843,77 @@ exit 0
 - 推荐卡片应明确区分“关键词热度”“增长信号”“引用证据不足”，并允许从方向直接筛选相关论文。
 - 真实样本建议继续保留 S2 429 证据；若获得 `S2_API_KEY`，比较匿名与认证模式下同一查询的来源覆盖、延迟和推荐稳定性。
 - 当前推荐仍为启发式趋势线索，不声称自动发现研究空白；大规模方向和人工相关性评估留到后续验收。
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 28：新兴方向、交叉方向与相关论文推荐
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**基线：** `9099b14`
+
+**实现：**
+
+- 新增 `src/analysis/direction_recommendation.py`，从趋势、关键词图、引用图和当前论文生成 `emerging`、`bridging`、`foundational` 三类可解释方向。
+- 每个方向包含稳定 ID、关键词、趋势/中心性/引用/共现证据、原因、代表论文、相关论文、线索强度和数据边界。
+- 新兴方向由新兴/上升关键词驱动；交叉方向要求共现两端达到当前图中心性门槛；基础方向要求稳定关键词具备覆盖、中心性和引用证据。
+- 相关论文按关键词重叠、图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文、重复 `paper_id` 与重复 DOI，并给出中文匹配理由。
+- 空趋势、空图、空引用图、低质量过滤后的空论文集合均不崩溃；引用图缺失只把引用信号降为论文元数据或 0。
+- `PipelineResult`、结果 JSON、Pydantic `ResultResponse` 与 TypeScript `SearchResult` 同步增加 `direction_recommendations` 和 `diagnostics.direction_readiness_messages`。
+- React 选题页升级为“方向发现”，固定三类分组；方向可展开关键词证据、判断依据、数据边界、代表论文和相关论文，并显示 DOI。
+- “筛选到论文”把代表论文和相关论文收敛为方向范围；论文视图显示方向名称/关键词，并允许清除范围。
+- 旧任务没有方向字段时继续展示原有单关键词 `suggestions`，不破坏历史结果恢复。
+- API/前端版本更新为 `batch-28` / `0.28.0`。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch28_recommendations.py`，首次运行 6 项全部失败：方向模块缺失，API 结果无 `direction_recommendations`。
+- 前端先新增方向发现契约，首次失败于 `directionScope.ts` 不存在；实现后新增论文范围筛选契约。
+
+**Web 与真实验收：**
+
+- demo 在正式 8000 单端口完成三类分组、证据展开、相关论文和论文范围跳转。
+- 真实查询 `software testing`，2021–2026，每源 5 条；任务 `9f62272ba99a408897919f3e0429e014` 为 `partial`，14 篇去重论文。
+- Crossref / OpenAlex / arXiv 成功，Semantic Scholar 返回结构化 `rate_limited`；页面保留“上游限流”和“重试失败来源”。
+- 方向 6 个，覆盖三类；相关论文 25 条；1440×900 与 390×844 均完成方向展开、理由/DOI 和论文范围检查，移动端无横向溢出。
+- 证据目录：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\
+```
+
+**验证：**
+
+```text
+python -m pytest
+640 passed, 1 warning
+
+npm test
+51 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**运行状态：**
+
+- 正式服务：`http://127.0.0.1:8000`，Uvicorn PID `37488`；
+- `/api/health`：`ok / wenmai-api / batch-28 / production`；
+- 5173、8043 未监听。
 
 **审查记录：**
 

@@ -261,6 +261,73 @@ export interface Suggestion {
   signal_type: "heuristic";
 }
 
+export type DirectionType =
+  | "emerging"
+  | "bridging"
+  | "foundational";
+
+export interface DirectionKeywordEvidence {
+  term: string;
+  trend_category: string;
+  frequency_by_year: Array<{ year: number; count: number }>;
+  growth_rate: number | null;
+  degree: number;
+  degree_centrality: number;
+  citation_support: number;
+  paper_count: number;
+}
+
+export interface DirectionEvidence {
+  keyword_evidence: DirectionKeywordEvidence[];
+  cooccurrence_support: number;
+  cooccurrence_pairs: Array<{
+    source: string;
+    target: string;
+    support: number;
+    paper_count: number;
+  }>;
+  citation_support: number;
+  citation_edge_support: number;
+  signal_components: Record<string, number>;
+  signal_weights: Record<string, number>;
+  summary: string;
+}
+
+export interface RelatedPaperRecommendation {
+  paper_id: string;
+  title: string;
+  doi: string | null;
+  year: number | null;
+  source: string[];
+  score: number;
+  match_reason: string;
+  evidence: {
+    keyword_overlap: number;
+    keyword_matches: string[];
+    graph_adjacency: number;
+    adjacent_terms: string[];
+    citation_support: number;
+    direct_citation_links: number;
+    year_recency: number;
+    metadata_completeness: number;
+  };
+}
+
+export interface DirectionRecommendation {
+  direction_id: string;
+  title: string;
+  direction_type: DirectionType;
+  keywords: string[];
+  evidence: DirectionEvidence;
+  reason: string;
+  representative_paper_ids: string[];
+  related_papers: RelatedPaperRecommendation[];
+  confidence: number;
+  data_gaps: string[];
+  related_paper_note: string;
+  signal_type: "heuristic";
+}
+
 export interface GraphNode {
   node_id: string;
   id?: string;
@@ -318,9 +385,11 @@ export interface SearchResult {
     [key: string]: number | undefined;
   };
   suggestions: Suggestion[];
+  direction_recommendations: DirectionRecommendation[];
   diagnostics: {
     errors: Record<string, string>;
     readiness_messages: string[];
+    direction_readiness_messages: string[];
     unmatched_citation_reasons: Record<string, number>;
   };
   quality_report: QualityReport;

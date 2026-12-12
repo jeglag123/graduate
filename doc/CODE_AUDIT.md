@@ -1,5 +1,18 @@
 # 代码结构与运行入口审计
 
+## Batch 28 方向推荐结构审计
+
+**审计日期：** 2026-12-12
+
+**基线：** `9099b14`
+
+- `src/analysis/direction_recommendation.py` 独立承载方向输入规整、三类选择、稳定排序、相关论文评分和解释生成；`topic_suggestion.py` 保持旧单关键词线索兼容，不把两套权重混在一起。
+- `src/pipeline.py` 只负责接线和组件错误隔离；方向失败不会吞掉趋势、关键词图、引用图或旧选题结果。
+- `web/serializers.py` 对方向代表论文和相关论文再次执行公开论文边界过滤；嵌套证据只包含标准字段，不输出 `raw`。
+- `frontend/src/features/topics/` 将方向页、方向卡片、相关论文和旧线索兼容拆开；`TopicsView.tsx` 不再承担长卡片细节。
+- `frontend/src/lib/directionScope.ts` 集中构造方向论文范围；`PapersView.tsx` 只与该范围求交，排行、搜索和排序继续使用现有纯函数。
+- TSX 文件均低于 350 行；文档收尾未引入新依赖。
+
 ## Batch 25 运行入口隔离审计
 
 **审计日期：** 2026-12-12
@@ -18,7 +31,7 @@
 - `frontend/scripts/acceptanceTarget.mjs`：验收 URL 和 `/api/health.runtime` 双重守卫，禁止浏览器矩阵跑在正式后端。
 - `web/app.py`、`web/schemas.py`：health 增加 `runtime`；capabilities 增加实际注册 `sources`。
 - `web/job_runner.py`：`source_names` 从真实 fetcher 映射派生，不硬编码 four-source 成功。
-- `scripts/health.ps1`、`start.ps1`、`start-backend.ps1`：精确校验生产身份和 `batch-27`，端口冲突输出 PID/命令；`start.ps1` 默认单端口并自动重建过期前端。
+- `scripts/health.ps1`、`start.ps1`、`start-backend.ps1`：精确校验生产身份和当前 `batch-28`，端口冲突输出 PID/命令；`start.ps1` 默认单端口并自动重建过期前端。
 - `web/job_models.py`：429 从通用 `job_failed` 改为 `rate_limited` + `retryable=true`。
 - `frontend/scripts/batch25-live-search.mjs`：真实浏览器小样本验收，保存逐源结构化结果和截图。
 

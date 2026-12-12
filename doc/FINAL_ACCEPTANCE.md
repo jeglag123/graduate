@@ -1,5 +1,87 @@
 # 最终验收记录
 
+## Batch 28 新兴方向、交叉方向与相关论文推荐
+
+**验收日期：** 2026-12-12
+
+**基线：** `9099b14`
+
+**API / 前端版本：** `batch-28` / `0.28.0`
+
+### 方向推荐
+
+- 新增 `emerging`、`bridging`、`foundational` 三类方向；每项包含标题、关键词、趋势/中心性/引用/共现证据、原因、代表论文、相关论文、线索强度和数据边界。
+- 新兴方向由新兴/上升关键词驱动；交叉方向要求共现两端达到当前关键词图中心性门槛；基础方向要求稳定关键词具备覆盖、中心性和引用证据。
+- 相关论文按关键词重叠、关键词图邻接、引用支持、年份和元数据完整度稳定排序；排除代表论文、重复 `paper_id` 和重复 DOI，并为每篇输出中文匹配理由与 DOI。
+- 空趋势、空图、空引用图和低质量过滤后的空论文集合均能返回解释；同输入重排后方向和相关论文顺序不变。
+- 结果 JSON 增加 `direction_recommendations`，诊断增加 `direction_readiness_messages`；后端 Pydantic 与前端 TypeScript 同步。方向内容不包含 `raw` API 数据、邮箱或 Key。
+
+### demo Web 实操
+
+- 正式 8000 单端口离线 demo 完成三类分组、证据展开、代表/相关论文、DOI 和匹配理由检查。
+- 点击“筛选到论文”切换到论文视图并显示当前方向范围；清除范围后恢复当前结果全集。
+- 1440×900、1280×800、1160×800、1024×768、768×1024、390×844 六档视口 × 六视图布局矩阵通过。
+- 390px 方向页 `scrollWidth == clientWidth == 390`；桌面与移动方向截图均非空。
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28\
+```
+
+主要截图：
+
+- `1440x900-direction-discovery.png`
+- `1440x900-direction-paper-scope.png`
+- `390x844-direction-discovery.png`
+
+### 真实小样本
+
+通过正式 `http://127.0.0.1:8000` 检索 `software testing`，2021–2026，每源 5 条，关闭引用元数据。任务 `9f62272ba99a408897919f3e0429e014` 为 `partial`：
+
+| 来源 | 状态 | 抓取 | 说明 |
+|---|---|---:|---|
+| Crossref | success | 5 | 约 1.28 ms |
+| OpenAlex | success | 5 | 约 2,748 ms |
+| Semantic Scholar | failed | 0 | `rate_limited`，可重试 |
+| arXiv | success | 5 | 约 1.04 ms |
+
+- 去重后 14 篇。
+- 方向 6 个，覆盖 `emerging`、`bridging`、`foundational`。
+- 相关论文 25 条，每篇均有匹配理由；有 DOI 的论文显示外链。
+- 真实桌面与 390px 页面均完成方向展开和论文范围跳转；移动端无页面横向溢出。
+- 当前环境 OpenAlex mailto 与 S2 Key 均未配置；页面继续显示“部分来源完成”“上游限流”和“重试失败来源”，没有伪报全源成功。
+
+真实证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\
+```
+
+### 自动化验证
+
+```text
+python -m pytest
+640 passed, 1 warning
+
+npm test
+51 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**审查边界：** 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
 ## Batch 27 上游限流可靠性、来源配置与真实小样本验收
 
 **验收日期：** 2026-12-12

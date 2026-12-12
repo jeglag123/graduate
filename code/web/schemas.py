@@ -209,6 +209,9 @@ class ResultResponse(BaseModel):
     limits: dict[str, int]
     totals: dict[str, int]
     suggestions: list[dict[str, Any]]
+    direction_recommendations: list[dict[str, Any]] = Field(
+        default_factory=list
+    )
     diagnostics: dict[str, Any]
     quality_report: dict[str, Any]
     generated_at: str

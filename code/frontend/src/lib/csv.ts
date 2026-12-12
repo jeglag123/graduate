@@ -1,4 +1,5 @@
 import type {
+  DirectionRecommendation,
   GraphEdge,
   Paper,
   SourceProgress,
@@ -126,6 +127,57 @@ export function buildTopicCsv(suggestions: Suggestion[]): string {
       suggestion.score_components.citation,
       suggestion.trend_evidence,
       suggestion.reason,
+    ]),
+  );
+}
+
+export function buildDirectionCsv(
+  directions: DirectionRecommendation[],
+): string {
+  return buildCsv(
+    [
+      "direction_id",
+      "title",
+      "direction_type",
+      "keywords",
+      "confidence",
+      "representative_paper_ids",
+      "related_paper_ids",
+      "trend_evidence",
+      "centrality_evidence",
+      "citation_support",
+      "citation_edge_support",
+      "data_gaps",
+      "reason",
+    ],
+    directions.map((direction) => [
+      direction.direction_id,
+      direction.title,
+      direction.direction_type,
+      direction.keywords.join("|"),
+      direction.confidence,
+      direction.representative_paper_ids.join("|"),
+      direction.related_papers
+        .map((paper) => paper.paper_id)
+        .join("|"),
+      direction.evidence.keyword_evidence
+        .map(
+          (item) =>
+            `${item.term}:${item.trend_category}:${item.frequency_by_year
+              .map(({ year, count }) => `${year}=${count}`)
+              .join("/")}`,
+        )
+        .join("|"),
+      direction.evidence.keyword_evidence
+        .map(
+          (item) =>
+            `${item.term}:${item.degree_centrality.toFixed(6)}`,
+        )
+        .join("|"),
+      direction.evidence.citation_support,
+      direction.evidence.citation_edge_support,
+      direction.data_gaps.join("|"),
+      direction.reason,
     ]),
   );
 }

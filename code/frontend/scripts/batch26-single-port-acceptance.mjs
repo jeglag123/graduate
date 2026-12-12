@@ -17,15 +17,15 @@ const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const OUTPUT_DIR =
-  process.env.WENMAI_BATCH26_OUTPUT ??
+  process.env.WENMAI_BATCH28_OUTPUT ??
   path.resolve(
     "C:\\Users\\JJ\\.codex",
     "visualizations",
     "2026",
     "12",
     "12",
-    "01a26a2e-68cb-7110-8bc3-9d7c02d4c878",
-    "batch27",
+    "01a26aa1-621e-7cf2-8b32-c2a5c5195b0f",
+    "batch28",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -40,7 +40,7 @@ const VIEWS = [
   { id: "trends", label: "趋势", marker: "年度论文趋势" },
   { id: "keywords", label: "关键词", marker: "关键词频次与中心性" },
   { id: "citations", label: "引用", marker: "核心论文引用关系" },
-  { id: "topics", label: "选题", marker: "选题线索" },
+  { id: "topics", label: "选题", marker: "方向发现" },
   { id: "papers", label: "论文", marker: "论文清单" },
 ];
 
@@ -60,7 +60,7 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-27",
+    version: "batch-28",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
@@ -126,6 +126,16 @@ async function main() {
       ...downloadChecks,
     });
 
+    const directionChecks = await verifyDirectionDiscovery(
+      page,
+      report.demoJobId,
+    );
+    report.checks.push({
+      name: "direction-discovery",
+      status: "passed",
+      ...directionChecks,
+    });
+
     const viewportChecks = [];
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize({
@@ -168,12 +178,12 @@ async function main() {
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch27-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch28-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 27 single-port acceptance passed: ` +
+      `Batch 28 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }
@@ -181,6 +191,107 @@ async function main() {
     await context.close();
     await browser.close();
   }
+}
+
+
+async function verifyDirectionDiscovery(page, jobId) {
+  const topicsView = VIEWS.find((view) => view.id === "topics");
+  await selectView(page, topicsView);
+  const groups = page.locator("[data-direction-type]");
+  await groups.first().waitFor();
+  assert.equal(await groups.count(), 3);
+  assert.deepEqual(
+    await groups.evaluateAll((items) =>
+      items.map((item) => item.getAttribute("data-direction-type")),
+    ),
+    ["emerging", "bridging", "foundational"],
+  );
+
+  const cards = page.locator("[data-direction-type] article");
+  const cardCount = await cards.count();
+  assert.ok(cardCount > 0, "demo must expose at least one direction card");
+  const firstCard = cards.first();
+  const detailsSummary = firstCard.getByText("查看证据与论文", {
+    exact: true,
+  });
+  await detailsSummary.click();
+  const detailsOpen = await firstCard
+    .locator("details")
+    .first()
+    .evaluate((element) => element.open);
+  assert.equal(detailsOpen, true);
+  assert.ok(
+    await firstCard.getByText("相关论文", { exact: true }).count(),
+  );
+  assert.ok(
+    await firstCard.locator('a[href^="https://doi.org/"]').count(),
+  );
+  assert.ok(
+    await firstCard.getByText(/关键词命中|图邻接|引用支持/).count(),
+  );
+
+  await firstCard
+    .getByRole("button", { name: "筛选到论文", exact: true })
+    .click();
+  await page.getByText("当前方向范围", { exact: false }).waitFor();
+  assert.equal(
+    await page.getByRole("tab", { name: "论文", exact: true })
+      .getAttribute("aria-selected"),
+    "true",
+  );
+  assert.ok(
+    await page.getByRole("button", {
+      name: "清除方向范围",
+      exact: true,
+    }).count(),
+  );
+  await capture(
+    page,
+    "1440x900-direction-paper-scope.png",
+    true,
+  );
+
+  await page.goto(workspaceUrl(BASE_URL, jobId, "topics"), {
+    waitUntil: "networkidle",
+  });
+  await waitForDemoResult(page);
+  await page.locator("[data-direction-type] article summary").first().click();
+  await capture(
+    page,
+    "1440x900-direction-discovery.png",
+    true,
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(workspaceUrl(BASE_URL, jobId, "topics"), {
+    waitUntil: "networkidle",
+  });
+  await waitForDemoResult(page);
+  await page.locator("[data-direction-type] article summary").first().click();
+  const mobileLayout = await page.evaluate(() => ({
+    pageScrollWidth: document.documentElement.scrollWidth,
+    viewportWidth: document.documentElement.clientWidth,
+    groupCount: document.querySelectorAll("[data-direction-type]").length,
+  }));
+  assert.ok(
+    mobileLayout.pageScrollWidth <= mobileLayout.viewportWidth + 1,
+  );
+  assert.equal(mobileLayout.groupCount, 3);
+  await capture(
+    page,
+    "390x844-direction-discovery.png",
+    true,
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  return {
+    cardCount,
+    groupTypes: ["emerging", "bridging", "foundational"],
+    detailsOpen,
+    paperScopeVisible: true,
+    relatedDoiVisible: true,
+    mobileLayout,
+  };
 }
 
 

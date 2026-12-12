@@ -4,10 +4,13 @@
 
 ## 当前状态
 
-Batch 1-27 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
+Batch 1-28 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
+- 新兴、交叉和基础三类方向推荐，附带趋势/中心性/引用证据、代表论文和相关论文理由；
+- 相关论文按方向关键词、图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文与重复 DOI；
+- 方向卡片可展开证据与论文，并可一键收敛到论文视图的当前方向范围；
 - FastAPI JSON API、后台任务、逐源进度、取消、超时、结果恢复和报告下载；
 - React + TypeScript + Vite + Tailwind CSS + Recharts 科研工作台；
 - 离线 demo、最近查询、六类分析视图、论文详情抽屉和 Markdown/CSV 导出；
@@ -118,7 +121,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,api.semanticscholar.org,expor
 
 - 检查 `frontend/src`、Vite/TypeScript 配置与锁文件是否比 `web/static/dist/index.html` 更新；
 - 构建缺失或过期时自动执行 `npm run build`；
-- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-27/production`；
+- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-28/production`；
 - 根路径、SPA 深链和 `/assets/*` 都由 FastAPI 返回，未知 `/api/*` 仍返回 JSON 404；
 - 最终唯一入口：`http://127.0.0.1:8000`。
 
@@ -155,20 +158,22 @@ cd code
 
 ## 真实联网状态
 
-2026-12-12 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条），任务 `7afc63d554654dafbaac78bcec4534fa` 为 `partial`：
+2026-12-12 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条），任务 `9f62272ba99a408897919f3e0429e014` 为 `partial`：
 
 - Crossref：成功 5 条；
 - OpenAlex：成功 5 条，耗时约 2.45 秒；
 - Semantic Scholar：429，`error_code=rate_limited`，`retryable=true`；
 - arXiv：成功 5 条；
-- 去重后 14 篇，页面显示“部分来源完成”“上游限流”和“重试失败来源”。
+- 去重后 14 篇，页面显示“部分来源完成”“上游限流”和“重试失败来源”；
+- 真实样本生成 6 个方向，覆盖 `emerging`、`bridging`、`foundational`，相关论文 25 条；
+- 桌面与 390px 浏览器均完成方向展开、相关论文理由/DOI 和论文范围跳转检查。
 
 根因验证：当前 Python 自动继承系统代理 `127.0.0.1:7890` 时，OpenAlex 返回 `429 Retry-After=40902`；设置 `NO_PROXY` 绕过该代理后 OpenAlex 返回 200。Semantic Scholar 在直连和代理路径均返回 429，且没有 `Retry-After`，系统按抖动退避自动重试一次后仍保留结构化限流状态。没有伪报四源全部成功。
 
 真实浏览器证据：
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\
 ```
 
 ## 验证
@@ -188,19 +193,19 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 49 passed、TypeScript 检查通过、生产构建通过、完整 pytest `634 passed`、编译通过。
+当前验证结果：`npm test` 51 passed、TypeScript 检查通过、生产构建通过、完整 pytest `640 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.27.0`，FastAPI 健康版本 `batch-27`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.28.0`，FastAPI 健康版本 `batch-28`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 单端口生产验收：
 
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch27
+npm run acceptance:batch28
 ```
 
-证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27\`。
+证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28\`。
 
 真实浏览器检索可复验：
 

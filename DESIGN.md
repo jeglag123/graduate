@@ -295,7 +295,7 @@
 
 ## Batch 27 实现状态
 
-1. OpenAlex 每个请求带稳定 `Wenmai-Research-Atlas/0.27` User-Agent；服务端配置 `OPENALEX_MAILTO` 时附加 `mailto` 参数。
+1. OpenAlex 每个请求带稳定 `Wenmai-Research-Atlas/0.28` User-Agent；服务端配置 `OPENALEX_MAILTO` 时附加 `mailto` 参数。
 2. `/api/capabilities` 只返回 `openalex_mailto_configured` 与 `semantic_scholar_key_configured` 布尔值；任务错误脱敏同时覆盖邮箱和 Key。
 3. S2 继续支持 `S2_API_KEY`；匿名模式推荐每源 20 条，429 优先 `Retry-After`，否则使用抖动退避并自动重试一次。
 4. `PipelineRunner` 默认按 250ms 错峰启动四源；启动时间受绝对 deadline 约束，四源最多增加约 0.75 秒调度开销。
@@ -303,6 +303,16 @@
 6. 来源健康以“上游限流”徽标替代“失败”，并紧凑显示 OpenAlex mailto 与 S2 Key 配置状态；部分失败继续提供“重试失败来源”。
 7. 正式 8000 浏览器真实检索 `software testing`，每源 5 条：Crossref、OpenAlex、arXiv 成功，S2 429，任务 `partial`、14 篇去重论文。
 8. 网络根因已区分：系统代理路径的 OpenAlex 返回 `429 Retry-After=40902`，`NO_PROXY` 直连后返回 200；S2 两条路径均 429 且无 `Retry-After`。
+
+## Batch 28 实现状态
+
+1. 选题页升级为“方向发现”，固定呈现 `新兴方向 / 交叉方向 / 基础方向` 三组；无某类证据时显示该类数据不足原因，不伪造卡片。
+2. 方向推荐由趋势增长、关键词图中心性、共现支持、论文被引/引用边和代表论文共同生成；每张卡片包含稳定 `direction_id`、关键词、线索强度、证据、原因、代表论文、相关论文和数据边界。
+3. 相关论文按方向关键词重叠、关键词图邻接、引用支持、年份新近度和元数据完整度稳定排序；排除代表论文、重复 `paper_id` 和重复 DOI，并为每篇显示匹配原因与 DOI。
+4. “筛选到论文”把代表论文和相关论文合并为方向范围，切换到论文视图后显示关键词、方向名称和“清除方向范围”；论文搜索、筛选和排序继续在该范围内工作。
+5. 1440px 三列方向分组、1024/1160px 与 390px 单列堆叠均保持页面无横向溢出；证据展开后长标题、原因、DOI 和匹配理由允许换行。
+6. 空趋势、空图、空引用图和低质量过滤后的空论文集合均返回解释，不崩溃；方向与相关论文不包含 `raw` API 响应、邮箱或 Key。
+7. 所有方向仅为当前样本上的启发式阅读线索，不声称自动发现研究空白。API / 前端版本更新为 `batch-28` / `0.28.0`。
 
 ## 实现文件
 
@@ -312,6 +322,9 @@
 - `code/frontend/src/charts/network/`：确定性力导向布局、边筛选、节点、边和图例模块。
 - `code/frontend/src/features/results/`：结果头部、视图 Tab、导出和视图装配。
 - `code/frontend/src/features/trends|keywords|citations|topics|papers/`：六个结果视图及详情。
+- `code/frontend/src/features/topics/DirectionCard.tsx`：方向标题、强度、筛选入口、证据/边界/论文展开。
+- `code/frontend/src/features/topics/DirectionRelatedPapers.tsx`：代表论文、相关论文理由、DOI 与详情入口。
+- `code/frontend/src/features/topics/LegacyTopicList.tsx`：旧任务仅有 `suggestions` 时的兼容展示。
 - `code/frontend/src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和紧凑完整度状态。
 - `code/frontend/src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：论文详情内容和五项完整度清单。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
@@ -320,6 +333,7 @@
 - `code/frontend/src/lib/paperMetadata.ts`：可空作者、DOI、来源、展示标题和元数据完整度。
 - `code/frontend/src/lib/paperCollection.ts`：论文搜索、筛选、稳定排序和当前结果作者/期刊排行。
 - `code/frontend/src/lib/analysisViewIds.ts`：六类视图 ID、类型和 URL 守卫。
+- `code/frontend/src/lib/directionScope.ts`：方向到论文范围的稳定 ID、关键词和论文 ID 集合。
 - `code/frontend/src/lib/jobState.ts`：任务/来源状态判断。
 - `code/frontend/src/lib/workspaceErrors.ts`：API 与任务失败恢复状态。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。

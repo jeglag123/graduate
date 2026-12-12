@@ -34,7 +34,7 @@ DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 60.0
 OPENALEX_USER_AGENT = (
-    "Wenmai-Research-Atlas/0.27 "
+    "Wenmai-Research-Atlas/0.28 "
     "(academic literature analysis; "
     "+https://github.com/jeglag123/graduate)"
 )

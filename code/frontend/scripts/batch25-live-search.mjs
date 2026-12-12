@@ -41,7 +41,7 @@ async function main() {
   const health = await fetchJson("/api/health");
   assert.equal(health.status, "ok");
   assert.equal(health.service, "wenmai-api");
-  assert.equal(health.version, "batch-27");
+  assert.equal(health.version, "batch-28");
   assert.equal(health.runtime, "production");
 
   const capabilities = await fetchJson("/api/capabilities");
@@ -146,6 +146,14 @@ async function main() {
     if (!capabilities.semantic_scholar_key_configured) {
       assert.match(pageTextAfterSearch, /S2 Key 未配置/);
     }
+    let directionChecks = null;
+    if (result) {
+      directionChecks = await verifyLiveDirections(
+        page,
+        result,
+        jobId,
+      );
+    }
 
     const report = {
       base_url: BASE_URL,
@@ -180,6 +188,7 @@ async function main() {
           job.status !== "partial" ||
           /重试失败来源/.test(pageTextAfterSearch),
       },
+      direction_checks: directionChecks,
     };
     await page.screenshot({
       path: path.join(OUTPUT_DIR, "software-testing-2021-2026.png"),
@@ -195,6 +204,102 @@ async function main() {
     await context.close();
     await browser.close();
   }
+}
+
+
+async function verifyLiveDirections(page, result, jobId) {
+  assert.ok(
+    Array.isArray(result.direction_recommendations),
+    "result must expose direction_recommendations",
+  );
+  assert.ok(
+    result.direction_recommendations.length > 0,
+    "real sample must expose at least one direction",
+  );
+  await page.getByRole("tab", { name: "选题", exact: true }).click();
+  await page.getByText("方向发现", { exact: true }).waitFor();
+  const groups = page.locator("[data-direction-type]");
+  assert.equal(await groups.count(), 3);
+  const cards = page.locator("[data-direction-type] article");
+  const cardCount = await cards.count();
+  assert.ok(cardCount > 0);
+  const firstCard = cards.first();
+  await firstCard.getByText("查看证据与论文", {
+    exact: true,
+  }).click();
+  assert.equal(
+    await firstCard
+      .locator("details")
+      .first()
+      .evaluate((element) => element.open),
+    true,
+  );
+  assert.ok(
+    await firstCard.getByText(/关键词命中|图邻接|引用支持/).count(),
+  );
+  await page.screenshot({
+    path: path.join(
+      OUTPUT_DIR,
+      "software-testing-directions-1440x900.png",
+    ),
+    fullPage: true,
+  });
+
+  await firstCard
+    .getByRole("button", { name: "筛选到论文", exact: true })
+    .click();
+  await page.getByText("当前方向范围", { exact: false }).waitFor();
+  assert.equal(
+    await page.getByRole("tab", { name: "论文", exact: true })
+      .getAttribute("aria-selected"),
+    "true",
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const topicsUrl = new URL(BASE_URL);
+  topicsUrl.searchParams.set("job", jobId);
+  topicsUrl.searchParams.set("view", "topics");
+  await page.goto(topicsUrl.toString(), { waitUntil: "networkidle" });
+  await page.getByText("方向发现", { exact: true }).waitFor();
+  await page.locator("[data-direction-type] article summary").first().click();
+  const mobileLayout = await page.evaluate(() => ({
+    pageScrollWidth: document.documentElement.scrollWidth,
+    viewportWidth: document.documentElement.clientWidth,
+    cardCount: document.querySelectorAll(
+      "[data-direction-type] article",
+    ).length,
+  }));
+  assert.ok(
+    mobileLayout.pageScrollWidth <= mobileLayout.viewportWidth + 1,
+  );
+  await page.screenshot({
+    path: path.join(
+      OUTPUT_DIR,
+      "software-testing-directions-390x844.png",
+    ),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  return {
+    direction_count: result.direction_recommendations.length,
+    direction_types: [
+      ...new Set(
+        result.direction_recommendations.map(
+          (direction) => direction.direction_type,
+        ),
+      ),
+    ],
+    group_count: 3,
+    card_count: cardCount,
+    related_paper_count: result.direction_recommendations.reduce(
+      (total, direction) =>
+        total + direction.related_papers.length,
+      0,
+    ),
+    paper_scope_visible: true,
+    mobile_layout: mobileLayout,
+  };
 }
 
 

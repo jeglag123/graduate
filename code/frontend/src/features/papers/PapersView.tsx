@@ -18,6 +18,7 @@ import {
   sourceSummary,
 } from "../../lib/paperMetadata";
 import { sourceLabel } from "../../lib/sources";
+import type { DirectionPaperScope } from "../../lib/directionScope";
 import type { Author, Paper, Venue } from "../../types/api";
 import {
   PaperFilters,
@@ -34,6 +35,8 @@ interface PapersViewProps {
   authors: Author[];
   venues: Venue[];
   onSelectPaper: (paper: Paper) => void;
+  scope?: DirectionPaperScope | null;
+  onClearScope?: () => void;
 }
 
 const INITIAL_FILTERS: PaperFilterState = {
@@ -49,6 +52,8 @@ export function PapersView({
   authors,
   venues,
   onSelectPaper,
+  scope = null,
+  onClearScope = () => {},
 }: PapersViewProps) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] =
@@ -56,6 +61,10 @@ export function PapersView({
   const [selectedRanking, setSelectedRanking] =
     useState<PaperRankingSelection | null>(null);
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
+  const scopePaperIds = useMemo(
+    () => new Set(scope?.paperIds ?? []),
+    [scope],
+  );
   const years = useMemo(
     () =>
       [...new Set(
@@ -89,9 +98,19 @@ export function PapersView({
         minCitations: Number(filters.minCitations),
         completeness: filters.completeness,
         sort: filters.sort,
-        entityPaperIds: selectedRanking?.rank.paperIds ?? null,
+        entityPaperIds: intersectedPaperIds(
+          selectedRanking?.rank.paperIds ?? null,
+          scope ? scopePaperIds : null,
+        ),
       }),
-    [deferredQuery, filters, papers, selectedRanking],
+    [
+      deferredQuery,
+      filters,
+      papers,
+      scope,
+      scopePaperIds,
+      selectedRanking,
+    ],
   );
   const hasActiveFilters =
     Boolean(query.trim()) ||
@@ -100,12 +119,14 @@ export function PapersView({
     filters.minCitations !== "0" ||
     filters.completeness !== "all" ||
     filters.sort !== "citations_desc" ||
-    selectedRanking !== null;
+    selectedRanking !== null ||
+    scope !== null;
 
   function resetFilters() {
     setQuery("");
     setFilters(INITIAL_FILTERS);
     setSelectedRanking(null);
+    onClearScope();
   }
 
   return (
@@ -162,6 +183,26 @@ export function PapersView({
           setSelectedRanking(selection);
         }}
       />
+
+      {scope ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-5 py-2 sm:px-6">
+          <div className="min-w-0">
+            <p className="break-words text-[11px] leading-5 text-accent-strong">
+              当前方向范围：{scope.label}
+            </p>
+            <p className="break-words text-[10px] leading-4 text-ink-muted">
+              关键词：{scope.keywords.join(" × ")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClearScope}
+            className="inline-flex min-h-10 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium text-accent-strong hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+          >
+            清除方向范围
+          </button>
+        </div>
+      ) : null}
 
       {selectedRanking ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-5 py-2 sm:px-6">
@@ -289,4 +330,20 @@ export function PapersView({
       )}
     </section>
   );
+}
+
+function intersectedPaperIds(
+  rankingIds: string[] | null,
+  scopeIds: Set<string> | null,
+): string[] | null {
+  if (rankingIds === null && scopeIds === null) {
+    return null;
+  }
+  if (rankingIds === null) {
+    return scopeIds ? [...scopeIds] : null;
+  }
+  if (scopeIds === null) {
+    return rankingIds;
+  }
+  return rankingIds.filter((paperId) => scopeIds.has(paperId));
 }
