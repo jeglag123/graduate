@@ -2,21 +2,20 @@
 
 ## 当前状态
 
-Batch 1-28 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 28 完成三类候选方向、相关论文推荐、证据展开和论文范围跳转。
+Batch 1-29 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 29 将活动检索来源收敛为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
 
 当前能力：
 
-- 研究主题、起止年份、四源选择和每源上限；
+- 研究主题、起止年份、三源选择和每源上限；
 - 字段级中文校验、任务创建、轮询、取消、超时和结果恢复；
 - 逐源 `success/empty/failed/cancelled/timed_out` 状态和耗时；
 - 默认论文质量门：过滤封面、目录、编委会、前页、索引、ISBN 页和出版社说明等非研究记录；
 - `quality_report` 汇总逐源抓取/保留/过滤数量、原因、真实耗时和可重试状态；
 - 从全部 `source_records` 使用真实作者字段补全去重论文，不用来源名、期刊或出版社伪造作者；
 - 稀疏但真实的研究论文保留，并通过 `authors_available`、`metadata_completeness` 和 `quality_flags` 标注；
-- Semantic Scholar 429 优先遵循 `Retry-After`，否则使用带抖动的指数退避并自动重试一次；
 - OpenAlex 使用稳定 User-Agent 和服务端 `OPENALEX_MAILTO` 加入礼貌池，邮箱不进入日志、响应或前端；
-- `GET /api/capabilities` 提供 OpenAlex mailto、Semantic Scholar Key 的布尔配置状态、匿名限流提示和实际注册的 `sources`，不返回值本身；
-- 四源启动默认错峰 250ms，最多新增约 0.75 秒调度开销，并继续受任务总 deadline 约束；
+- `GET /api/capabilities` 只提供 OpenAlex mailto 布尔状态和 Crossref/OpenAlex/arXiv 三个实际注册的 `sources`；
+- 三源启动默认错峰 250ms，最多新增约 0.5 秒调度开销，并继续受任务总 deadline 约束；
 - 429 来源统一返回 `error_code=rate_limited` 和 `retryable=true`，前端给出中文恢复提示；
 - 部分成功保持 `partial`；全部来源均限流时任务级错误仍为 `rate_limited`，页面显示“上游限流”而不是“检索失败”；
 - 本地 fixture 离线 demo；
@@ -25,7 +24,7 @@ Batch 1-28 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - 关键词网络最多展示 16 个节点和 24 条高权重边，引用网络最多展示 16 个节点和 36 条有向边；节点大小按连接度/中心性映射，悬停或选择会高亮邻域；
 - 关键词节点使用青绿、琥珀、蓝、珊瑚和灰色区分稳定、上升、新兴、下降与数据不足；引用图保留箭头、自环、节点详情和可访问关系表；
 - 趋势图使用渐变、完整年份轴和缺失年份断点；来源健康图同时显示成功、空结果、失败与质量过滤状态；
-- 引用未匹配诊断将原始代码翻译为中文解释，并给出扩大返回上限、增加来源或启用引用元数据的恢复建议；
+- 引用未匹配诊断将原始代码翻译为中文解释，并给出扩大返回上限或增加活动来源的恢复建议；
 - 论文详情抽屉、DOI 外链、Markdown/CSV 报告；
 - 空作者在列表与代表论文中省略作者行，详情只显示一次“作者字段未收录”；
 - 论文清单显示元数据完整度，支持年份、来源、最低被引、完整度筛选及引用/年份/完整度/题名排序；
@@ -39,17 +38,17 @@ Batch 1-28 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - 导入 `web.app` 不修改任务状态；ASGI lifespan 启动时执行恢复、孤儿结果清理和任务保留策略；
 - 活跃 jobId 刷新恢复、新建检索前取消旧任务、最近查询恢复任务；
 - canonical `graphs` 结果契约、论文/关键词默认限量和明确总数；
-- 强制刷新、总超时、Semantic Scholar `include_references` 成本开关；
+- 强制刷新、总超时和质量门开关；
 - 1440×900、768×1024、390×844 全页面滚动 DOM 检查、键盘/ARIA 和实际截图验收。
 - 任务/结果/概览/CSV 统一三阶段计数；公开结果只引用已返回论文。
 - 作者疑似链接使用候选桶和协作式截止时间；2,000/5,000 作者约 0.022/0.059 秒。
-- 四源分页、重试、退避前检查绝对 deadline；轮询、结果、恢复、下载各自 retry。
+- 三源分页、重试、退避前检查绝对 deadline；轮询、结果、恢复、下载各自 retry。
 - 前后端 CSV 公式注入防护；390px SVG 节点最小命中框实测 52.62×48.57px。
 - FastAPI 同时服务 `web/static/dist` 与 `/api`；根路径、SPA 深链、静态资源均返回 200。
 - `start.ps1` 默认自动构建过期前端、健康检查并只保留 `http://127.0.0.1:8000`。
 - 结果六 Tab 单行滚动，来源健康容器查询折叠，1024/1160/1280 不再受双列挤压。
 - 部分来源完成、上游限流和终态检索失败使用互斥文案；来源徽标优先显示“上游限流”；重试按钮只随失败来源出现。
-- 来源健康紧凑显示 OpenAlex mailto 与 S2 Key 是否配置，并给出匿名 20 条建议。
+- 来源健康紧凑显示 OpenAlex mailto 是否配置；旧 `semantic_scholar` 行只显示“已停用来源（历史记录）”。
 - `direction_recommendations` 输出 `emerging`、`bridging`、`foundational` 三类方向，包含趋势/中心性/引用证据、代表论文、相关论文、线索强度和数据边界；
 - 相关论文按关键词重叠、关键词图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文、重复 `paper_id` 与重复 DOI，并为每篇给出匹配原因；
 - 选题页升级为“方向发现”，三个方向分组在 1024/1160/1440 与移动端无页面溢出；卡片可展开证据并筛选到论文视图。
@@ -93,7 +92,7 @@ from web.jobs import JobManager, PipelineRunner
 
 - `web/job_models.py`：状态常量、任务记录、逐源进度、执行上下文、生命周期和错误分类；
 - `web/job_store.py`：任务 JSON、结果 JSON、报告目录和原子写入；
-- `web/job_runner.py`：在线四源执行、离线 fixture 执行和 fetcher 参数适配；
+- `web/job_runner.py`：在线三源执行、离线 fixture 执行和 fetcher 参数适配；
 - `web/jobs.py`：创建、线程池调度、取消、超时、恢复、结果与报告收尾。
 
 `JobRecord`、`SourceProgressState`、`JobStore` 等也可继续从 `web.jobs` 导入。
@@ -119,10 +118,8 @@ npm ci
 ```powershell
 cd code
 $env:OPENALEX_MAILTO = "your-contact@example.com"
-# 可选
-$env:S2_API_KEY = "..."
 # Windows 系统代理路径触发 OpenAlex 429 时，可绕过学术 API 代理
-$env:NO_PROXY = "api.openalex.org,api.crossref.org,api.semanticscholar.org,export.arxiv.org"
+$env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 .\start.ps1 -SkipInstall
 ```
 
@@ -132,7 +129,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,api.semanticscholar.org,expor
 - 构建缺失或过期时自动执行 `npm run build`；
 - 检测 8000 端口是否已有健康 FastAPI；
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
-- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-28`；
+- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-29`；
 - 只启动 FastAPI 8000，由它直接返回 React 构建产物与 API；
 - 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
 - 最终唯一入口：`http://127.0.0.1:8000`。
@@ -177,8 +174,8 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-28`，并返回 `runtime` |
-| `GET` | `/api/capabilities` | OpenAlex mailto 状态、Semantic Scholar Key 状态、推荐上限、匿名限流提示和实际注册来源 |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-29`，并返回 `runtime` |
+| `GET` | `/api/capabilities` | OpenAlex mailto 状态和三个实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
@@ -194,11 +191,10 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
   "topic": "microservice reliability",
   "start_year": 2020,
   "end_year": 2026,
-  "sources": ["crossref", "openalex", "semantic_scholar", "arxiv"],
+  "sources": ["crossref", "openalex", "arxiv"],
   "limit_per_source": 20,
   "timeout_seconds": 30,
   "force_refresh": false,
-  "include_references": true,
   "include_low_quality": false
 }
 ```
@@ -270,15 +266,14 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
 
-Batch 28 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条）：
+Batch 29 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条）：
 
-- 任务 `9f62272ba99a408897919f3e0429e014`：`partial`，去重后 14 篇；
+- 任务 `9b8a7bdbf30e4cc097ac4f38029a93c7`：`completed`，去重后 14 篇；
 - Crossref、OpenAlex、arXiv 各成功 5 条；
-- Semantic Scholar 返回 429 `rate_limited`、`retryable=true`，没有 `Retry-After`，一次抖动退避重试后仍限流；
-- 浏览器确认“部分来源完成”“上游限流”“重试失败来源”和双来源配置状态均可见，页面没有“检索失败”。
+- 页面、能力接口和结果 JSON 均不再包含 Semantic Scholar 行或对应 429；
 - 方向结果为 6 个，覆盖新兴、交叉、基础三类；相关论文 25 条；桌面和 390px 均完成展开证据、DOI 和论文范围跳转。
 
-网络根因：Python 自动继承系统代理 `127.0.0.1:7890` 时，OpenAlex 返回 `429 Retry-After=40902`；设置 `NO_PROXY` 后同一正式执行器返回 200。该次验收没有把 S2 429 伪报为成功。
+网络验证：设置 `NO_PROXY` 后，Crossref、OpenAlex、arXiv 的正式执行器均返回 200；OpenAlex mailto 仍作为可选礼貌池配置保留。
 
 ## 测试
 
@@ -300,28 +295,30 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 51 passed
+npm test -> 54 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 640 passed, 1 Starlette deprecation warning
+python -m pytest -> 563 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
-`tests/test_batch19_quality.py` 覆盖 19 条 IEEE Computer Society 前页、ISBN 页、真实缺作者论文保留、多来源作者补全、质量报告、真实计时、可重试状态、S2 429 单次重试/抖动、capabilities 不泄露 Key、API/旧结果契约和 Batch 22 参数。其余 Web/前端测试继续覆盖任务、报告、分析视图和交互契约。
+`tests/test_batch19_quality.py` 覆盖 19 条 IEEE Computer Society 前页、ISBN 页、真实缺作者论文保留、多来源作者补全、质量报告、真实计时和可重试状态。其余 Web/前端测试继续覆盖任务、报告、分析视图和交互契约。
 
 Batch 20 的 `frontend/tests/ui-contracts.test.mjs` 契约覆盖固定 tick 布局、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。Batch 21 继续增加可空作者、列表/代表论文无占位、五项详情完整度、空值排行过滤、筛选排序和 40px 控件测试，前端共 22 项。
 
 Batch 22-23 将前端契约扩展到 32 项，新增失败来源重试、分享链接恢复、当前数据 CSV、低质量开关、视图 ID、任务状态和结构化工作区错误。`tests/test_batch23_contracts.py` 额外验证部分失败结果保留 `error_code`。
 
-Batch 24 新增 `tests/test_batch24_contracts.py`，覆盖质量门证据组合、三阶段计数、501 篇公开边界、快照缺失、CSV 公式、四源 deadline 和作者 2,000/5,000 性能；前端契约扩展到 39 项，新增 retry action、URL 保留、身份待核验组、quality flags 和 SVG 命中区。
+Batch 24 新增 `tests/test_batch24_contracts.py`，覆盖质量门证据组合、三阶段计数、501 篇公开边界、快照缺失、CSV 公式、活动 Adapter deadline 和作者 2,000/5,000 性能；前端契约扩展到 39 项，新增 retry action、URL 保留、身份待核验组、quality flags 和 SVG 命中区。
 
-Batch 25 新增 `tests/test_batch25_contracts.py`，覆盖验收端口拒绝、占用检测、`runtime` 身份、四源 capabilities、验收服务识别和 `rate_limited` 契约。
+Batch 25 新增 `tests/test_batch25_contracts.py`，覆盖验收端口拒绝、占用检测、`runtime` 身份、活动来源 capabilities、验收服务识别和 `rate_limited` 契约。
 
 Batch 26 新增 `tests/test_batch26_contracts.py`，覆盖 FastAPI 根路径/深链/静态资源、单端口启动默认模式、Vite 仅开发模式和前端版本。
 
-Batch 27 新增 `tests/test_batch27_contracts.py`，覆盖 OpenAlex mailto/User-Agent、能力状态不泄露邮箱、错误脱敏、适配器级 `rate_limited`、全限流任务级错误和四源错峰。
+Batch 27 新增 `tests/test_batch27_contracts.py`，覆盖 OpenAlex mailto/User-Agent、能力状态不泄露邮箱、错误脱敏、适配器级 `rate_limited`、全限流任务级错误和三源错峰。
 
 Batch 28 新增 `tests/test_batch28_recommendations.py`，覆盖三类方向证据、相关论文排序/理由/去重、引用图缺失、数据不足、稳定排序、API 形状与 raw/Key 边界；前端新增方向分组、证据展开、相关 DOI 和论文范围筛选契约，前端共 51 项。
+
+Batch 29 新增 `tests/test_batch29_contracts.py`，覆盖三源注册、适配器文件删除、旧来源请求拒绝、历史来源 `retired` 标记、失败来源重试过滤、能力接口和版本契约；前端新增三源选择器、历史停用文案和重试排除契约，前端共 54 项。
 
 浏览器/API 验收可用假 fetcher 重跑：
 
@@ -340,12 +337,12 @@ npm run acceptance:browser
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch28
+npm run acceptance:batch29
 ```
 
-覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 28 报告和截图：
+覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 29 报告和截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\`
 
 真实浏览器检索：
 
@@ -357,7 +354,7 @@ npm run acceptance:live-search
 
 输出报告与截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\`
 
 视觉截图：
 
@@ -372,7 +369,7 @@ npm run acceptance:live-search
 
 ## 已知限制
 
-- 外部学术 API 受网络策略、限流和字段漂移影响；Batch 28 实测 S2 匿名搜索仍可返回 429，OpenAlex 对代理出口可能给出较长 `Retry-After`。
+- 外部学术 API 受网络策略、限流和字段漂移影响；OpenAlex 对部分代理出口仍可能返回较长 `Retry-After`，页面会保留结构化来源错误。
 - 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程存储锁。
 - 取消后不再发起新页、新请求或新退避；已经进入操作系统的单个 HTTP 请求仍可能运行到自身超时。
 - `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。

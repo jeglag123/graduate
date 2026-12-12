@@ -213,7 +213,7 @@ def _mentions_from_raw(
         mentions = _openalex_mentions(raw.get("authorships"))
         if not mentions:
             mentions = _generic_mentions(raw.get("authors"))
-    elif source in {"semantic_scholar", "arxiv"}:
+    elif source == "arxiv":
         mentions = _generic_mentions(raw.get("authors"))
     else:
         mentions = []

@@ -45,19 +45,17 @@ def test_run_pipeline_completes_an_offline_end_to_end_analysis():
         "arxiv": 1,
         "crossref": 3,
         "openalex": 3,
-        "semantic_scholar": 1,
     }
-    assert result.deduplicate_result.total_count == 8
-    assert result.unique_count == 7
+    assert result.deduplicate_result.total_count == 7
+    assert result.unique_count == 6
     assert result.duplicate_count == 1
-    assert result.duplicate_rate == pytest.approx(1 / 8)
-    assert result.trend_report.papers_by_year == {2023: 3, 2024: 4}
+    assert result.duplicate_rate == pytest.approx(1 / 7)
+    assert result.trend_report.papers_by_year == {2023: 3, 2024: 3}
     assert result.keyword_graph.number_of_nodes() > 0
-    assert result.citation_count == 3
+    assert result.citation_count == 2
     assert list(result.citation_graph.edges()) == [
         ("paper-04", "paper-01"),
         ("paper-05", "paper-02"),
-        ("paper-07", "paper-06"),
     ]
     assert {data["term"] for _, data in result.keyword_graph.nodes(data=True)} >= {
         "observability",

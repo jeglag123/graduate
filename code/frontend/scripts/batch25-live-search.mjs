@@ -19,13 +19,12 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a26a2e-68cb-7110-8bc3-9d7c02d4c878",
-    "batch27-live",
+    "01a26ae9-f2f0-72e2-bf51-0a60153b838b",
+    "batch29-live",
   );
 const SOURCES = [
   "crossref",
   "openalex",
-  "semantic_scholar",
   "arxiv",
 ];
 const TERMINAL_STATUSES = new Set([
@@ -41,7 +40,7 @@ async function main() {
   const health = await fetchJson("/api/health");
   assert.equal(health.status, "ok");
   assert.equal(health.service, "wenmai-api");
-  assert.equal(health.version, "batch-28");
+  assert.equal(health.version, "batch-29");
   assert.equal(health.runtime, "production");
 
   const capabilities = await fetchJson("/api/capabilities");
@@ -50,10 +49,7 @@ async function main() {
     typeof capabilities.openalex_mailto_configured,
     "boolean",
   );
-  assert.equal(
-    typeof capabilities.semantic_scholar_key_configured,
-    "boolean",
-  );
+  assert.equal("semantic_scholar_key_configured" in capabilities, false);
 
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({
@@ -83,14 +79,6 @@ async function main() {
       await advanced.click();
     }
     await page.locator('input[name="timeoutSeconds"]').fill("120");
-    const references = page
-      .locator("label")
-      .filter({ hasText: "引用元数据" })
-      .locator('input[type="checkbox"]');
-    if (await references.isChecked()) {
-      await references.uncheck();
-    }
-
     await page.getByRole("button", { name: "开始检索" }).click();
     await page.waitForFunction(
       () =>
@@ -106,7 +94,12 @@ async function main() {
     const job = await waitForTerminal(jobId, 150_000);
     const bodyText = await page.locator("body").innerText();
     assert.doesNotMatch(bodyText, /缺少数据源执行器/);
+    assert.doesNotMatch(bodyText, /Semantic Scholar|semantic_scholar/);
     assert.doesNotMatch(JSON.stringify(job), /缺少数据源执行器/);
+    assert.doesNotMatch(
+      JSON.stringify(job),
+      /semantic_scholar|Semantic Scholar/,
+    );
     assert.deepEqual(
       job.sources.map((source) => source.source),
       SOURCES,
@@ -133,7 +126,6 @@ async function main() {
     const pageTextAfterSearch = await page.locator("body").innerText();
     if (job.status === "partial") {
       assert.match(pageTextAfterSearch, /部分来源完成/);
-      assert.match(pageTextAfterSearch, /上游限流/);
       assert.match(pageTextAfterSearch, /重试失败来源/);
       assert.equal(
         await page.getByText("检索失败", { exact: true }).count(),
@@ -143,9 +135,13 @@ async function main() {
     if (capabilities.openalex_mailto_configured) {
       assert.match(pageTextAfterSearch, /OpenAlex mailto 已配置/);
     }
-    if (!capabilities.semantic_scholar_key_configured) {
-      assert.match(pageTextAfterSearch, /S2 Key 未配置/);
-    }
+    await page.screenshot({
+      path: path.join(
+        OUTPUT_DIR,
+        "software-testing-overview-1440x900.png",
+      ),
+      fullPage: false,
+    });
     let directionChecks = null;
     if (result) {
       directionChecks = await verifyLiveDirections(
@@ -173,8 +169,6 @@ async function main() {
       source_configuration: {
         openalex_mailto_configured:
           capabilities.openalex_mailto_configured,
-        semantic_scholar_key_configured:
-          capabilities.semantic_scholar_key_configured,
       },
       browser_checks: {
         partial_completion_visible:

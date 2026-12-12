@@ -226,7 +226,7 @@ test("analysis diagnostics render pipeline errors and result limits", async () =
   assert.match(markup, /240/);
 });
 
-test("search form exposes cache, timeout, and reference-cost controls", async () => {
+test("search form exposes cache and timeout controls without retired metadata", async () => {
   const { SearchForm } = await loadModule(
     "/src/features/search/SearchForm.tsx",
   );
@@ -238,7 +238,7 @@ test("search form exposes cache, timeout, and reference-cost controls", async ()
     limitPerSource: "20",
     timeoutSeconds: "45",
     forceRefresh: false,
-    includeReferences: true,
+    includeLowQuality: false,
   };
 
   const markup = render(
@@ -252,8 +252,8 @@ test("search form exposes cache, timeout, and reference-cost controls", async ()
 
   assert.match(markup, /强制刷新/);
   assert.match(markup, /总超时/);
-  assert.match(markup, /引用元数据/);
-  assert.match(markup, /增加响应体/);
+  assert.doesNotMatch(markup, /引用元数据/);
+  assert.doesNotMatch(markup, /Semantic Scholar/);
 });
 
 test("trend view provides an accessible yearly table and threshold copy", async () => {
@@ -1008,6 +1008,114 @@ test("advanced settings expose low-quality opt-in and default it off", async () 
   assert.match(markup, /name="includeLowQuality"/);
 });
 
+test("active source registry excludes retired semantic scholar", async () => {
+  const { SOURCE_IDS } = await loadModule("/src/types/api.ts");
+  const {
+    SOURCE_DEFINITIONS,
+    getSourceDefinition,
+  } = await loadModule("/src/lib/sources.ts");
+  const { createDefaultSearchDraft } = await loadModule(
+    "/src/features/search/searchDefaults.ts",
+  );
+
+  assert.deepEqual(SOURCE_IDS, ["crossref", "openalex", "arxiv"]);
+  assert.deepEqual(
+    SOURCE_DEFINITIONS.map((source) => source.id),
+    ["crossref", "openalex", "arxiv"],
+  );
+  assert.deepEqual(createDefaultSearchDraft().sources, [
+    "crossref",
+    "openalex",
+    "arxiv",
+  ]);
+  assert.equal(
+    getSourceDefinition("semantic_scholar").label,
+    "已停用来源（历史记录）",
+  );
+});
+
+test("search form removes semantic scholar and reference metadata toggle", async () => {
+  const { SearchForm } = await loadModule(
+    "/src/features/search/SearchForm.tsx",
+  );
+  const { createDefaultSearchDraft } = await loadModule(
+    "/src/features/search/searchDefaults.ts",
+  );
+  const markup = render(
+    React.createElement(SearchForm, {
+      value: createDefaultSearchDraft(),
+      onChange: () => {},
+      onSubmit: () => {},
+      isSubmitting: false,
+    }),
+  );
+
+  assert.doesNotMatch(markup, /Semantic Scholar/);
+  assert.doesNotMatch(markup, /S2 Key/);
+  assert.doesNotMatch(markup, /引用元数据/);
+  assert.doesNotMatch(markup, /value="semantic_scholar"/);
+  assert.equal((markup.match(/name="sources"/g) ?? []).length, 3);
+  assert.match(markup, /已选 3\/3/);
+});
+
+test("historical semantic scholar is display-only and never retryable", async () => {
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const { hasFailedSource } = await loadModule("/src/lib/jobState.ts");
+  const markup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: [],
+      progress: [
+        {
+          source: "semantic_scholar",
+          retired: true,
+          status: "failed",
+          fetched_count: 0,
+          quality_retained_count: 0,
+          deduplicated_count: 0,
+          filtered_count: 0,
+          filter_reasons: {},
+          elapsed_seconds: 1,
+          elapsed_ms: 1000,
+          retryable: true,
+          error: "Semantic Scholar rate limit",
+          error_code: "rate_limited",
+        },
+      ],
+    }),
+  );
+
+  assert.match(markup, /已停用来源（历史记录）/);
+  assert.match(markup, /仅保留历史记录，不再请求或重试/);
+  assert.doesNotMatch(markup, /上游限流/);
+  assert.doesNotMatch(markup, /可重试/);
+  assert.equal(
+    hasFailedSource({
+      sources: [
+        {
+          source: "semantic_scholar",
+          retired: true,
+          status: "failed",
+        },
+      ],
+    }),
+    false,
+  );
+  assert.equal(
+    hasFailedSource({
+      sources: [
+        {
+          source: "openalex",
+          retired: false,
+          status: "failed",
+        },
+      ],
+    }),
+    true,
+  );
+});
+
 test("retry failed button is visible for any partial failed source", async () => {
   const { ResultsHeader } = await loadModule(
     "/src/features/results/ResultsHeader.tsx",
@@ -1506,20 +1614,17 @@ test("source health translates structured API rate limits", async () => {
   assert.match(markup, />上游限流<\/span>/);
 });
 
-test("source health shows compact OpenAlex and Semantic Scholar configuration state", async () => {
+test("source health shows compact OpenAlex configuration state only", async () => {
   const { SourceHealth } = await loadModule(
     "/src/features/search/SourceHealth.tsx",
   );
   const baseCapabilities = {
-    semantic_scholar_key_configured: false,
     openalex_mailto_configured: false,
-    recommended_limit: 20,
-    anonymous_rate_limit_notice: "anonymous limit",
-    sources: ["openalex", "semantic_scholar"],
+    sources: ["openalex", "arxiv"],
   };
   const missingMarkup = render(
     React.createElement(SourceHealth, {
-      selectedSources: ["openalex", "semantic_scholar"],
+      selectedSources: ["openalex", "arxiv"],
       progress: [],
       capabilities: baseCapabilities,
     }),
@@ -1527,24 +1632,22 @@ test("source health shows compact OpenAlex and Semantic Scholar configuration st
 
   assert.match(missingMarkup, /来源配置/);
   assert.match(missingMarkup, /OpenAlex mailto 未配置/);
-  assert.match(missingMarkup, /S2 Key 未配置/);
-  assert.match(missingMarkup, /建议匿名查询每源 20 条/);
+  assert.doesNotMatch(missingMarkup, /S2 Key/);
+  assert.doesNotMatch(missingMarkup, /Semantic Scholar/);
 
   const configuredMarkup = render(
     React.createElement(SourceHealth, {
-      selectedSources: ["openalex", "semantic_scholar"],
+      selectedSources: ["openalex", "arxiv"],
       progress: [],
       capabilities: {
         ...baseCapabilities,
-        semantic_scholar_key_configured: true,
         openalex_mailto_configured: true,
-        recommended_limit: 100,
       },
     }),
   );
 
   assert.match(configuredMarkup, /OpenAlex mailto 已配置/);
-  assert.match(configuredMarkup, /S2 Key 已配置/);
+  assert.doesNotMatch(configuredMarkup, /S2 Key/);
 });
 
 test("result view tabs stay in one horizontally scrollable row", async () => {
@@ -1577,7 +1680,6 @@ test("source health exposes compact rows without clipping source names", async (
       selectedSources: [
         "crossref",
         "openalex",
-        "semantic_scholar",
         "arxiv",
       ],
       progress: [],
@@ -1587,7 +1689,7 @@ test("source health exposes compact rows without clipping source names", async (
   assert.match(markup, /source-health-list/);
   assert.equal(
     (markup.match(/source-health-row/g) ?? []).length,
-    4,
+    3,
   );
   assert.match(markup, /source-health-status/);
   assert.doesNotMatch(markup, /truncate text-xs font-semibold/);
@@ -1728,7 +1830,7 @@ test("all-source rate limiting is not presented as a generic retrieval failure",
         error_code: "rate_limited",
       },
       {
-        source: "semantic_scholar",
+        source: "arxiv",
         status: "failed",
         fetched_count: 0,
         quality_retained_count: 0,

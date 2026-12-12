@@ -102,8 +102,8 @@ def test_batch27_api_and_frontend_versions_are_aligned():
         / "package.json"
     ).read_text(encoding="utf-8")
 
-    assert API_VERSION == "batch-28"
-    assert '"version": "0.28.0"' in package
+    assert API_VERSION == "batch-29"
+    assert '"version": "0.29.0"' in package
 
 
 def test_openalex_uses_polite_pool_mailto_and_stable_user_agent(
@@ -246,7 +246,7 @@ def test_all_rate_limited_sources_keep_job_level_rate_limit_code(tmp_path):
     def rate_limited_fetcher(*_args, **_kwargs):
         raise RateLimitError("rate limit persisted after 2 attempts")
 
-    sources = ["openalex", "semantic_scholar"]
+    sources = ["openalex", "arxiv"]
     manager = JobManager(
         data_dir=tmp_path / "jobs",
         retention_days=None,
@@ -296,7 +296,6 @@ def test_pipeline_runner_staggers_source_start_times(tmp_path):
     sources = [
         "crossref",
         "openalex",
-        "semantic_scholar",
         "arxiv",
     ]
     manager = JobManager(

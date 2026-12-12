@@ -306,28 +306,26 @@ def test_completed_job_and_result_survive_manager_restart(tmp_path):
     second.shutdown()
 
 
-def test_api_key_is_not_written_to_job_or_result_files(tmp_path):
+def test_retired_api_key_field_is_rejected_without_echo(tmp_path):
     secret = "sk-batch15-secret"
     manager = build_manager(
         tmp_path,
         {"crossref": successful_fetcher},
     )
-    created = manager.create_search(
-        SearchRequest(
-            topic="secret safety",
-            start_year=2024,
-            end_year=2024,
-            sources=["crossref"],
-            limit_per_source=1,
-            timeout_seconds=2,
-            semantic_scholar_api_key=secret,
-        )
-    )
-    wait_for_job(manager, created.job_id)
-    manager.shutdown()
-
-    for path in (tmp_path / "jobs").rglob("*.json"):
-        assert secret not in path.read_text(encoding="utf-8")
+    try:
+        with pytest.raises(ValueError) as caught:
+            SearchRequest(
+                topic="secret safety",
+                start_year=2024,
+                end_year=2024,
+                sources=["crossref"],
+                limit_per_source=1,
+                timeout_seconds=2,
+                semantic_scholar_api_key=secret,
+            )
+        assert "semantic_scholar_api_key" in str(caught.value)
+    finally:
+        manager.shutdown()
 
 
 def test_demo_runner_uses_local_fixture_and_marks_result_as_demo(tmp_path):

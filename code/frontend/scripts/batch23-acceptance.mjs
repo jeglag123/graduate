@@ -275,7 +275,6 @@ async function configureSources(page, selected) {
   for (const source of [
     "crossref",
     "openalex",
-    "semantic_scholar",
     "arxiv",
   ]) {
     const input = page.locator(

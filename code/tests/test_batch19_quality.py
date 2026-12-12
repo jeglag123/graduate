@@ -6,12 +6,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import src.apis.semantic_scholar as semantic_scholar_module
-from src.apis import fetch_papers, fetch_semantic_scholar_papers
+from src.apis import fetch_papers
 from src.models import Paper
 from src.processing.deduplicate import deduplicate_papers
 from src.processing.quality import apply_quality_gate
-from src.utils.cache import ResponseCache
 from src.utils.errors import RateLimitError
 from web.app import create_app
 from web.jobs import JobManager, PipelineRunner
@@ -283,137 +281,14 @@ def test_source_results_include_perf_counter_timing_and_retryable_failures():
         "computer",
         2021,
         2024,
-        ["semantic_scholar"],
+        ["openalex"],
         1,
-        fetchers={"semantic_scholar": rate_limited_fetcher},
+        fetchers={"openalex": rate_limited_fetcher},
     )
     failed_source = failed.source_results[0]
     assert failed_source.status == "failed"
     assert failed_source.retryable is True
     assert failed_source.elapsed_ms > 0
-
-
-class FakeResponse:
-    def __init__(self, status_code, payload, headers=None):
-        self.status_code = status_code
-        self._payload = payload
-        self.headers = dict(headers or {})
-
-    def json(self):
-        return self._payload
-
-
-class FakeSession:
-    def __init__(self, responses):
-        self.responses = list(responses)
-        self.calls = []
-
-    def get(self, url, params=None, headers=None, timeout=None):
-        self.calls.append((url, dict(params or {}), dict(headers or {})))
-        response = self.responses.pop(0)
-        if isinstance(response, Exception):
-            raise response
-        return response
-
-
-def test_semantic_scholar_default_429_policy_retries_exactly_once(tmp_path):
-    session = FakeSession(
-        [
-            FakeResponse(429, {"message": "limited"}),
-            FakeResponse(429, {"message": "limited"}),
-            FakeResponse(429, {"message": "limited"}),
-        ]
-    )
-
-    with pytest.raises(RateLimitError):
-        fetch_semantic_scholar_papers(
-            "reliable systems",
-            2020,
-            2024,
-            1,
-            session=session,
-            cache=ResponseCache(tmp_path),
-            retry_delay=0.001,
-            sleep=lambda _seconds: None,
-        )
-
-    assert len(session.calls) == 2
-
-
-def test_semantic_scholar_429_fallback_backoff_includes_jitter(
-    monkeypatch,
-    tmp_path,
-):
-    delays = []
-    session = FakeSession(
-        [
-            FakeResponse(429, {"message": "limited"}),
-            FakeResponse(
-                200,
-                {"total": 0, "offset": 0, "next": None, "data": []},
-            ),
-        ]
-    )
-    monkeypatch.setattr(
-        semantic_scholar_module.random,
-        "uniform",
-        lambda _low, _high: 1.25,
-    )
-
-    fetch_semantic_scholar_papers(
-        "reliable systems",
-        2020,
-        2024,
-        1,
-        session=session,
-        cache=ResponseCache(tmp_path),
-        retry_delay=0.01,
-        sleep=delays.append,
-    )
-
-    assert delays == pytest.approx([0.0125])
-
-
-def test_capabilities_reports_semantic_scholar_key_state_without_secret(
-    monkeypatch,
-    tmp_path,
-):
-    monkeypatch.delenv("S2_API_KEY", raising=False)
-    manager = JobManager(
-        data_dir=tmp_path / "jobs",
-        runner=PipelineRunner(
-            fetchers={},
-            demo_fixture_dir=FIXTURE_DIR,
-        ),
-    )
-    client = TestClient(
-        create_app(job_manager=manager, static_dir=tmp_path / "static")
-    )
-    try:
-        anonymous = client.get("/api/capabilities")
-        assert anonymous.status_code == 200
-        anonymous_payload = anonymous.json()
-        assert anonymous_payload["semantic_scholar_key_configured"] is False
-        assert anonymous_payload["recommended_limit"] == 20
-        assert anonymous_payload["anonymous_rate_limit_notice"]
-        assert set(anonymous_payload) == {
-            "openalex_mailto_configured",
-            "semantic_scholar_key_configured",
-            "recommended_limit",
-            "anonymous_rate_limit_notice",
-            "sources",
-        }
-        assert anonymous_payload["sources"] == []
-
-        secret = "s2-super-secret-value"
-        monkeypatch.setenv("S2_API_KEY", secret)
-        configured = client.get("/api/capabilities")
-        assert configured.status_code == 200
-        assert configured.json()["semantic_scholar_key_configured"] is True
-        assert configured.json()["recommended_limit"] == 100
-        assert secret not in configured.text
-    finally:
-        manager.shutdown()
 
 
 def test_result_contract_exposes_quality_and_source_reliability(tmp_path):
@@ -475,45 +350,6 @@ def test_result_contract_exposes_quality_and_source_reliability(tmp_path):
         assert result["sources"][0]["elapsed_ms"] > 0
         assert result["papers"][0]["authors_available"] is True
         assert result["papers"][0]["metadata_completeness"]["authors"] is True
-    finally:
-        manager.shutdown()
-
-
-def test_web_runner_allows_semantic_scholar_one_retry(tmp_path):
-    calls: dict[str, float] = {}
-
-    def semantic_scholar_fetcher(
-        *_args,
-        max_retries: int = 0,
-        retry_delay: float = 0,
-        **_kwargs,
-    ):
-        calls["max_retries"] = max_retries
-        calls["retry_delay"] = retry_delay
-        return [research_paper(1)]
-
-    manager = JobManager(
-        data_dir=tmp_path / "jobs",
-        runner=PipelineRunner(
-            fetchers={"semantic_scholar": semantic_scholar_fetcher},
-            demo_fixture_dir=FIXTURE_DIR,
-        ),
-    )
-    try:
-        created = manager.create_search(
-            SearchRequest(
-                topic="computer",
-                start_year=2021,
-                end_year=2024,
-                sources=["semantic_scholar"],
-                limit_per_source=1,
-                timeout_seconds=2,
-            )
-        )
-        job = manager.wait(created.job_id, timeout=3)
-        assert job.status == "completed"
-        assert calls["max_retries"] == 1
-        assert calls["retry_delay"] > 0
     finally:
         manager.shutdown()
 

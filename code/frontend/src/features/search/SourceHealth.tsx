@@ -18,10 +18,13 @@ import {
   sourceStatusLabel,
   sourceStatusTone,
 } from "../../lib/format";
-import { getSourceDefinition } from "../../lib/sources";
+import {
+  getSourceDefinition,
+  isRetiredSource,
+} from "../../lib/sources";
 import type {
   CapabilitiesResponse,
-  SourceId,
+  DisplaySourceId,
   SourceProgress,
   SourceStatus,
 } from "../../types/api";
@@ -33,7 +36,7 @@ const SourceHealthBarChart = lazy(() =>
 );
 
 interface SourceHealthProps {
-  selectedSources: SourceId[];
+  selectedSources: DisplaySourceId[];
   progress: SourceProgress[];
   jobId?: string;
   topic?: string;
@@ -69,7 +72,11 @@ export function SourceHealth({
           error: null,
           error_code: null,
         }));
-  const showChart = progress.some(
+  const activeRows = rows.filter(
+    (source) =>
+      !source.retired && !isRetiredSource(source.source),
+  );
+  const showChart = activeRows.some(
     (source) => source.status !== "queued",
   );
 
@@ -123,13 +130,18 @@ export function SourceHealth({
         <ul className="source-health-list mt-3 divide-y divide-line">
           {rows.map((source) => {
             const definition = getSourceDefinition(source.source);
+            const retired =
+              source.retired || isRetiredSource(source.source);
             return (
               <li
                 key={source.source}
                 className="source-health-row gap-3 py-3"
               >
                 <div className="flex min-w-0 items-start gap-2.5">
-                  <SourceStatusIcon status={source.status} />
+                  <SourceStatusIcon
+                    status={source.status}
+                    retired={retired}
+                  />
                   <div className="min-w-0">
                     <p className="break-words text-xs font-semibold text-ink">
                       {definition.label}
@@ -137,38 +149,46 @@ export function SourceHealth({
                     <p
                       className="mt-0.5 break-words text-[11px] leading-4 text-ink-muted"
                       title={
-                        source.error_code === "network_restricted"
-                          ? "外部网络连接被系统限制"
-                          : source.error_code === "rate_limited"
-                            ? "上游限流，稍后可重试"
-                          : source.error ?? undefined
+                        retired
+                          ? "仅保留历史记录，不再请求或重试"
+                          : source.error_code === "network_restricted"
+                            ? "外部网络连接被系统限制"
+                            : source.error_code === "rate_limited"
+                              ? "上游限流，稍后可重试"
+                              : source.error ?? undefined
                       }
                     >
-                      {source.status === "success" ||
-                      source.status === "empty"
-                        ? `${source.fetched_count} 抓取 · ${source.quality_retained_count} 质量保留 · ${source.deduplicated_count} 去重贡献 · ${source.filtered_count} 过滤 · ${formatSourceElapsed(source.elapsed_ms, source.elapsed_seconds)}`
-                        : source.status === "running"
-                          ? "正在等待响应"
-                          : source.status === "queued"
-                            ? "等待任务调度"
-                            : friendlySourceError(
-                                source.error,
-                                source.error_code,
-                              ) +
-                              (source.retryable ? " · 可重试" : "")}
+                      {retired
+                        ? "仅保留历史记录，不再请求或重试"
+                        : source.status === "success" ||
+                            source.status === "empty"
+                          ? `${source.fetched_count} 抓取 · ${source.quality_retained_count} 质量保留 · ${source.deduplicated_count} 去重贡献 · ${source.filtered_count} 过滤 · ${formatSourceElapsed(source.elapsed_ms, source.elapsed_seconds)}`
+                          : source.status === "running"
+                            ? "正在等待响应"
+                            : source.status === "queued"
+                              ? "等待任务调度"
+                              : friendlySourceError(
+                                  source.error,
+                                  source.error_code,
+                                ) +
+                                (source.retryable ? " · 可重试" : "")}
                     </p>
                   </div>
                 </div>
                 <StatusBadge
                   label={
-                    source.error_code === "rate_limited"
+                    retired
+                      ? "已停用"
+                      : source.error_code === "rate_limited"
                       ? "上游限流"
                       : source.error_code === "network_restricted"
                         ? "网络受限"
                         : sourceStatusLabel(source.status)
                   }
                   tone={
-                    source.error_code === "rate_limited"
+                    retired
+                      ? "neutral"
+                      : source.error_code === "rate_limited"
                       ? "warning"
                       : source.error_code === "network_restricted"
                         ? "danger"
@@ -189,12 +209,10 @@ export function SourceHealth({
             </p>
           }
         >
-          <SourceHealthBarChart rows={rows} />
+          <SourceHealthBarChart rows={activeRows} />
         </Suspense>
       ) : null}
-      {capabilities &&
-      (selectedSources.includes("openalex") ||
-        selectedSources.includes("semantic_scholar")) ? (
+      {capabilities && selectedSources.includes("openalex") ? (
         <div
           className="mt-3 space-y-1 border-t border-line pt-3 text-[10px] leading-4 text-ink-faint"
           aria-label="来源配置"
@@ -204,14 +222,6 @@ export function SourceHealth({
               {capabilities.openalex_mailto_configured
                 ? "OpenAlex mailto 已配置，使用礼貌池请求。"
                 : "OpenAlex mailto 未配置；建议服务端设置 OPENALEX_MAILTO。"}
-            </p>
-          ) : null}
-          {selectedSources.includes("semantic_scholar") ? (
-            <p>
-              {capabilities.semantic_scholar_key_configured
-                ? "S2 Key 已配置，使用认证额度。"
-                : "S2 Key 未配置；建议匿名查询每源 " +
-                  `${capabilities.recommended_limit} 条，429 会自动重试一次。`}
             </p>
           ) : null}
         </div>
@@ -256,12 +266,26 @@ function friendlySourceError(
   return error;
 }
 
-function SourceStatusIcon({ status }: { status: SourceStatus }) {
+function SourceStatusIcon({
+  status,
+  retired = false,
+}: {
+  status: SourceStatus;
+  retired?: boolean;
+}) {
   const common = {
     size: 16,
     strokeWidth: 1.9,
     "aria-hidden": true,
   } as const;
+  if (retired) {
+    return (
+      <Ban
+        {...common}
+        className="mt-0.5 shrink-0 text-ink-faint"
+      />
+    );
+  }
   if (status === "running") {
     return (
       <LoaderCircle

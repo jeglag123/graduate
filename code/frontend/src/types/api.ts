@@ -1,11 +1,12 @@
 export const SOURCE_IDS = [
   "crossref",
   "openalex",
-  "semantic_scholar",
   "arxiv",
 ] as const;
 
 export type SourceId = (typeof SOURCE_IDS)[number];
+export type RetiredSourceId = "semantic_scholar";
+export type DisplaySourceId = SourceId | RetiredSourceId;
 
 export type JobStatus =
   | "queued"
@@ -33,7 +34,6 @@ export interface SearchDraft {
   limitPerSource: string;
   timeoutSeconds: string;
   forceRefresh: boolean;
-  includeReferences: boolean;
   includeLowQuality: boolean;
 }
 
@@ -45,7 +45,6 @@ export interface SearchRequestPayload {
   limit_per_source: number;
   timeout_seconds: number;
   force_refresh: boolean;
-  include_references: boolean;
   include_low_quality: boolean;
 }
 
@@ -58,7 +57,6 @@ export interface RecentSearch {
   limitPerSource: number;
   timeoutSeconds: number;
   forceRefresh: boolean;
-  includeReferences: boolean;
   includeLowQuality: boolean;
   createdAt: string;
   jobId?: string;
@@ -73,14 +71,11 @@ export interface HealthResponse {
 
 export interface CapabilitiesResponse {
   openalex_mailto_configured: boolean;
-  semantic_scholar_key_configured: boolean;
-  recommended_limit: number;
-  anonymous_rate_limit_notice: string;
   sources: SourceId[];
 }
 
 export interface SourceProgress {
-  source: SourceId;
+  source: DisplaySourceId;
   status: SourceStatus;
   fetched_count: number;
   quality_retained_count: number;
@@ -92,6 +87,7 @@ export interface SourceProgress {
   retryable: boolean;
   error: string | null;
   error_code: string | null;
+  retired?: boolean;
 }
 
 export interface JobError {
@@ -143,7 +139,7 @@ export interface ResultSummary {
 }
 
 export interface ResultSource {
-  source: SourceId;
+  source: DisplaySourceId;
   status: SourceStatus;
   fetched_count: number;
   quality_retained_count: number;
@@ -154,6 +150,7 @@ export interface ResultSource {
   retryable: boolean;
   error: string | null;
   error_code: string | null;
+  retired?: boolean;
 }
 
 export interface PaperMetadataCompleteness {
@@ -397,7 +394,7 @@ export interface SearchResult {
 }
 
 export interface SourceQualityReport {
-  source: SourceId;
+  source: DisplaySourceId;
   fetched_count: number;
   quality_retained_count: number;
   retained_count: number;
@@ -405,6 +402,7 @@ export interface SourceQualityReport {
   reason_counts: Record<string, number>;
   elapsed_ms: number;
   retryable: boolean;
+  retired?: boolean;
 }
 
 export interface QualityReport {

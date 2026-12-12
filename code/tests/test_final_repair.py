@@ -300,44 +300,38 @@ def test_legacy_result_payload_is_upgraded_on_read(tmp_path):
     manager.shutdown()
 
 
-def test_web_runner_passes_explicit_reference_and_refresh_options(tmp_path):
+def test_web_runner_passes_refresh_option_to_active_fetcher(tmp_path):
     calls: dict[str, bool] = {}
 
-    def semantic_scholar_fetcher(
+    def openalex_fetcher(
         *_args,
-        include_references: bool = False,
         force_refresh: bool = False,
         **_kwargs,
     ):
-        calls["include_references"] = include_references
         calls["force_refresh"] = force_refresh
-        return [make_paper("paper-s2")]
+        return [make_paper("paper-openalex")]
 
     manager = JobManager(
         data_dir=tmp_path / "jobs",
         runner=PipelineRunner(
-            fetchers={"semantic_scholar": semantic_scholar_fetcher},
+            fetchers={"openalex": openalex_fetcher},
             demo_fixture_dir=FIXTURE_DIR,
         ),
     )
     created = manager.create_search(
         SearchRequest(
-            topic="reference cost",
+            topic="refresh option",
             start_year=2024,
             end_year=2024,
-            sources=["semantic_scholar"],
+            sources=["openalex"],
             limit_per_source=1,
             timeout_seconds=2,
             force_refresh=True,
-            include_references=True,
         )
     )
     wait_for_job(manager, created.job_id)
 
-    assert calls == {
-        "include_references": True,
-        "force_refresh": True,
-    }
+    assert calls == {"force_refresh": True}
     manager.shutdown()
 
 

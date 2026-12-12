@@ -26,7 +26,6 @@ code/
 │   ├── apis/
 │   │   ├── crossref.py
 │   │   ├── openalex.py
-│   │   ├── semantic_scholar.py
 │   │   └── arxiv.py
 │   ├── models/
 │   │   └── paper.py
@@ -81,10 +80,9 @@ code/
 
 ### 阶段 2：扩展数据源
 
-1. 接入 Semantic Scholar；
-2. 接入 arXiv；
-3. 统一四个数据源的字段映射；
-4. 输出来源覆盖率和缺失率报告。
+1. 接入 arXiv；
+2. 统一 Crossref、OpenAlex、arXiv 的字段映射；
+3. 输出来源覆盖率和缺失率报告。
 
 ### 阶段 3：分析层
 

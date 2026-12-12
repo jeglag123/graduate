@@ -45,7 +45,6 @@ export function rememberSearch(
     limitPerSource: Number(draft.limitPerSource),
     timeoutSeconds: Number(draft.timeoutSeconds),
     forceRefresh: draft.forceRefresh,
-    includeReferences: draft.includeReferences,
     includeLowQuality: draft.includeLowQuality,
     createdAt: new Date().toISOString(),
     jobId,
@@ -65,7 +64,6 @@ function sameQuery(left: RecentSearch, right: RecentSearch): boolean {
     left.limitPerSource === right.limitPerSource &&
     left.timeoutSeconds === right.timeoutSeconds &&
     left.forceRefresh === right.forceRefresh &&
-    left.includeReferences === right.includeReferences &&
     left.includeLowQuality === right.includeLowQuality &&
     left.sources.length === right.sources.length &&
     left.sources.every((source) => right.sources.includes(source))
@@ -92,7 +90,6 @@ export function recentSearchToDraft(entry: RecentSearch): SearchDraft {
     limitPerSource: String(entry.limitPerSource),
     timeoutSeconds: String(entry.timeoutSeconds),
     forceRefresh: entry.forceRefresh,
-    includeReferences: entry.includeReferences,
     includeLowQuality: entry.includeLowQuality,
   };
 }
@@ -159,10 +156,6 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     typeof candidate.forceRefresh === "boolean"
       ? candidate.forceRefresh
       : false;
-  const includeReferences =
-    typeof candidate.includeReferences === "boolean"
-      ? candidate.includeReferences
-      : true;
   const includeLowQuality =
     typeof candidate.includeLowQuality === "boolean"
       ? candidate.includeLowQuality
@@ -200,7 +193,6 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     limitPerSource,
     timeoutSeconds,
     forceRefresh,
-    includeReferences,
     includeLowQuality,
     createdAt,
     jobId:

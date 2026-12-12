@@ -103,20 +103,5 @@
     "raw": {"id": "https://openalex.org/W6", "doi": "10.1000/shared-paper"},
     "merged_paper_ids": [],
     "source_records": []
-  },
-  {
-    "paper_id": "paper-07",
-    "doi": "10.1000/paper-07",
-    "title": "Observability, resilience, and security synthesis",
-    "year": 2024,
-    "venue": " Computing Surveys",
-    "authors": ["Henry Jiang"],
-    "keywords": ["observability", "resilience", "security"],
-    "abstract": "A synthesis of observability, resilience, and security research.",
-    "citation_count": 31,
-    "source": ["semantic_scholar"],
-    "raw": {"id": "paper-07", "DOI": "10.1000/paper-07"},
-    "merged_paper_ids": [],
-    "source_records": []
   }
 ]

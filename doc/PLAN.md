@@ -12,7 +12,7 @@ Design and Implementation of a Literature Trend Analysis and Research Topic Reco
 
 **设计内容简介**
 
-本课题面向科研选题中的“信息分散、趋势不清、选题依据不足”问题，融合 Crossref、OpenAlex、Semantic Scholar 和 arXiv 等开放学术 API，构建一个文献趋势分析与选题辅助平台。系统将多源论文数据统一成标准数据模型，完成论文去重、作者对齐、关键词共现分析、引用网络分析、年度趋势分析和新兴方向识别，最终输出热点方向、核心论文、关键词演化图和可解释的候选选题建议。项目采用 Streamlit 构建原型系统，支持主题检索、数据可视化、图谱展示和报告导出，重点体现“多源数据融合 + 图分析 + 趋势发现 + 选题辅助”的完整闭环。
+本课题面向科研选题中的“信息分散、趋势不清、选题依据不足”问题，融合 Crossref、OpenAlex 和 arXiv 等开放学术 API，构建一个文献趋势分析与选题辅助平台。系统将多源论文数据统一成标准数据模型，完成论文去重、作者对齐、关键词共现分析、引用网络分析、年度趋势分析和新兴方向识别，最终输出热点方向、核心论文、关键词演化图和可解释的候选选题建议。项目采用 React + FastAPI 构建工作台，支持主题检索、数据可视化、图谱展示和报告导出，重点体现“多源数据融合 + 图分析 + 趋势发现 + 选题辅助”的完整闭环。
 
 **达到毕业设计质量标准的条件和措施**
 
@@ -69,7 +69,7 @@ Design and Implementation of a Literature Trend Analysis and Research Topic Reco
         │
         ▼
 多源 API 接入层
-Crossref / OpenAlex / Semantic Scholar / arXiv
+Crossref / OpenAlex / arXiv
         │
         ▼
 数据归一化模块
@@ -96,7 +96,7 @@ Streamlit 可视化平台
    - 支持年份范围选择
 
 2. **多源 API 接入模块**
-   - 分别接入 Crossref、OpenAlex、Semantic Scholar、arXiv
+   - 分别接入 Crossref、OpenAlex、arXiv
    - 每个 API 使用独立 Adapter
    - 统一输出标准数据结构
    - 支持缓存、重试、失败记录
@@ -241,7 +241,7 @@ export_report(result, format) -> file
 |---|---|
 | 1–2 | 需求分析、数据源调研、统一数据模型设计 |
 | 3–4 | 完成 Crossref 和 OpenAlex API 接入与缓存 |
-| 5–6 | 完成 Semantic Scholar 和 arXiv 接入、字段归一化 |
+| 5–6 | 完成 arXiv 接入、三源字段归一化 |
 | 7–8 | 完成论文去重、作者对齐、数据质量检查 |
 | 9–10 | 完成关键词共现、年度趋势、引用网络分析 |
 | 11 | 完成选题建议模块 |
@@ -253,7 +253,7 @@ export_report(result, format) -> file
 
 ## 8. 假设与默认选择
 
-- 默认以英文文献为主，因为 Crossref、OpenAlex、Semantic Scholar 和 arXiv 对英文文献支持最好。
+- 默认以英文文献为主，因为 Crossref、OpenAlex 和 arXiv 对英文文献支持最好。
 - 界面语言采用中文，数据字段允许保留英文。
 - 第一版不接入 CNKI、万方等中文数据库，避免 API 权限和数据结构复杂度影响进度。
 - 第一版不做深度学习模型，只使用统计分析、图分析和文本相似度方法。

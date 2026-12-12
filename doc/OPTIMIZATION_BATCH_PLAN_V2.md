@@ -1,6 +1,6 @@
 # 文脉 V2 优化批次计划
 
-> **执行方式：** Batch 19-28 顺序执行。每个 Batch 使用独立开发智能体，模型 `deepseek-v4.1-flash`，思考档位 `ultra`。分支阶段不开启 Reviewer，后续批次按用户明确要求不创建 Reviewer/子代理。
+> **执行方式：** Batch 19-29 顺序执行。每个 Batch 使用独立开发智能体，模型 `deepseek-v4.1-flash`，思考档位 `ultra`。分支阶段不开启 Reviewer，后续批次按用户明确要求不创建 Reviewer/子代理。
 
 **基线：** `12ad9f6`
 
@@ -178,6 +178,25 @@
 - 先写失败测试：三类方向与证据、相关论文排序/排除/理由、数据不足、稳定排序、API/前端类型。
 - 完整运行 pytest、npm test、typecheck、build、compileall、diff check。
 - 正式 8000 demo 与真实小样本完成方向卡片、证据展开、相关论文和论文范围跳转；保存桌面/移动截图。
+
+## Batch 29：移除 Semantic Scholar，保留三源运行
+
+**目标：** 停止长期 429 的 Semantic Scholar 活动检索，把产品、API 和验收统一到 Crossref、OpenAlex、arXiv 三源，同时保持旧任务可读。
+
+**实现：**
+
+- 活动来源注册、聚合器、PipelineRunner、搜索表单、来源健康、状态图表、demo、CSV/报告和默认配置统一为三源。
+- 删除 Semantic Scholar Adapter、专属测试、S2 Key 请求/环境配置、能力提示和测试 fixture 记录。
+- `/api/capabilities` 只返回 OpenAlex mailto 布尔状态与三源列表；OpenAlex 稳定 User-Agent 和可选 mailto 礼貌池保留。
+- 历史任务/结果中的 `semantic_scholar` 增加 `retired=true` 兼容标记，页面只显示“已停用来源（历史记录）”，不显示旧 429，也不允许重试。
+- `retry-failed` 只收集活动来源；仅历史来源失败时返回不可重试冲突。
+
+**测试与验收：**
+
+- 先写失败测试覆盖三源列表、旧来源拒绝、历史来源兼容、重试过滤、能力接口和启动版本。
+- 完整运行 pytest、npm test、typecheck、build、compileall、diff check、pyflakes 和 vulture。
+- 正式单端口 8000 检索 `software testing`，2021-2026，每源 5 条；确认无 Semantic Scholar 行或对应 429，并保留 OpenAlex 结构化限流路径。
+- 六档视口 × 六视图和真实小样本截图落盘。
 
 ## 调度规则
 

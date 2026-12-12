@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
-$apiVersion = "batch-28"
+$apiVersion = "batch-29"
 $frontendDir = Join-Path $codeRoot "frontend"
 $runtimeDir = Join-Path $codeRoot ".runtime"
 $backendLog = Join-Path $runtimeDir "backend.stdout.log"
@@ -27,7 +27,7 @@ if (-not $Dev -and $StopBackendOnExit) {
 
 function Show-NetworkGuidance {
     param([string]$LogText = "")
-    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|semanticscholar|crossref|openalex|arxiv"
+    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|crossref|openalex|arxiv"
     $localBindFailure = $LogText -match "bind|address already in use|10048|error while attempting to bind"
     Write-Host ""
     Write-Host "网络/端口提示：" -ForegroundColor Yellow

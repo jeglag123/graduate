@@ -46,6 +46,7 @@
 | 26 | 单端口生产运行与分辨率 UI 修复 | DONE | 本批提交 | `npm test` → 47 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 626 passed；单端口六档视口 × 六视图矩阵通过；`compileall`、`git diff --check` → exit 0 |
 | 27 | 上游限流可靠性、来源配置与真实小样本验收 | DONE | 本批提交 | `npm test` → 49 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 634 passed；正式 8000 真实四源小样本 `partial`；`compileall`、`git diff --check` → exit 0 |
 | 28 | 新兴方向、交叉方向与相关论文推荐 | DONE | 本批提交 | `npm test` → 51 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 640 passed；demo 与正式 8000 真实小样本方向/相关论文/论文范围验收通过；`compileall`、`git diff --check` → exit 0 |
+| 29 | 移除 Semantic Scholar，保留三源运行 | DONE | 本批提交 | `npm test` → 54 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 563 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1607,6 +1608,84 @@ exit 0
 - 截图：
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 29：移除 Semantic Scholar，保留三源运行
+
+**状态：** DONE
+
+**完成时间：** 2026-12-13
+
+**基线：** `a38497c`
+
+**实现：**
+
+- 活动来源集中为 Crossref、OpenAlex、arXiv；搜索表单、来源选择、状态图表、CSV/报告、默认 demo 和文档统一为三源。
+- 删除 `src/apis/semantic_scholar.py` 与 `tests/test_semantic_scholar.py`，清理 imports、aggregator fetcher、PipelineRunner 参数分支、S2 Key 字段、配置提示和 fixture 记录。
+- `GET /api/capabilities` 只返回 `openalex_mailto_configured` 与三源 `sources`；OpenAlex mailto 礼貌池和稳定 User-Agent 保留。
+- 历史 `semantic_scholar` 在任务/结果中保留 `retired=true`，前端只显示“已停用来源（历史记录）”和“仅保留历史记录，不再请求或重试”。
+- `retry_failed` 只收集活动来源；仅历史来源失败时返回 `retry_unavailable`，混合失败时过滤历史来源。
+- API/前端版本更新为 `batch-29` / `0.29.0`，验收假服务更新为 `batch-29-acceptance`。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch29_contracts.py`，7 项全部失败：来源注册仍含 S2、旧请求仍被接受、版本仍为 batch-28、历史行无 `retired`、重试未过滤历史来源、适配器文件仍存在。
+- 前端先新增 3 项失败契约，覆盖三源注册、搜索表单移除 S2/引用元数据开关、历史来源显示且不可重试；实现后转绿。
+
+**真实网络与 Web：**
+
+- 正式入口 `http://127.0.0.1:8000`，`/api/health = batch-29/production`，只监听 8000。
+- 任务 `9b8a7bdbf30e4cc097ac4f38029a93c7`：`software testing`，2021-2026，每源 5 条：
+  - Crossref：成功 5 条，约 1.72 ms；
+  - OpenAlex：成功 5 条，约 3.46 ms；
+  - arXiv：成功 5 条，约 1.86 ms；
+  - 任务 `completed`，15 条记录去重为 14 篇。
+- 页面、任务 JSON、能力接口和来源图表不再出现 Semantic Scholar 行或对应 429。
+- 六档视口 × 六视图通过，来源健康固定三行；390px 页面无横向溢出。
+
+**证据：**
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\
+```
+
+**验证：**
+
+```text
+python -m pytest
+563 passed, 1 warning
+
+npm test
+54 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**运行状态：**
+
+- 正式服务：`http://127.0.0.1:8000`，Uvicorn PID `20808`；
+- `/api/health`：`ok / wenmai-api / batch-29 / production`；
+- 5173、8043 未监听。
+
+**后续交接：**
+
+- 继续关注 Crossref/OpenAlex/arXiv 大样本分页、年份覆盖和字段漂移；
+- OpenAlex 仍可能在上游限流，继续使用结构化 `rate_limited` 与可重试来源状态；
+- Streamlit legacy、三源真实语料规模和更多年份窗口仍为后续任务。
 
 **审查记录：**
 

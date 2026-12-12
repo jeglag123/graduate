@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-
-SUPPORTED_SOURCES = ("crossref", "openalex", "semantic_scholar", "arxiv")
+from src.models import SUPPORTED_SOURCES
 
 
 class SearchRequest(BaseModel):
@@ -25,23 +24,7 @@ class SearchRequest(BaseModel):
     limit_per_source: int = 20
     timeout_seconds: float | None = None
     force_refresh: bool = False
-    include_references: bool = True
     include_low_quality: bool = False
-    semantic_scholar_api_key: SecretStr | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def normalize_aliases(cls, value: Any) -> Any:
-        """Accept the short S2 key spelling without exposing it downstream."""
-        if not isinstance(value, dict):
-            return value
-        normalized = dict(value)
-        if (
-            "semantic_scholar_api_key" not in normalized
-            and "s2_api_key" in normalized
-        ):
-            normalized["semantic_scholar_api_key"] = normalized.pop("s2_api_key")
-        return normalized
 
     @field_validator("topic")
     @classmethod
@@ -65,15 +48,10 @@ class SearchRequest(BaseModel):
     def validate_sources(cls, values: list[str]) -> list[str]:
         normalized: list[str] = []
         seen: set[str] = set()
-        aliases = {
-            "semanticscholar": "semantic_scholar",
-            "semantic scholar": "semantic_scholar",
-        }
         for raw in values:
             if not isinstance(raw, str):
                 raise ValueError("数据来源必须是字符串")
             source = raw.strip().casefold().replace("-", "_")
-            source = aliases.get(source, source)
             if source not in SUPPORTED_SOURCES:
                 raise ValueError(
                     f"不支持的数据来源：{raw}；可选值为 "
@@ -113,13 +91,6 @@ class SearchRequest(BaseModel):
             raise ValueError("force_refresh 必须是布尔值")
         return value
 
-    @field_validator("include_references")
-    @classmethod
-    def validate_include_references(cls, value: bool) -> bool:
-        if not isinstance(value, bool):
-            raise ValueError("include_references 必须是布尔值")
-        return value
-
     @field_validator("include_low_quality")
     @classmethod
     def validate_include_low_quality(cls, value: bool) -> bool:
@@ -156,6 +127,7 @@ class SourceProgress(BaseModel):
     retryable: bool = False
     error: str | None = None
     error_code: str | None = None
+    retired: bool = False
 
 
 class JobResponse(BaseModel):
@@ -230,7 +202,4 @@ class CapabilitiesResponse(BaseModel):
     """Public runtime capabilities without credentials."""
 
     openalex_mailto_configured: bool
-    semantic_scholar_key_configured: bool
-    recommended_limit: int
-    anonymous_rate_limit_notice: str
     sources: list[str]

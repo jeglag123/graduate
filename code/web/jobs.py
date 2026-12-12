@@ -10,6 +10,7 @@ import uuid
 from typing import Any, Callable
 
 from src.pipeline import PipelineResult
+from src.models import SUPPORTED_SOURCES
 from src.utils.errors import (
     DeadlineExceededError,
     OperationCancelledError,
@@ -145,21 +146,15 @@ class JobManager:
             limit_per_source=request.limit_per_source,
             timeout_seconds=timeout,
             force_refresh=request.force_refresh,
-            include_references=request.include_references,
+            include_references=False,
             include_low_quality=request.include_low_quality,
             is_demo=False,
-        )
-        api_key = (
-            request.semantic_scholar_api_key.get_secret_value()
-            if request.semantic_scholar_api_key is not None
-            else None
         )
         with self._lock:
             self._save_record(record)
             self._executor.submit(
                 self._execute_job,
                 record.job_id,
-                api_key,
             )
         return record
 
@@ -169,7 +164,7 @@ class JobManager:
             topic="observability resilience security",
             start_year=2023,
             end_year=2024,
-            sources=["crossref", "openalex", "semantic_scholar", "arxiv"],
+            sources=list(SUPPORTED_SOURCES),
             limit_per_source=20,
             timeout_seconds=self.default_timeout_seconds,
             force_refresh=False,
@@ -196,6 +191,7 @@ class JobManager:
                 source.source
                 for source in parent.sources
                 if source.status == "failed"
+                and source.source in SUPPORTED_SOURCES
             ]
             if not retry_sources:
                 raise JobRetryConflictError(
@@ -331,7 +327,6 @@ class JobManager:
     def _execute_job(
         self,
         job_id: str,
-        api_key: str | None,
     ) -> None:
         record = self._begin_running(job_id)
         if record is None:
@@ -339,9 +334,8 @@ class JobManager:
         context = self._context_for_record(
             record,
             is_demo=False,
-            api_key=api_key,
         )
-        self._run_context(context, secret=api_key)
+        self._run_context(context)
 
     def _execute_demo(self, job_id: str) -> None:
         record = self._begin_running(job_id)
@@ -350,7 +344,6 @@ class JobManager:
         context = self._context_for_record(
             record,
             is_demo=True,
-            api_key=None,
         )
         self._run_context(context)
 
@@ -365,7 +358,6 @@ class JobManager:
         context = self._context_for_record(
             record,
             is_demo=record.is_demo,
-            api_key=None,
             retry_snapshot=snapshot,
         )
         self._run_context(context)
@@ -375,7 +367,6 @@ class JobManager:
         record: JobRecord,
         *,
         is_demo: bool,
-        api_key: str | None,
         retry_snapshot: dict[str, Any] | None = None,
     ) -> JobExecutionContext:
         return JobExecutionContext(
@@ -390,7 +381,6 @@ class JobManager:
             include_references=record.include_references,
             include_low_quality=record.include_low_quality,
             is_demo=is_demo,
-            api_key=api_key,
             report_dir=self.store.report_dir(record.job_id),
             _manager=self,
             _deadline=time.monotonic() + record.timeout_seconds,
@@ -402,8 +392,6 @@ class JobManager:
     def _run_context(
         self,
         context: JobExecutionContext,
-        *,
-        secret: str | None = None,
     ) -> None:
         timer = threading.Timer(
             context.timeout_seconds,
@@ -424,7 +412,7 @@ class JobManager:
         except OperationCancelledError:
             self.cancel(context.job_id)
         except Exception as exc:
-            error_code, message = classify_exception(exc, secret)
+            error_code, message = classify_exception(exc)
             self._fail_job(context.job_id, message, error_code)
         finally:
             timer.cancel()

@@ -17,7 +17,6 @@ from src.apis import (
     fetch_arxiv_papers,
     fetch_crossref_papers,
     fetch_openalex_papers,
-    fetch_semantic_scholar_papers,
 )
 from src.models import Citation, Paper
 from src.pipeline import PipelineResult, run_pipeline
@@ -38,7 +37,6 @@ from web.schemas import SUPPORTED_SOURCES
 DEFAULT_FETCHERS = {
     "crossref": fetch_crossref_papers,
     "openalex": fetch_openalex_papers,
-    "semantic_scholar": fetch_semantic_scholar_papers,
     "arxiv": fetch_arxiv_papers,
 }
 DEFAULT_DEMO_FIXTURE_DIR = (
@@ -305,7 +303,6 @@ class PipelineRunner:
                             raise
                         error_code, message = classify_exception(
                             exc,
-                            context.api_key,
                         )
                         result = SourceFetchResult(
                             source=source,
@@ -448,27 +445,13 @@ def _invoke_fetcher(
     if _supports_keyword(fetcher, "stop_requested"):
         kwargs["stop_requested"] = context.cancel_requested
     if _supports_keyword(fetcher, "max_retries"):
-        kwargs["max_retries"] = (
-            1 if source == "semantic_scholar" else 0
-        )
+        kwargs["max_retries"] = 0
     if _supports_keyword(fetcher, "retry_delay"):
-        kwargs["retry_delay"] = (
-            max(0.01, min(1.0, remaining_seconds / 4))
-            if source == "semantic_scholar"
-            else 0
-        )
+        kwargs["retry_delay"] = 0
     if _supports_keyword(fetcher, "force_refresh"):
         kwargs["force_refresh"] = context.force_refresh
     elif context.force_refresh:
         raise ValidationError(f"{source} 执行器不支持 force_refresh")
-    if source == "semantic_scholar" and context.api_key is not None:
-        if _supports_keyword(fetcher, "api_key"):
-            kwargs["api_key"] = context.api_key
-    if source == "semantic_scholar" and _supports_keyword(
-        fetcher,
-        "include_references",
-    ):
-        kwargs["include_references"] = context.include_references
     return fetcher(
         context.topic,
         context.start_year,

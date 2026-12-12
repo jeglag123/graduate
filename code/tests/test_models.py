@@ -15,7 +15,7 @@ def roundtrip_json(value):
 
 @pytest.mark.parametrize(
     "source",
-    ["crossref", "openalex", "semantic_scholar", "arxiv"],
+    ["crossref", "openalex", "arxiv"],
 )
 def test_paper_preserves_supported_api_source(source):
     paper = Paper(

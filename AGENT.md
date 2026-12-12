@@ -104,7 +104,7 @@
 
 ### 阶段 1：数据采集与统一模型
 
-- 接入 Crossref、OpenAlex、Semantic Scholar、arXiv；
+- 接入 Crossref、OpenAlex、arXiv；
 - 建立统一 `Paper / Author / Venue / Keyword / Citation` 模型；
 - 支持缓存、重试、来源记录；
 - 完成基础去重。

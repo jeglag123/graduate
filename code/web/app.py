@@ -11,7 +11,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from src.apis.openalex import openalex_capabilities
-from src.apis.semantic_scholar import semantic_scholar_capabilities
 from web.jobs import (
     JobManager,
     JobNotFoundError,
@@ -28,7 +27,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-28"
+API_VERSION = "batch-29"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
@@ -106,7 +105,6 @@ def create_app(
         sources = getattr(runner, "source_names", [])
         return {
             **openalex_capabilities(),
-            **semantic_scholar_capabilities(),
             "sources": list(sources) if isinstance(sources, list) else [],
         }
 
@@ -261,8 +259,6 @@ def _validation_errors(exc: RequestValidationError) -> list[dict[str, str]]:
         ]
         field = ".".join(location) or "request"
         message = _translate_validation_message(item, field)
-        if field == "semantic_scholar_api_key":
-            message = "Semantic Scholar Key 格式无效"
         errors.append(
             {
                 "field": field,

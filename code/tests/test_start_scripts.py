@@ -86,9 +86,9 @@ def test_start_health_requires_wenmai_service(service, expected):
 @pytest.mark.parametrize(
     ("version", "runtime", "expected"),
     [
-        ("batch-28", "production", True),
+        ("batch-29", "production", True),
         ("batch-25", "production", False),
-        ("batch-28", "acceptance", False),
+        ("batch-29", "acceptance", False),
     ],
 )
 def test_start_health_requires_version_and_production_runtime(
@@ -114,7 +114,7 @@ def test_start_health_requires_version_and_production_runtime(
         command = (
             f". '{HEALTH_SCRIPT}'; "
             "if (Test-WenmaiBackendHealth "
-            f"-Port {server.server_port} -ExpectedVersion 'batch-28') "
+            f"-Port {server.server_port} -ExpectedVersion 'batch-29') "
             "{ exit 0 } else { exit 1 }"
         )
         completed = subprocess.run(

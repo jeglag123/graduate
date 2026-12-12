@@ -11,7 +11,14 @@ from typing import Any
 import networkx as nx
 
 from src.analysis import graph_to_edge_table, graph_to_node_table
-from src.models import Author, Citation, Keyword, Paper, Venue
+from src.models import (
+    Author,
+    Citation,
+    Keyword,
+    Paper,
+    Venue,
+    is_retired_source,
+)
 from src.pipeline import PipelineResult
 from src.processing import empty_quality_report
 
@@ -104,6 +111,7 @@ def serialize_source_progress(source: Any) -> dict[str, Any]:
         "retryable": bool(getattr(source, "retryable", False)),
         "error": getattr(source, "error", None),
         "error_code": getattr(source, "error_code", None),
+        "retired": is_retired_source(source.source),
     }
 
 
@@ -238,6 +246,7 @@ def serialize_pipeline_result(
                     if source in source_results
                     else None
                 ),
+                "retired": is_retired_source(source),
             }
             for source in sorted(
                 set(result.source_counts)
@@ -657,6 +666,9 @@ def _normalize_legacy_sources(payload: dict[str, Any]) -> None:
         normalized.setdefault("elapsed_ms", 0.0)
         normalized.setdefault("retryable", False)
         normalized.setdefault("error_code", None)
+        normalized["retired"] = is_retired_source(
+            str(normalized.get("source", ""))
+        )
         normalized_sources.append(normalized)
     payload["sources"] = normalized_sources
 

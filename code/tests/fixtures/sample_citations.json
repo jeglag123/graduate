@@ -10,11 +10,5 @@
     "source_paper_id": "paper-02",
     "target_paper_id": "paper-05",
     "source": "openalex"
-  },
-  {
-    "citation_id": "citation-03",
-    "source_paper_id": "paper-06-openalex",
-    "target_paper_id": "paper-07",
-    "source": "openalex"
   }
 ]

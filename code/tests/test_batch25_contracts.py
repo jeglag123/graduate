@@ -21,7 +21,6 @@ ACCEPTANCE_SERVER_PATH = CODE_DIR / "scripts" / "batch23_acceptance_server.py"
 SUPPORTED_SOURCES = [
     "crossref",
     "openalex",
-    "semantic_scholar",
     "arxiv",
 ]
 
@@ -143,17 +142,17 @@ def test_production_health_is_batch25_and_identifies_runtime(tmp_path):
             "version": API_VERSION,
             "runtime": "production",
         }
-        assert API_VERSION == "batch-28"
+        assert API_VERSION == "batch-29"
     finally:
         manager.shutdown()
 
 
-def test_capabilities_lists_the_four_registered_production_fetchers(
+def test_capabilities_lists_the_three_registered_production_fetchers(
     monkeypatch,
     tmp_path,
 ):
-    secret = "batch25-secret-never-exposed"
-    monkeypatch.setenv("S2_API_KEY", secret)
+    secret = "batch29-mailto-never-exposed"
+    monkeypatch.setenv("OPENALEX_MAILTO", secret)
     manager = JobManager(
         data_dir=tmp_path / "jobs",
         runner=PipelineRunner(),
@@ -169,6 +168,8 @@ def test_capabilities_lists_the_four_registered_production_fetchers(
 
         assert response.status_code == 200
         assert response.json()["sources"] == SUPPORTED_SOURCES
+        assert response.json()["openalex_mailto_configured"] is True
+        assert "semantic_scholar" not in response.text
         assert secret not in response.text
     finally:
         manager.shutdown()
@@ -190,7 +191,7 @@ def test_acceptance_app_can_identify_itself_without_changing_service_name(
         create_app(
             job_manager=manager,
             static_dir=tmp_path / "static",
-            api_version="batch-28-acceptance",
+            api_version="batch-29-acceptance",
             runtime_role="acceptance",
         )
     )
@@ -200,7 +201,7 @@ def test_acceptance_app_can_identify_itself_without_changing_service_name(
 
         assert payload["service"] == "wenmai-api"
         assert payload["runtime"] == "acceptance"
-        assert payload["version"] == "batch-28-acceptance"
+        assert payload["version"] == "batch-29-acceptance"
         assert capabilities["sources"] == ["crossref", "openalex"]
     finally:
         manager.shutdown()

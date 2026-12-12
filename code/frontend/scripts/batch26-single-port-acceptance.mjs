@@ -17,15 +17,15 @@ const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const OUTPUT_DIR =
-  process.env.WENMAI_BATCH28_OUTPUT ??
+  process.env.WENMAI_BATCH29_OUTPUT ??
   path.resolve(
     "C:\\Users\\JJ\\.codex",
     "visualizations",
     "2026",
     "12",
     "12",
-    "01a26aa1-621e-7cf2-8b32-c2a5c5195b0f",
-    "batch28",
+    "01a26ae9-f2f0-72e2-bf51-0a60153b838b",
+    "batch29",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -60,14 +60,13 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-28",
+    version: "batch-29",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
   assert.deepEqual(report.capabilities.sources, [
     "crossref",
     "openalex",
-    "semantic_scholar",
     "arxiv",
   ]);
 
@@ -178,12 +177,12 @@ async function main() {
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch28-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch29-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 28 single-port acceptance passed: ` +
+      `Batch 29 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }
@@ -519,7 +518,7 @@ async function checkViewportLayout(page, viewId) {
   assert.ok(result.tabMinHeight >= 40);
   assert.ok(result.pageScrollWidth <= result.viewportWidth + 1);
   assert.ok(result.sourceHealth);
-  assert.ok(result.sourceHealth.rowCount >= 4);
+  assert.ok(result.sourceHealth.rowCount >= 3);
   assert.equal(result.sourceHealth.rowsOutside, 0);
   assert.ok(
     result.sourceHealth.scrollWidth <=

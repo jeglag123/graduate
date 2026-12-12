@@ -32,7 +32,6 @@ from src.visualization import (
 SOURCE_LABELS = {
     "crossref": "Crossref",
     "openalex": "OpenAlex",
-    "semantic_scholar": "Semantic Scholar",
     "arxiv": "arXiv",
 }
 STATUS_LABELS = {

@@ -16,11 +16,6 @@ from .openalex import (
     openalex_capabilities,
     openalex_mailto_configured,
 )
-from .semantic_scholar import (
-    fetch_semantic_scholar_papers,
-    semantic_scholar_capabilities,
-    semantic_scholar_key_configured,
-)
 
 __all__ = [
     "CitationExtractionResult",
@@ -35,7 +30,4 @@ __all__ = [
     "fetch_openalex_papers",
     "openalex_capabilities",
     "openalex_mailto_configured",
-    "fetch_semantic_scholar_papers",
-    "semantic_scholar_capabilities",
-    "semantic_scholar_key_configured",
 ]

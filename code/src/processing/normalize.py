@@ -16,8 +16,6 @@ from src.utils.errors import ValidationError
 _SOURCE_ALIASES = {
     "crossref": "crossref",
     "openalex": "openalex",
-    "semantic_scholar": "semantic_scholar",
-    "semanticscholar": "semantic_scholar",
     "arxiv": "arxiv",
 }
 _YEAR_STRING_PATTERN = re.compile(
@@ -162,19 +160,12 @@ def _extract_year(raw: dict[str, Any], source: str) -> int | None:
             raw.get("year"),
             raw.get("published"),
         )
-    elif source == "arxiv":
+    else:
         candidates = (
             raw.get("published"),
             raw.get("updated"),
             raw.get("year"),
             raw.get("publication_date"),
-        )
-    else:
-        candidates = (
-            raw.get("year"),
-            raw.get("publication_date"),
-            raw.get("publicationDate"),
-            raw.get("published"),
         )
 
     for candidate in candidates:
@@ -270,12 +261,6 @@ def _extract_venue(raw: dict[str, Any], source: str) -> str | None:
             or _nested_text(raw, "host_venue", "display_name")
             or _first_text(raw.get("venue"))
         )
-    if source == "semantic_scholar":
-        return (
-            _first_text(raw.get("venue"))
-            or _nested_text(raw, "publicationVenue", "name")
-            or _nested_text(raw, "journal", "name")
-        )
     if source == "arxiv":
         return (
             _first_text(raw.get("journal_ref"))
@@ -290,12 +275,6 @@ def _extract_keywords(raw: dict[str, Any], source: str) -> list[str]:
         candidate_values = [raw.get("subject")]
     elif source == "openalex":
         candidate_values = [raw.get("keywords")]
-    elif source == "semantic_scholar":
-        candidate_values = [
-            raw.get("fieldsOfStudy"),
-            raw.get("s2FieldsOfStudy"),
-            raw.get("keywords"),
-        ]
     else:
         candidate_values = [
             raw.get("categories"),
@@ -412,8 +391,6 @@ def _build_paper_id(
 def _source_identifier(raw: dict[str, Any], source: str) -> str | None:
     if source == "openalex":
         return _openalex_identifier(raw.get("id"))
-    if source == "semantic_scholar":
-        return _first_text(raw.get("paperId")) or _first_text(raw.get("paper_id"))
     if source == "arxiv":
         return _arxiv_identifier(raw.get("id"))
     return _first_text(raw.get("paper_id"))

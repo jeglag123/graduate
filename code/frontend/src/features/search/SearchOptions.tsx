@@ -1,6 +1,5 @@
 import type { RefObject } from "react";
 import {
-  FileSearch,
   RefreshCw,
   SlidersHorizontal,
   Timer,
@@ -115,29 +114,6 @@ export function SearchOptions({
         <label className="flex min-h-[58px] cursor-pointer items-start gap-3 rounded-[7px] border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong focus-within:ring-2 focus-within:ring-accent/25">
           <input
             type="checkbox"
-            checked={value.includeReferences}
-            onChange={(event) =>
-              update("includeReferences", event.target.checked)
-            }
-            className="mt-1 h-4 w-4 accent-accent"
-          />
-          <span>
-            <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
-              <FileSearch
-                size={13}
-                strokeWidth={1.8}
-                aria-hidden="true"
-              />
-              引用元数据
-            </span>
-            <span className="mt-1 block text-[11px] leading-5 text-ink-muted">
-              会请求 Semantic Scholar 嵌套引用；关闭可降低成本。
-            </span>
-          </span>
-        </label>
-        <label className="flex min-h-[58px] cursor-pointer items-start gap-3 rounded-[7px] border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong focus-within:ring-2 focus-within:ring-accent/25">
-          <input
-            type="checkbox"
             name="includeLowQuality"
             checked={value.includeLowQuality}
             onChange={(event) =>
@@ -161,7 +137,7 @@ export function SearchOptions({
         </label>
       </div>
       <p className="text-[11px] leading-5 text-ink-faint">
-        引用元数据会增加响应体和外部请求耗时；关闭后仍可查看其他分析，但引用图可能为空。
+        引用关系来自 Crossref 与 OpenAlex 的响应字段；缺失时仍可查看其他分析。
       </p>
       </div>
     </details>

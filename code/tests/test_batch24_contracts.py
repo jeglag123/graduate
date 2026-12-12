@@ -16,7 +16,6 @@ from src.apis import (
     fetch_arxiv_papers,
     fetch_crossref_papers,
     fetch_openalex_papers,
-    fetch_semantic_scholar_papers,
 )
 from src.models import Citation, Paper
 from src.pipeline import run_pipeline
@@ -500,28 +499,6 @@ def _openalex_response() -> DummyResponse:
     )
 
 
-def _semantic_scholar_response() -> DummyResponse:
-    return DummyResponse(
-        200,
-        {
-            "total": 2,
-            "offset": 0,
-            "next": 1,
-            "data": [
-                {
-                    "paperId": "a" * 40,
-                    "title": "Adapter paper",
-                    "year": 2024,
-                    "venue": "Journal",
-                    "authors": [{"name": "Ada Lovelace"}],
-                    "externalIds": {"DOI": "10.1000/adapter-3"},
-                    "citationCount": 1,
-                }
-            ],
-        },
-    )
-
-
 def _arxiv_response() -> DummyResponse:
     return DummyResponse(
         200,
@@ -555,11 +532,6 @@ def _adapter_cases() -> list[
             fetch_openalex_papers,
             {},
             _openalex_response,
-        ),
-        (
-            fetch_semantic_scholar_papers,
-            {"api_key": None},
-            _semantic_scholar_response,
         ),
         (
             fetch_arxiv_papers,
@@ -614,11 +586,7 @@ def test_adapters_do_not_retry_after_cancellation(
     extra,
     response_factory,
 ):
-    first_response = (
-        DummyResponse(500, {})
-        if fetcher is not fetch_semantic_scholar_papers
-        else DummyResponse(429, {}, headers={"Retry-After": "0"})
-    )
+    first_response = DummyResponse(500, {})
     session = RecordingSession([first_response])
 
     def stop_requested() -> bool:
@@ -662,11 +630,6 @@ def test_adapters_do_not_retry_after_cancellation(
             fetch_openalex_papers,
             {},
             _openalex_response,
-        ),
-        (
-            fetch_semantic_scholar_papers,
-            {"api_key": None},
-            _semantic_scholar_response,
         ),
     ],
 )
@@ -793,7 +756,7 @@ def test_api_fingerprint_advances_to_batch25(tmp_path):
     try:
         response = client.get("/api/health")
         assert response.status_code == 200
-        assert response.json()["version"] == "batch-28"
+        assert response.json()["version"] == "batch-29"
         assert response.json()["runtime"] == "production"
     finally:
         manager.shutdown()

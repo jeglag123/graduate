@@ -57,8 +57,7 @@ doc/
 
 1. Crossref
 2. OpenAlex
-3. Semantic Scholar
-4. arXiv
+3. arXiv
 
 可选扩展：
 

@@ -341,7 +341,6 @@ def test_result_api_exposes_typed_direction_recommendations_without_raw_data(
             sources=["crossref"],
             limit_per_source=20,
             timeout_seconds=3,
-            include_references=False,
         )
     )
     try:

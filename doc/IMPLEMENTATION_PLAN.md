@@ -13,7 +13,7 @@
 
 ## 1. 目标
 
-实现一个基于 Crossref、OpenAlex、Semantic Scholar 和 arXiv 的文献趋势分析与选题辅助平台。系统必须完成：
+实现一个基于 Crossref、OpenAlex 和 arXiv 的文献趋势分析与选题辅助平台。系统必须完成：
 
 1. 多源论文采集；
 2. 数据统一建模；
@@ -85,7 +85,7 @@ Paper(
 
 **验收标准**
 
-1. 能表示 Crossref、OpenAlex、Semantic Scholar、arXiv 四类数据；
+1. 能表示 Crossref、OpenAlex、arXiv 三类活动数据，并兼容旧记录来源；
 2. 缺失字段不会导致程序崩溃；
 3. 所有模型可序列化为 JSON；
 4. `Paper` 的 `source` 字段可追溯。
@@ -147,26 +147,23 @@ fetch_openalex_papers(topic, start_year, end_year, limit) -> list[Paper]
 
 ---
 
-### 任务 4：Semantic Scholar 与 arXiv 接入
+### 任务 4：arXiv 接入
 
 **目标**
 
-扩展另外两个数据源，提高数据覆盖度。
+扩展 arXiv 数据源，与 Crossref、OpenAlex 组成三源活动检索。
 
 **涉及文件**
 
-- `code/src/apis/semantic_scholar.py`
 - `code/src/apis/arxiv.py`
-- `code/tests/test_semantic_scholar.py`
 - `code/tests/test_arxiv.py`
 
 **验收标准**
 
-1. Semantic Scholar 能返回高被引论文和引用信息；
-2. arXiv 能返回预印本信息；
-3. 四个 API 的输出结构一致；
-4. API 失败时能明确记录错误；
-5. 每个数据源的覆盖率可统计。
+1. arXiv 能返回预印本信息；
+2. 三个活动 API 的输出结构一致；
+3. API 失败时能明确记录错误；
+4. 每个活动数据源的覆盖率可统计。
 
 ---
 

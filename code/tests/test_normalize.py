@@ -83,36 +83,6 @@ def test_normalizes_openalex_nested_fields_and_doi_url():
     assert paper.raw == raw
 
 
-def test_normalizes_semantic_scholar_camel_case_fields():
-    raw = {
-        "paperId": "S2-123",
-        "externalIds": {"DOI": " 10.7777/SEMANTIC "},
-        "title": "Offline Metadata Normalization",
-        "year": 2022,
-        "venue": " Example Conference ",
-        "authors": [{"authorId": "A1", "name": " Carol Lee "}],
-        "fieldsOfStudy": ["Computer Science", " Software Engineering "],
-        "abstract": " Normalization details. ",
-        "citationCount": 31,
-    }
-
-    paper = normalize_paper(raw, "semantic_scholar")
-
-    assert paper == Paper(
-        paper_id="semantic_scholar:10.7777/semantic",
-        doi="10.7777/semantic",
-        title="Offline Metadata Normalization",
-        year=2022,
-        venue="Example Conference",
-        authors=["Carol Lee"],
-        keywords=["computer science", "software engineering"],
-        abstract="Normalization details.",
-        citation_count=31,
-        source=["semantic_scholar"],
-        raw=raw,
-    )
-
-
 def test_normalizes_arxiv_dates_authors_and_categories():
     raw = {
         "id": "https://arxiv.org/abs/2401.00001v2",
@@ -166,7 +136,7 @@ def test_converts_convertible_years_and_keeps_unknown_years_as_none(
         "authors": [],
     }
 
-    paper = normalize_paper(raw, "semantic_scholar")
+    paper = normalize_paper(raw, "arxiv")
 
     assert paper.year == expected
 
@@ -194,18 +164,6 @@ def test_converts_convertible_years_and_keeps_unknown_years_as_none(
             },
         ),
         (
-            "semantic_scholar",
-            {
-                "paperId": "S2-SHARED",
-                "title": "Shared normalization",
-                "year": 0,
-                "fieldsOfStudy": [
-                    "Reliable Systems",
-                    "RELIABLE SYSTEMS",
-                ],
-            },
-        ),
-        (
             "arxiv",
             {
                 "id": "2401.99999",
@@ -225,19 +183,6 @@ def test_all_sources_share_year_and_keyword_normalization(source, raw):
 
     assert paper.year is None
     assert paper.keywords == ["reliable systems"]
-
-
-def test_semantic_scholar_keywords_fall_back_when_primary_list_is_empty():
-    raw = {
-        "paperId": "S2-KEYWORDS",
-        "title": "Keyword fallback",
-        "fieldsOfStudy": [],
-        "s2FieldsOfStudy": [{"category": "Artificial Intelligence"}],
-    }
-
-    paper = normalize_paper(raw, "semantic_scholar")
-
-    assert paper.keywords == ["artificial intelligence"]
 
 
 def test_arxiv_keywords_fall_back_when_categories_are_empty():
@@ -304,7 +249,7 @@ def test_cleans_anomalous_optional_fields_without_mutating_raw():
     }
     original = deepcopy(raw)
 
-    paper = normalize_paper(raw, "Semantic Scholar")
+    paper = normalize_paper(raw, "arxiv")
 
     assert paper.doi is None
     assert paper.year is None
@@ -313,7 +258,7 @@ def test_cleans_anomalous_optional_fields_without_mutating_raw():
     assert paper.keywords == ["topic one"]
     assert paper.abstract is None
     assert paper.citation_count == 0
-    assert paper.source == ["semantic_scholar"]
+    assert paper.source == ["arxiv"]
     assert paper.raw == original
     assert raw == original
 

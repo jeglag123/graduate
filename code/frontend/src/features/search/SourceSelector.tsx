@@ -31,7 +31,7 @@ export function SourceSelector({
           数据来源 <span className="text-danger">*</span>
         </span>
         <span className="text-[11px] font-normal text-ink-faint">
-          已选 {selectedSources.length}/4
+          已选 {selectedSources.length}/{SOURCE_DEFINITIONS.length}
         </span>
       </legend>
       <div className="grid gap-2 sm:grid-cols-2">

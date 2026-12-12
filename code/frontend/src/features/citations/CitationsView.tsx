@@ -63,7 +63,7 @@ export function CitationsView({ result, jobId }: CitationsViewProps) {
   const topDiagnostic = diagnostics[0] ?? null;
   const emptyMessage = topDiagnostic
     ? `${topDiagnostic.explanation} ${topDiagnostic.suggestion}`
-    : "引用记录未匹配到当前结果集中的论文。可扩大每源返回上限、增加数据来源，或启用 Semantic Scholar 引用元数据。";
+    : "引用记录未匹配到当前结果集中的论文。可扩大每源返回上限或增加数据来源。";
   const colorForNode = useCallback((node: GraphNode) => {
     const incoming = Number(node.in_degree) || 0;
     const outgoing = Number(node.out_degree) || 0;

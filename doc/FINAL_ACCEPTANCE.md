@@ -1,5 +1,81 @@
 # 最终验收记录
 
+## Batch 29 移除 Semantic Scholar，保留三源运行
+
+**验收日期：** 2026-12-13
+
+**基线：** `a38497c`
+
+**API / 前端版本：** `batch-29` / `0.29.0`
+
+### 三源契约
+
+- 活动来源固定为 Crossref、OpenAlex、arXiv；搜索表单显示“已选 3/3”。
+- 删除 `src/apis/semantic_scholar.py`、`tests/test_semantic_scholar.py` 和旧请求密钥配置。
+- `/api/capabilities` 只返回 `openalex_mailto_configured` 与三源 `sources`。
+- 历史任务中的 `semantic_scholar` 显示为“已停用来源（历史记录）”，并标记 `retired=true`；不进入新检索、状态图表或失败来源重试。
+- OpenAlex 稳定 User-Agent、可选 `OPENALEX_MAILTO`、结构化 429 和部分来源失败处理保留。
+
+### 真实小样本
+
+通过正式 `http://127.0.0.1:8000` 检索 `software testing`，2021-2026，每源 5 条，任务 `9b8a7bdbf30e4cc097ac4f38029a93c7`：
+
+| 来源 | 状态 | 抓取 | 耗时 |
+|---|---|---:|---:|
+| Crossref | success | 5 | 1.721 ms |
+| OpenAlex | success | 5 | 3.457 ms |
+| arXiv | success | 5 | 1.861 ms |
+
+- 任务 `completed`，15 条记录去重为 14 篇。
+- 页面、任务 JSON、能力接口和来源图表均不再出现 Semantic Scholar 行或对应 429。
+- 方向 6 个，覆盖 `emerging`、`bridging`、`foundational`，相关论文 25 条。
+
+### Web 验收
+
+- 正式 8000 单端口完成离线 demo 六视图、深链刷新、趋势 CSV 和方向论文范围检查。
+- 1440×900、1280×800、1160×800、1024×768、768×1024、390×844 六档视口 × 六视图通过。
+- 来源健康在所有视口固定三行，无越界；390px 页面 `scrollWidth == clientWidth == 390`。
+- 真实 1440×900 概览截图明确显示 Crossref、OpenAlex、arXiv 三行来源健康。
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\
+```
+
+主要截图：
+
+- `batch29-live/software-testing-overview-1440x900.png`
+- `batch29-live/software-testing-directions-1440x900.png`
+- `batch29-live/software-testing-directions-390x844.png`
+- `batch29/1160x800-overview.png`
+- `batch29/1024x768-overview.png`
+
+### 自动化验证
+
+```text
+python -m pytest
+563 passed, 1 warning
+
+npm test
+54 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**审查边界：** 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
 ## Batch 28 新兴方向、交叉方向与相关论文推荐
 
 **验收日期：** 2026-12-12

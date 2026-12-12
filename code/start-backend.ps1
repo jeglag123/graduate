@@ -11,7 +11,7 @@ $apiVersion = "batch-28"
 
 function Show-NetworkGuidance {
     param([string]$LogText = "")
-    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|semanticscholar|crossref|openalex|arxiv"
+    $externalFailure = $LogText -match "api\.|HTTPSConnectionPool|NewConnectionError|crossref|openalex|arxiv"
     $localBindFailure = $LogText -match "bind|address already in use|10048|error while attempting to bind"
     Write-Host ""
     Write-Host "网络/端口提示：" -ForegroundColor Yellow

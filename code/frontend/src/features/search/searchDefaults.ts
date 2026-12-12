@@ -6,11 +6,10 @@ export function createDefaultSearchDraft(): SearchDraft {
     topic: "",
     startYear: String(currentYear - 5),
     endYear: String(currentYear),
-    sources: ["crossref", "openalex", "semantic_scholar", "arxiv"],
+    sources: ["crossref", "openalex", "arxiv"],
     limitPerSource: "20",
     timeoutSeconds: "30",
     forceRefresh: false,
-    includeReferences: true,
     includeLowQuality: false,
   };
 }

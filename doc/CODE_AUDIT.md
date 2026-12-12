@@ -1,5 +1,30 @@
 # 代码结构与运行入口审计
 
+## Batch 29 三源运行结构审计
+
+**审计日期：** 2026-12-13
+
+**基线：** `a38497c`
+
+- 活动来源只在 `src/models/__init__.py` 定义一次：`SUPPORTED_SOURCES=("crossref","openalex","arxiv")`；模型、Web schema、aggregator、PipelineRunner 和旧 Streamlit 入口共同复用该顺序。
+- 删除 `src/apis/semantic_scholar.py` 与 `tests/test_semantic_scholar.py`；`src/apis/__init__.py`、aggregator、normalizer、author align、quality 和 legacy chart 不再导入或映射该适配器。
+- `web/schemas.SearchRequest` 只接受活动来源，旧 `semantic_scholar_api_key` 字段因 `extra="forbid"` 被拒绝；`/api/capabilities` 只保留 OpenAlex mailto 布尔状态和三源列表。
+- `RETIRED_SOURCES` 与 `is_retired_source()` 只承担旧任务/旧结果兼容；来源进度、结果来源和旧结果规范化都写入 `retired`，前端据此显示“已停用来源（历史记录）”。
+- `JobManager.retry_failed()` 只收集 `SUPPORTED_SOURCES` 中的失败来源；仅有历史失败来源时返回 `retry_unavailable`，混合失败时不会创建已停用执行器请求。
+- 前端 `SourceDefinition` 拆成活动注册表和单个历史展示定义；搜索表单、来源选择器、状态图表只使用活动三源，历史行由专用文案与中性徽标处理。
+- 离线 fixture 删除旧来源记录及其关联引用，demo 默认来源、报告和来源 CSV 与在线三源路径一致。
+- OpenAlex 的稳定 User-Agent、可选 `OPENALEX_MAILTO` 和结构化限流错误未改变。
+
+### 验证
+
+- `python -m pytest`：563 passed，1 个既有 Starlette/httpx 弃用警告；
+- `npm test`：54 passed；
+- `npm run typecheck`、`npm run build`：exit 0；
+- `python -m compileall src web app.py`：exit 0；
+- `pyflakes`、`vulture`、`git diff --check`：通过；
+- 正式 8000 真实三源小样本：15 条记录、14 篇去重论文，任务 `completed`；
+- 六档视口 × 六视图通过，来源健康固定三行；390px 无页面横向溢出。
+
 ## Batch 28 方向推荐结构审计
 
 **审计日期：** 2026-12-12
@@ -244,7 +269,7 @@ Batch 23 没有发现可安全删除的 Python 生产模块。真正可删除的
 
 1. 保留 `web/jobs.py` 的公共导入兼容面，直到外部脚本迁移完成。
 2. 保留 Streamlit legacy 一个明确发布周期，再整体移除依赖与测试。
-3. `semantic_scholar_api_key` 继续只作为请求 SecretStr 或环境变量使用，不进入 URL、缓存键或持久化结果。
+3. Semantic Scholar 不再作为活动来源；仅保留历史结果展示和重试过滤，不恢复请求字段、环境变量或执行器。
 4. 真实外部 API 的限流、断网和字段漂移仍需在非受限网络复验；本轮假 fetcher 通过不等于真实联网通过。
 
 ## 浏览器审计入口

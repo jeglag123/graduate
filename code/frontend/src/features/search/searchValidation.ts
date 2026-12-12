@@ -70,7 +70,6 @@ export function fieldToErrorField(
     limitPerSource: "limit",
     timeoutSeconds: "timeout",
     forceRefresh: null,
-    includeReferences: null,
     includeLowQuality: null,
   };
   return map[field] ?? null;
@@ -87,7 +86,6 @@ export function draftToSearchRequest(
     limit_per_source: Number(draft.limitPerSource),
     timeout_seconds: Number(draft.timeoutSeconds),
     force_refresh: draft.forceRefresh,
-    include_references: draft.includeReferences,
     include_low_quality: draft.includeLowQuality,
   };
 }

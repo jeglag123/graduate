@@ -14,7 +14,6 @@ from urllib.parse import unquote, urlparse
 from src.apis.arxiv import fetch_arxiv_papers
 from src.apis.crossref import fetch_crossref_papers
 from src.apis.openalex import fetch_openalex_papers
-from src.apis.semantic_scholar import fetch_semantic_scholar_papers
 from src.models import Citation, Paper, SUPPORTED_SOURCES
 from src.processing import (
     DeduplicateResult,
@@ -216,7 +215,6 @@ class CitationExtractionResult:
 DEFAULT_SOURCE_FETCHERS: dict[str, SourceFetcher] = {
     "crossref": fetch_crossref_papers,
     "openalex": fetch_openalex_papers,
-    "semantic_scholar": fetch_semantic_scholar_papers,
     "arxiv": fetch_arxiv_papers,
 }
 
@@ -353,8 +351,6 @@ def _validate_inputs(
             "_",
             source.strip().casefold(),
         )
-        if canonical == "semanticscholar":
-            canonical = "semantic_scholar"
         if canonical not in SUPPORTED_SOURCES:
             raise ValidationError(f"unsupported source: {source}")
         if canonical not in seen:
@@ -701,11 +697,6 @@ def _reference_values(
     if source == "crossref":
         values = raw.get("reference")
         return values if isinstance(values, list) else []
-    if source == "semantic_scholar":
-        values = raw.get("references")
-        if not isinstance(values, list):
-            values = raw.get("reference")
-        return values if isinstance(values, list) else []
     return []
 
 
@@ -773,9 +764,6 @@ def _identifier_keys(value: Any) -> set[str]:
         keys.add("doi:" + lowered.rstrip(".,;"))
     if re.fullmatch(r"W\d+", text, flags=re.IGNORECASE):
         keys.add("openalex:" + text.casefold())
-    if re.fullmatch(r"[0-9a-f]{40}", lowered):
-        keys.add("semantic_scholar:" + lowered)
-
     prefix, separator, suffix = lowered.partition(":")
     if separator and prefix in SUPPORTED_SOURCES and suffix:
         if prefix == "crossref" or re.fullmatch(
@@ -785,8 +773,6 @@ def _identifier_keys(value: Any) -> set[str]:
             keys.add("doi:" + suffix)
         elif prefix == "openalex":
             keys.add("openalex:" + suffix)
-        elif prefix == "semantic_scholar":
-            keys.add("semantic_scholar:" + suffix)
         elif prefix == "arxiv":
             keys.add("arxiv:" + suffix)
     return keys

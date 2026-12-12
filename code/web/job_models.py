@@ -303,7 +303,6 @@ class JobExecutionContext:
     include_references: bool
     include_low_quality: bool
     is_demo: bool
-    api_key: str | None
     report_dir: Path
     _manager: "JobManager" = field(repr=False)
     _deadline: float = field(repr=False)
@@ -478,7 +477,6 @@ def safe_exception_message(
         value.strip()
         for value in (
             secret,
-            os.environ.get("S2_API_KEY"),
             os.environ.get("OPENALEX_MAILTO"),
         )
         if isinstance(value, str) and value.strip()

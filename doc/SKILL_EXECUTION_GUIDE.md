@@ -22,7 +22,7 @@
 
 **用途**
 
-1. 确认 Crossref、OpenAlex、Semantic Scholar、arXiv 的字段差异；
+1. 确认 Crossref、OpenAlex、arXiv 的字段差异；
 2. 确认限流规则；
 3. 确认分页方式；
 4. 确认常见失败模式；

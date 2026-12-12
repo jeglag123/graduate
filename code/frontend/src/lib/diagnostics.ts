@@ -15,14 +15,14 @@ const CITATION_DIAGNOSTICS: Record<
     explanation:
       "引用记录中的参考文献没有出现在本次去重结果里，因此无法在图中建立指向它的边。",
     suggestion:
-      "可扩大每源返回上限、放宽年份范围或增加数据来源；启用 Semantic Scholar 引用元数据也有助于补全参考文献。",
+      "可扩大每源返回上限、放宽年份范围或增加数据来源，并优先选择包含 DOI 的论文。",
   },
   reference_identifier_missing: {
     title: "参考文献缺少可匹配标识",
     explanation:
       "该引用记录没有提供可识别的 DOI、题名或论文编号，系统无法判断它对应哪篇论文。",
     suggestion:
-      "建议启用 Semantic Scholar 引用元数据，并在结果中优先使用含 DOI 的论文；若仍然缺少标识，可回到原始来源核对记录。",
+      "建议优先使用含 DOI 的论文；若仍然缺少标识，可回到 Crossref 或 OpenAlex 原始记录核对。",
   },
   ambiguous_reference: {
     title: "同一引用匹配到多篇论文",

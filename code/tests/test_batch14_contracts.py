@@ -12,10 +12,6 @@ from src.apis import aggregator
 from src.apis.arxiv import fetch_arxiv_papers
 from src.apis.crossref import CROSSREF_ENDPOINT, fetch_crossref_papers
 from src.apis.openalex import fetch_openalex_papers
-from src.apis.semantic_scholar import (
-    SEMANTIC_SCHOLAR_ENDPOINT,
-    fetch_semantic_scholar_papers,
-)
 from src.models import Citation, Paper
 from src.pipeline import run_pipeline
 from src.processing import (
@@ -57,20 +53,6 @@ class FakeSession:
         if isinstance(response, Exception):
             raise response
         return response
-
-
-def semantic_item(index, *, citations, year=2024):
-    return {
-        "paperId": f"S2-{index}",
-        "externalIds": {"DOI": f"10.7777/semantic-{index}"},
-        "title": f"Reliable Microservices {index}",
-        "year": year,
-        "venue": "Journal of Software Systems",
-        "authors": [{"authorId": f"A-{index}", "name": "Alice Author"}],
-        "fieldsOfStudy": ["Software Engineering"],
-        "abstract": "A reliable microservice study.",
-        "citationCount": citations,
-    }
 
 
 def crossref_item(
@@ -161,109 +143,6 @@ def make_paper(paper_id, *, year=2024, venue=None, authors=None, keywords=None):
         source=["test"],
         raw={"id": paper_id},
     )
-
-
-def test_semantic_scholar_uses_relevance_search_then_sorts_within_results(
-    tmp_path,
-):
-    payload = {
-        "total": 2,
-        "offset": 0,
-        "next": None,
-        "data": [
-            semantic_item("relevant-low", citations=3),
-            semantic_item("relevant-high", citations=30),
-        ],
-    }
-    session = FakeSession([FakeResponse(payload=payload)])
-
-    papers = fetch_semantic_scholar_papers(
-        "microservice reliability",
-        2020,
-        2024,
-        2,
-        session=session,
-        cache=ResponseCache(tmp_path),
-        sleep=lambda _seconds: None,
-    )
-
-    assert [paper.title for paper in papers] == [
-        "Reliable Microservices relevant-high",
-        "Reliable Microservices relevant-low",
-    ]
-    assert SEMANTIC_SCHOLAR_ENDPOINT.endswith("/paper/search")
-    assert session.calls[0]["params"]["offset"] == 0
-    assert "sort" not in session.calls[0]["params"]
-
-
-def test_semantic_scholar_uses_server_key_and_excludes_optional_references_by_default(
-    monkeypatch,
-    tmp_path,
-):
-    monkeypatch.setenv("S2_API_KEY", "server-key")
-    payload = {
-        "total": 1,
-        "offset": 0,
-        "next": None,
-        "data": [semantic_item("default", citations=1)],
-    }
-    session = FakeSession([FakeResponse(payload=payload)])
-
-    fetch_semantic_scholar_papers(
-        "microservice reliability",
-        2020,
-        2024,
-        1,
-        session=session,
-        cache=ResponseCache(tmp_path / "default"),
-        sleep=lambda _seconds: None,
-    )
-
-    default_fields = session.calls[0]["params"]["fields"]
-    assert session.calls[0]["headers"] == {"x-api-key": "server-key"}
-    assert "references" not in default_fields
-
-    references_payload = {
-        "total": 1,
-        "offset": 0,
-        "next": None,
-        "data": [semantic_item("references", citations=1)],
-    }
-    references_session = FakeSession(
-        [FakeResponse(payload=references_payload)]
-    )
-    fetch_semantic_scholar_papers(
-        "microservice reliability",
-        2020,
-        2024,
-        1,
-        include_references=True,
-        session=references_session,
-        cache=ResponseCache(tmp_path / "references"),
-        sleep=lambda _seconds: None,
-    )
-
-    reference_fields = references_session.calls[0]["params"]["fields"]
-    assert "references.title" in reference_fields
-    assert "references.year" in reference_fields
-
-
-def test_semantic_scholar_rejects_limits_above_relevance_cap_before_network(
-    tmp_path,
-):
-    session = FakeSession([])
-
-    with pytest.raises(ValidationError, match="1000"):
-        fetch_semantic_scholar_papers(
-            "microservice reliability",
-            2020,
-            2024,
-            1001,
-            session=session,
-            cache=ResponseCache(tmp_path),
-        )
-
-    assert session.calls == []
 
 
 def test_crossref_paginates_each_page_and_replays_from_cache(tmp_path):
@@ -553,13 +432,6 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
     openalex_session = FakeSession(
         [FakeResponse(payload=openalex_payload())]
     )
-    semantic_payload = {
-        "total": 1,
-        "offset": 0,
-        "next": None,
-        "data": [semantic_item("source-contract", citations=1)],
-    }
-    semantic_session = FakeSession([FakeResponse(payload=semantic_payload)])
     arxiv_session = FakeSession([FakeResponse(text=arxiv_feed())])
 
     papers = [
@@ -579,14 +451,6 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
             session=openalex_session,
             cache=ResponseCache(tmp_path / "openalex"),
         )[0],
-        fetch_semantic_scholar_papers(
-            "topic",
-            2020,
-            2024,
-            1,
-            session=semantic_session,
-            cache=ResponseCache(tmp_path / "semantic"),
-        )[0],
         fetch_arxiv_papers(
             "topic",
             2020,
@@ -600,12 +464,12 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
     assert [paper.source for paper in papers] == [
         ["crossref"],
         ["openalex"],
-        ["semantic_scholar"],
         ["arxiv"],
     ]
     assert all(paper.year == 2024 for paper in papers)
-    assert all(paper.keywords == ["software engineering"] for paper in papers[:3])
-    assert papers[3].keywords == ["cs.se"]
+    assert papers[0].keywords == ["software engineering"]
+    assert papers[1].keywords == ["software engineering"]
+    assert papers[2].keywords == ["cs.se"]
 
     for source, session, response, cache_name in [
         (
@@ -632,29 +496,6 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
             "openalex-outside",
         ),
         (
-            "semantic_scholar",
-            FakeSession(
-                [
-                    FakeResponse(
-                        payload={
-                            "total": 1,
-                            "offset": 0,
-                            "next": None,
-                            "data": [
-                                semantic_item(
-                                    "outside",
-                                    citations=1,
-                                    year=2019,
-                                )
-                            ],
-                        }
-                    )
-                ]
-            ),
-            None,
-            "semantic-outside",
-        ),
-        (
             "arxiv",
             FakeSession([FakeResponse(text=arxiv_feed(year=2019))]),
             None,
@@ -664,7 +505,6 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
         fetch = {
             "crossref": fetch_crossref_papers,
             "openalex": fetch_openalex_papers,
-            "semantic_scholar": fetch_semantic_scholar_papers,
             "arxiv": fetch_arxiv_papers,
         }[source]
         assert (
@@ -685,7 +525,6 @@ def test_all_adapters_apply_the_same_year_keyword_and_source_contract(
     [
         fetch_crossref_papers,
         fetch_openalex_papers,
-        fetch_semantic_scholar_papers,
         fetch_arxiv_papers,
     ],
 )

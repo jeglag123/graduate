@@ -32,7 +32,6 @@ _CHART_STATUS_LABELS = {
 _SOURCE_LABELS = {
     "crossref": "Crossref",
     "openalex": "OpenAlex",
-    "semantic_scholar": "Semantic Scholar",
     "arxiv": "arXiv",
 }
 

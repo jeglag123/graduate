@@ -130,14 +130,14 @@ def test_all_failed_sources_return_a_queryable_result_instead_of_raising():
 def test_empty_source_is_successful_but_not_reported_as_has_data():
     fetchers, _calls = fetch_by_source(
         openalex=[],
-        semantic_scholar=RuntimeError("temporary failure"),
+        arxiv=RuntimeError("temporary failure"),
     )
 
     result = fetch_papers(
         "graph learning",
         2024,
         2024,
-        ["openalex", "semantic_scholar"],
+        ["openalex", "arxiv"],
         1,
         fetchers=fetchers,
     )

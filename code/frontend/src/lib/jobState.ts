@@ -1,4 +1,5 @@
 import type { JobResponse, JobStatus } from "../types/api";
+import { isRetiredSource } from "./sources";
 
 const ACTIVE_JOB_STATUSES = new Set<JobStatus>(["queued", "running"]);
 const RESULT_JOB_STATUSES = new Set<JobStatus>(["completed", "partial"]);
@@ -23,7 +24,12 @@ export function isTerminalFailureStatus(status: JobStatus): boolean {
 export function hasFailedSource(
   job: Pick<JobResponse, "sources">,
 ): boolean {
-  return job.sources.some((source) => source.status === "failed");
+  return job.sources.some(
+    (source) =>
+      source.status === "failed"
+      && !source.retired
+      && !isRetiredSource(source.source),
+  );
 }
 
 export function partialCompletionNotice(
@@ -34,7 +40,12 @@ export function partialCompletionNotice(
   }
   const failed = job.sources.filter(
     (source) =>
-      source.status === "failed" || source.status === "timed_out",
+      !source.retired
+      && !isRetiredSource(source.source)
+      && (
+        source.status === "failed"
+        || source.status === "timed_out"
+      ),
   );
   const rateLimited = failed.filter(
     (source) => source.error_code === "rate_limited",

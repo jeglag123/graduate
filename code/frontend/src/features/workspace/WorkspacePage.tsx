@@ -126,7 +126,7 @@ export function WorkspacePage({
               检索研究方向
             </h1>
             <p className="mt-3 max-w-[66ch] text-sm leading-6 text-ink-muted sm:text-[15px]">
-              把分散在 Crossref、OpenAlex、Semantic Scholar 和 arXiv
+              把分散在 Crossref、OpenAlex 和 arXiv
               的论文整理成一组可核查的研究脉络。
             </p>
           </header>

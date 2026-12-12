@@ -80,7 +80,7 @@ _NON_RESEARCH_PREFIXES = (
     ("subject index", REASON_INDEX_PAGE),
 )
 _PLACEHOLDER_TITLE_PATTERN = re.compile(
-    r"^untitled(?: (?:crossref|openalex|semantic scholar|arxiv))? "
+    r"^untitled(?: (?:crossref|openalex|arxiv))? "
     r"record(?: \d+)?$"
 )
 _RELATED_METADATA_KEYS = {
@@ -431,9 +431,7 @@ def _paper_source(paper: Paper) -> str:
 
 def _normalize_source(value: str) -> str | None:
     cleaned = re.sub(r"[\s-]+", "_", value.strip().casefold())
-    if cleaned == "semanticscholar":
-        cleaned = "semantic_scholar"
-    if cleaned in {"crossref", "openalex", "semantic_scholar", "arxiv"}:
+    if cleaned in {"crossref", "openalex", "arxiv"}:
         return cleaned
     return None
 
