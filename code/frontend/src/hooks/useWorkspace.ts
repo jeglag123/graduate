@@ -6,6 +6,7 @@ import {
   loadActiveJobId,
   rememberActiveJob,
 } from "../lib/storage";
+import { resolveInitialJobId } from "../lib/urlState";
 import type {
   JobResponse,
   SearchRequestPayload,
@@ -30,6 +31,7 @@ export interface WorkspaceController {
   isCancelling: boolean;
   isResultLoading: boolean;
   submitSearch: (payload: SearchRequestPayload) => Promise<JobResponse | null>;
+  retryFailedSources: () => Promise<JobResponse | null>;
   startDemo: () => Promise<JobResponse | null>;
   startNewSearch: () => Promise<void>;
   restoreJob: (jobId: string) => Promise<boolean>;
@@ -53,6 +55,7 @@ export function useWorkspace(): WorkspaceController {
   const sessionToken = useRef(0);
   const activeJobId = useRef<string | null>(null);
   const loadedResultJobId = useRef<string | null>(null);
+  const initialRestoreStarted = useRef(false);
 
   const loadResult = useCallback(
     async (jobId: string, token: number) => {
@@ -156,9 +159,18 @@ export function useWorkspace(): WorkspaceController {
   );
 
   useEffect(() => {
-    const storedJobId = loadActiveJobId();
-    if (storedJobId) {
-      void restoreJob(storedJobId);
+    if (initialRestoreStarted.current) {
+      return;
+    }
+    initialRestoreStarted.current = true;
+    const currentUrl =
+      typeof window === "undefined" ? "" : window.location.href;
+    const initialJobId = resolveInitialJobId(
+      currentUrl,
+      loadActiveJobId(),
+    );
+    if (initialJobId) {
+      void restoreJob(initialJobId);
     }
   }, [restoreJob]);
 
@@ -243,7 +255,10 @@ export function useWorkspace(): WorkspaceController {
   }, [job?.job_id, job?.status, loadResult]);
 
   const startJob = useCallback(
-    async (creator: () => Promise<JobResponse>): Promise<JobResponse | null> => {
+    async (
+      creator: () => Promise<JobResponse>,
+      failureTitle = "任务创建失败",
+    ): Promise<JobResponse | null> => {
       const token = sessionToken.current + 1;
       const previousJobId = activeJobId.current;
       sessionToken.current = token;
@@ -282,7 +297,7 @@ export function useWorkspace(): WorkspaceController {
         if (token !== sessionToken.current) {
           return null;
         }
-        setError(toWorkspaceError(caught, "任务创建失败"));
+        setError(toWorkspaceError(caught, failureTitle));
         return null;
       } finally {
         if (token === sessionToken.current) {
@@ -298,6 +313,17 @@ export function useWorkspace(): WorkspaceController {
       startJob(() => api.createSearch(payload)),
     [startJob],
   );
+
+  const retryFailedSources = useCallback(() => {
+    const currentJobId = activeJobId.current;
+    if (!currentJobId) {
+      return Promise.resolve(null);
+    }
+    return startJob(
+      () => api.retryFailedSources(currentJobId),
+      "重试失败来源失败",
+    );
+  }, [startJob]);
 
   const startDemo = useCallback(
     () => startJob(() => api.createDemo()),
@@ -373,6 +399,7 @@ export function useWorkspace(): WorkspaceController {
     isCancelling,
     isResultLoading: isResultLoading || isRestoringJob,
     submitSearch,
+    retryFailedSources,
     startDemo,
     startNewSearch,
     restoreJob,

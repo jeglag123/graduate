@@ -44,6 +44,19 @@ class JobResultUnavailableError(JobError):
     """Raised when a terminal job has no downloadable result."""
 
 
+class JobRetryConflictError(JobError):
+    """Raised when a job cannot create a failed-source retry."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "retry_unavailable",
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class JobCancelledError(JobError):
     """Raised internally when a runner observes cancellation."""
 
@@ -139,6 +152,8 @@ class JobRecord:
     is_demo: bool
     created_at: str
     include_low_quality: bool = False
+    parent_job_id: str | None = None
+    retry_sources: list[str] = field(default_factory=list)
     started_at: str | None = None
     finished_at: str | None = None
     duration_seconds: float | None = None
@@ -165,6 +180,8 @@ class JobRecord:
             "force_refresh": self.force_refresh,
             "include_references": self.include_references,
             "include_low_quality": self.include_low_quality,
+            "parent_job_id": self.parent_job_id,
+            "retry_sources": list(self.retry_sources),
             "is_demo": self.is_demo,
             "created_at": self.created_at,
             "started_at": self.started_at,
@@ -204,6 +221,12 @@ class JobRecord:
             include_low_quality=bool(
                 data.get("include_low_quality", False)
             ),
+            parent_job_id=optional_str(data.get("parent_job_id")),
+            retry_sources=[
+                str(source)
+                for source in data.get("retry_sources", [])
+                if isinstance(source, str) and source
+            ],
             is_demo=bool(data.get("is_demo", False)),
             created_at=str(data.get("created_at", utc_now())),
             started_at=optional_str(data.get("started_at")),
@@ -245,6 +268,12 @@ class JobExecutionContext:
     report_dir: Path
     _manager: "JobManager" = field(repr=False)
     _deadline: float = field(repr=False)
+    parent_job_id: str | None = None
+    retry_sources: list[str] = field(default_factory=list)
+    retry_snapshot: dict[str, Any] | None = field(
+        default=None,
+        repr=False,
+    )
 
     def stage(self, name: str, progress: int) -> None:
         self._manager._update_stage(self.job_id, name, progress)

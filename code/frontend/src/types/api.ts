@@ -34,6 +34,7 @@ export interface SearchDraft {
   timeoutSeconds: string;
   forceRefresh: boolean;
   includeReferences: boolean;
+  includeLowQuality: boolean;
 }
 
 export interface SearchRequestPayload {
@@ -45,7 +46,7 @@ export interface SearchRequestPayload {
   timeout_seconds: number;
   force_refresh: boolean;
   include_references: boolean;
-  include_low_quality?: boolean;
+  include_low_quality: boolean;
 }
 
 export interface RecentSearch {
@@ -58,6 +59,7 @@ export interface RecentSearch {
   timeoutSeconds: number;
   forceRefresh: boolean;
   includeReferences: boolean;
+  includeLowQuality: boolean;
   createdAt: string;
   jobId?: string;
 }
@@ -108,6 +110,8 @@ export interface JobResponse {
   force_refresh: boolean;
   include_references: boolean;
   include_low_quality: boolean;
+  parent_job_id?: string | null;
+  retry_sources?: string[];
   sources: SourceProgress[];
   errors: JobError[];
   report_formats: string[];

@@ -14,6 +14,7 @@ from src.apis.semantic_scholar import semantic_scholar_capabilities
 from web.jobs import (
     JobManager,
     JobNotFoundError,
+    JobRetryConflictError,
     JobResultUnavailableError,
 )
 from web.schemas import (
@@ -26,7 +27,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-21"
+API_VERSION = "batch-22"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
@@ -129,6 +130,20 @@ def create_app(
             return serialize_job(app.state.job_manager.cancel(job_id))
         except JobNotFoundError as exc:
             raise _not_found(str(exc)) from exc
+
+    @app.post(
+        "/api/jobs/{job_id}/retry-failed",
+        response_model=JobResponse,
+        status_code=202,
+    )
+    async def retry_failed_sources(job_id: str) -> dict[str, Any]:
+        try:
+            record = app.state.job_manager.retry_failed(job_id)
+        except JobNotFoundError as exc:
+            raise _not_found(str(exc)) from exc
+        except JobRetryConflictError as exc:
+            raise _conflict(exc.code, str(exc)) from exc
+        return serialize_job(record)
 
     @app.get(
         "/api/jobs/{job_id}/result",

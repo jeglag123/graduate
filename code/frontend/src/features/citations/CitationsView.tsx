@@ -5,11 +5,13 @@ import { ChartFrame } from "../../charts/ChartFrame";
 import { CHART_COLORS } from "../../charts/chartTokens";
 import { NetworkGraph } from "../../charts/NetworkGraph";
 import type { NetworkLegendItem } from "../../charts/network/networkTypes";
+import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
 import {
   filterGraph,
   graphNodeId,
   graphNodeLabel,
 } from "../../lib/analysis";
+import { buildCitationCsv, csvFileName } from "../../lib/csv";
 import { rankedCitationDiagnostics } from "../../lib/diagnostics";
 import { indexPapers } from "../../lib/paper";
 import type { GraphNode, SearchResult } from "../../types/api";
@@ -22,6 +24,7 @@ export { CitationTable } from "./CitationTable";
 
 interface CitationsViewProps {
   result: SearchResult;
+  jobId?: string;
 }
 
 const CITATION_NODE_LIMIT = 16;
@@ -34,7 +37,7 @@ const CITATION_LEGEND: NetworkLegendItem[] = [
   { label: "引用边", color: CHART_COLORS.edge, shape: "line" },
 ];
 
-export function CitationsView({ result }: CitationsViewProps) {
+export function CitationsView({ result, jobId }: CitationsViewProps) {
   const [maxNodes, setMaxNodes] = useState(CITATION_NODE_LIMIT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const paperIndex = useMemo(
@@ -85,7 +88,22 @@ export function CitationsView({ result }: CitationsViewProps) {
       <ChartFrame
         title="核心论文引用关系"
         description="箭头从引用论文指向被引论文；固定力导向布局保留方向、自环和连接度层级，最多展示 16 个节点与 36 条高权重边。"
-        action={<NodeLimitSelect value={maxNodes} onChange={setMaxNodes} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <NodeLimitSelect value={maxNodes} onChange={setMaxNodes} />
+            {jobId ? (
+              <CsvDownloadButton
+                content={buildCitationCsv(graph.edges, paperIndex)}
+                filename={csvFileName(
+                  jobId,
+                  result.query.topic,
+                  "citations",
+                )}
+                label="引用"
+              />
+            ) : null}
+          </div>
+        }
         isEmpty={graph.nodes.length === 0}
         emptyTitle="当前结果没有可匹配的引用关系"
         emptyMessage={emptyMessage}

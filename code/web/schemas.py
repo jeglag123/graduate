@@ -197,6 +197,8 @@ class JobResponse(BaseModel):
     force_refresh: bool
     include_references: bool
     include_low_quality: bool = False
+    parent_job_id: str | None = None
+    retry_sources: list[str] = Field(default_factory=list)
     sources: list[SourceProgress] = Field(default_factory=list)
     errors: list[dict[str, str]] = Field(default_factory=list)
     report_formats: list[str] = Field(default_factory=list)

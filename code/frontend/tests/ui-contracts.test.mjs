@@ -815,3 +815,320 @@ test("topic representative papers omit missing-author copy", async () => {
   assert.match(markup, /Reliable service paper/);
   assert.match(markup, /2024/);
 });
+
+test("URL job state takes priority and restores the selected analysis", async () => {
+  const { analysisViewFromUrl, jobIdFromUrl, resolveInitialJobId } =
+    await loadModule("/src/lib/urlState.ts");
+  const urlJobId = "c".repeat(32);
+  const storedJobId = "d".repeat(32);
+  const location = `https://example.test/?job=${urlJobId}&view=trends`;
+
+  assert.equal(jobIdFromUrl(location), urlJobId);
+  assert.equal(analysisViewFromUrl(location), "trends");
+  assert.equal(resolveInitialJobId(location, storedJobId), urlJobId);
+  assert.equal(
+    resolveInitialJobId("https://example.test/", storedJobId),
+    storedJobId,
+  );
+  assert.equal(jobIdFromUrl("https://example.test/?job=invalid"), null);
+});
+
+test("visible trend and source CSV data stay identical to rendered inputs", async () => {
+  const {
+    buildSourceCsv,
+    buildTrendCsv,
+    csvFileName,
+  } = await loadModule("/src/lib/csv.ts");
+  const jobId = "e".repeat(32);
+  const trend = [
+    { year: 2023, paperCount: 2 },
+    { year: 2024, paperCount: null },
+  ];
+  const sources = [
+    {
+      source: "crossref",
+      status: "success",
+      paper_count: 4,
+      retained_count: 3,
+      filtered_count: 1,
+      filter_reasons: { front_matter: 1 },
+      elapsed_seconds: 0.25,
+      elapsed_ms: 250,
+      retryable: false,
+      error: null,
+      error_code: null,
+    },
+  ];
+
+  assert.equal(
+    csvFileName(jobId, "microservice reliability", "trends"),
+    `wenmai-trends-${jobId}-microservice-reliability.csv`,
+  );
+  assert.equal(
+    buildTrendCsv(trend),
+    [
+      "\ufeffyear,paper_count,status",
+      "2023,2,observed",
+      "2024,,missing",
+    ].join("\r\n"),
+  );
+  assert.equal(
+    buildSourceCsv(sources),
+    [
+      "\ufeffsource,status,paper_count,retained_count,filtered_count,elapsed_ms,retryable,error",
+      "crossref,success,4,3,1,250,false,",
+    ].join("\r\n"),
+  );
+});
+
+test("keyword, citation, and topic CSV rows use the current visible records", async () => {
+  const {
+    buildCitationCsv,
+    buildKeywordCsv,
+    buildTopicCsv,
+  } = await loadModule("/src/lib/csv.ts");
+  const papers = new Map([
+    ["citing", paperFixture({ paper_id: "citing", title: "Citing paper" })],
+    ["cited", paperFixture({ paper_id: "cited", title: "Cited paper" })],
+  ]);
+
+  assert.equal(
+    buildKeywordCsv([
+      {
+        term: "reliability",
+        frequency: 8,
+        centrality: 0.625,
+        degree: 3,
+        paperCount: 4,
+        category: "rising",
+        growthRate: 0.4,
+        comparisonWindow: "2023-2024",
+      },
+    ]),
+    [
+      "\ufeffterm,frequency,degree,centrality,paper_count,category,growth_rate,comparison_window",
+      "reliability,8,3,0.625,4,rising,0.4,2023-2024",
+    ].join("\r\n"),
+  );
+  assert.equal(
+    buildCitationCsv(
+      [{ source: "citing", target: "cited", weight: 2 }],
+      papers,
+    ),
+    [
+      "\ufeffciting_paper_id,citing_title,cited_paper_id,cited_title,weight",
+      "citing,Citing paper,cited,Cited paper,2",
+    ].join("\r\n"),
+  );
+  assert.equal(
+    buildTopicCsv([
+      {
+        title: "Observability reliability",
+        keywords: ["reliability", "tracing"],
+        representative_paper_ids: ["citing"],
+        trend_evidence: "近期持续出现。",
+        reason: "频次与增长共同支撑。",
+        confidence: 0.72,
+        score_components: {
+          frequency: 0.8,
+          growth: 0.6,
+          centrality: 0.5,
+          citation: 0.7,
+        },
+        score_weights: {
+          frequency: 0.3,
+          growth: 0.3,
+          centrality: 0.2,
+          citation: 0.2,
+        },
+        signal_type: "heuristic",
+      },
+    ]),
+    [
+      "\ufefftitle,keywords,representative_paper_ids,confidence,frequency_signal,growth_signal,centrality_signal,citation_signal,trend_evidence,reason",
+      'Observability reliability,"reliability|tracing",citing,0.72,0.8,0.6,0.5,0.7,近期持续出现。,频次与增长共同支撑。',
+    ].join("\r\n"),
+  );
+});
+
+test("advanced settings expose low-quality opt-in and default it off", async () => {
+  const { createDefaultSearchDraft } = await loadModule(
+    "/src/features/search/searchDefaults.ts",
+  );
+  const { draftToSearchRequest } = await loadModule(
+    "/src/features/search/searchValidation.ts",
+  );
+  const { SearchForm } = await loadModule(
+    "/src/features/search/SearchForm.tsx",
+  );
+  const draft = createDefaultSearchDraft();
+
+  assert.equal(draft.includeLowQuality, false);
+  assert.equal(draftToSearchRequest(draft).include_low_quality, false);
+
+  const markup = render(
+    React.createElement(SearchForm, {
+      value: draft,
+      onChange: () => {},
+      onSubmit: () => {},
+      isSubmitting: false,
+    }),
+  );
+  assert.match(markup, /高级设置/);
+  assert.match(markup, /包含低质量记录/);
+  assert.match(markup, /name="includeLowQuality"/);
+});
+
+test("retry failed button is only visible for a partial retryable job", async () => {
+  const { ResultsHeader } = await loadModule(
+    "/src/features/results/ResultsHeader.tsx",
+  );
+  const partialJob = {
+    job_id: "f".repeat(32),
+    status: "partial",
+    progress: 100,
+    current_stage: "partial",
+    topic: "reliability",
+    is_demo: false,
+    created_at: "2026-12-12T00:00:00Z",
+    started_at: "2026-12-12T00:00:00Z",
+    finished_at: "2026-12-12T00:00:05Z",
+    duration_seconds: 5,
+    timeout_seconds: 30,
+    force_refresh: false,
+    include_references: true,
+    include_low_quality: false,
+    sources: [
+      {
+        source: "openalex",
+        status: "failed",
+        paper_count: 0,
+        retained_count: 0,
+        filtered_count: 0,
+        filter_reasons: {},
+        elapsed_seconds: 1,
+        elapsed_ms: 1000,
+        retryable: true,
+        error: "temporary rate limit",
+        error_code: null,
+      },
+    ],
+    errors: [],
+    report_formats: ["md", "csv"],
+  };
+  const result = baseResult({ status: "partial" });
+  const props = {
+    result,
+    onNewSearch: () => {},
+    activeView: "overview",
+    onRetryFailed: () => {},
+  };
+
+  const partialMarkup = render(
+    React.createElement(ResultsHeader, {
+      ...props,
+      job: partialJob,
+    }),
+  );
+  assert.match(partialMarkup, /重试失败来源/);
+  assert.match(partialMarkup, /复制分析链接/);
+
+  const completedMarkup = render(
+    React.createElement(ResultsHeader, {
+      ...props,
+      job: { ...partialJob, status: "completed" },
+    }),
+  );
+  assert.doesNotMatch(completedMarkup, /重试失败来源/);
+
+  const nonRetryableMarkup = render(
+    React.createElement(ResultsHeader, {
+      ...props,
+      job: {
+        ...partialJob,
+        sources: [{ ...partialJob.sources[0], retryable: false }],
+      },
+    }),
+  );
+  assert.doesNotMatch(nonRetryableMarkup, /重试失败来源/);
+});
+
+test("all required analysis views expose current-data CSV downloads", async () => {
+  const { TrendsView } = await loadModule(
+    "/src/features/trends/TrendsView.tsx",
+  );
+  const { KeywordsView } = await loadModule(
+    "/src/features/keywords/KeywordsView.tsx",
+  );
+  const { CitationsView } = await loadModule(
+    "/src/features/citations/CitationsView.tsx",
+  );
+  const { TopicsView } = await loadModule(
+    "/src/features/topics/TopicsView.tsx",
+  );
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const jobId = "a".repeat(32);
+  const result = baseResult({
+    job_id: jobId,
+    keywords: [
+      {
+        keyword_id: "keyword-reliability",
+        term: "reliability",
+        paper_ids: ["paper-1"],
+        frequency_by_year: [{ year: 2024, count: 1 }],
+        growth_rate: 0.1,
+      },
+    ],
+  });
+  const sourceRows = [
+    {
+      source: "crossref",
+      status: "success",
+      paper_count: 1,
+      retained_count: 1,
+      filtered_count: 0,
+      filter_reasons: {},
+      elapsed_seconds: 0.1,
+      elapsed_ms: 100,
+      retryable: false,
+      error: null,
+      error_code: null,
+    },
+  ];
+
+  assert.match(
+    render(React.createElement(TrendsView, { result, jobId })),
+    /下载趋势数据 CSV/,
+  );
+  assert.match(
+    render(React.createElement(KeywordsView, { result, jobId })),
+    /下载关键词数据 CSV/,
+  );
+  assert.match(
+    render(React.createElement(CitationsView, { result, jobId })),
+    /下载引用数据 CSV/,
+  );
+  assert.match(
+    render(
+      React.createElement(TopicsView, {
+        result,
+        jobId,
+        onSelectPaper: () => {},
+      }),
+    ),
+    /下载选题数据 CSV/,
+  );
+  assert.match(
+    render(
+      React.createElement(SourceHealth, {
+        selectedSources: ["crossref"],
+        progress: sourceRows,
+        jobId,
+        isDemo: true,
+      }),
+    ),
+    /下载来源数据 CSV/,
+  );
+});

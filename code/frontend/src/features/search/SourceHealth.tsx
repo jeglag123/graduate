@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
+import { buildSourceCsv, csvFileName } from "../../lib/csv";
 import {
   formatDuration,
   sourceStatusLabel,
@@ -33,6 +35,8 @@ const SourceHealthBarChart = lazy(() =>
 interface SourceHealthProps {
   selectedSources: SourceId[];
   progress: SourceProgress[];
+  jobId?: string;
+  topic?: string;
   isDemo?: boolean;
   embedded?: boolean;
   capabilities?: CapabilitiesResponse | null;
@@ -41,6 +45,8 @@ interface SourceHealthProps {
 export function SourceHealth({
   selectedSources,
   progress,
+  jobId,
+  topic,
   isDemo = false,
   embedded = false,
   capabilities = null,
@@ -87,12 +93,25 @@ export function SourceHealth({
                 : "提交后逐个检测连接与返回"}
           </p>
         </div>
-        <RadioTower
-          size={16}
-          strokeWidth={1.8}
-          className="mt-0.5 text-ink-faint"
-          aria-hidden="true"
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          {showChart && jobId ? (
+            <CsvDownloadButton
+              content={buildSourceCsv(rows)}
+              filename={csvFileName(
+                jobId,
+                topic ?? "analysis",
+                "sources",
+              )}
+              label="来源"
+            />
+          ) : null}
+          <RadioTower
+            size={16}
+            strokeWidth={1.8}
+            className="mt-0.5 text-ink-faint"
+            aria-hidden="true"
+          />
+        </div>
       </div>
 
       {rows.length === 0 ? (

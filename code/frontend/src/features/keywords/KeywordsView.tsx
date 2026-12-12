@@ -5,6 +5,7 @@ import { ChartFrame } from "../../charts/ChartFrame";
 import { KEYWORD_CATEGORY_COLORS } from "../../charts/chartTokens";
 import { KeywordScatterChart } from "../../charts/KeywordScatterChart";
 import { NetworkGraph } from "../../charts/NetworkGraph";
+import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
 import {
   buildKeywordMetrics,
   filterGraph,
@@ -12,12 +13,14 @@ import {
   graphNodeLabel,
   type TrendCategory,
 } from "../../lib/analysis";
+import { buildKeywordCsv, csvFileName } from "../../lib/csv";
 import type { GraphNode, SearchResult } from "../../types/api";
 import { KeywordNodeDetail } from "./KeywordNodeDetail";
 import { KeywordTable } from "./KeywordTable";
 
 interface KeywordsViewProps {
   result: SearchResult;
+  jobId?: string;
 }
 
 type CategoryFilter = "all" | TrendCategory;
@@ -25,7 +28,7 @@ type CategoryFilter = "all" | TrendCategory;
 const KEYWORD_NODE_LIMIT = 16;
 const KEYWORD_EDGE_LIMIT = 24;
 
-export function KeywordsView({ result }: KeywordsViewProps) {
+export function KeywordsView({ result, jobId }: KeywordsViewProps) {
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [maxNodes, setMaxNodes] = useState(KEYWORD_NODE_LIMIT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -80,7 +83,22 @@ export function KeywordsView({ result }: KeywordsViewProps) {
       <ChartFrame
         title="关键词频次与中心性"
         description="气泡位置表示年度频次与图中心性，面积表示覆盖论文数；颜色沿用网络图中的趋势分类。"
-        action={<CategorySelect value={category} onChange={setCategory} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <CategorySelect value={category} onChange={setCategory} />
+            {jobId ? (
+              <CsvDownloadButton
+                content={buildKeywordCsv(filteredMetrics)}
+                filename={csvFileName(
+                  jobId,
+                  result.query.topic,
+                  "keywords",
+                )}
+                label="关键词"
+              />
+            ) : null}
+          </div>
+        }
         isEmpty={filteredMetrics.length === 0}
         emptyTitle="当前筛选没有关键词"
         emptyMessage="可以切换到“全部分类”，或返回检索页扩大数据范围。"

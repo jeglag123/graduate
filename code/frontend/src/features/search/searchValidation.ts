@@ -1,6 +1,9 @@
 import type { RefObject } from "react";
 
-import type { SearchDraft } from "../../types/api";
+import type {
+  SearchDraft,
+  SearchRequestPayload,
+} from "../../types/api";
 
 export type FieldName =
   | "topic"
@@ -68,8 +71,25 @@ export function fieldToErrorField(
     timeoutSeconds: "timeout",
     forceRefresh: null,
     includeReferences: null,
+    includeLowQuality: null,
   };
   return map[field] ?? null;
+}
+
+export function draftToSearchRequest(
+  draft: SearchDraft,
+): SearchRequestPayload {
+  return {
+    topic: draft.topic.trim(),
+    start_year: Number(draft.startYear),
+    end_year: Number(draft.endYear),
+    sources: [...draft.sources],
+    limit_per_source: Number(draft.limitPerSource),
+    timeout_seconds: Number(draft.timeoutSeconds),
+    force_refresh: draft.forceRefresh,
+    include_references: draft.includeReferences,
+    include_low_quality: draft.includeLowQuality,
+  };
 }
 
 export function mapServerErrors(

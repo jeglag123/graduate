@@ -83,6 +83,13 @@ export const api = {
     });
   },
 
+  retryFailedSources(jobId: string): Promise<JobResponse> {
+    return requestJson<JobResponse>(
+      `/api/jobs/${jobId}/retry-failed`,
+      { method: "POST" },
+    );
+  },
+
   downloadReport(
     jobId: string,
     format: "md" | "csv",

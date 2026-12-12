@@ -53,6 +53,7 @@ interface ResultsWorkspaceProps {
   activeView: AnalysisViewId;
   onViewChange: (view: AnalysisViewId) => void;
   onNewSearch: () => void;
+  onRetryFailed: () => unknown | Promise<unknown>;
 }
 
 export function ResultsWorkspace({
@@ -61,6 +62,7 @@ export function ResultsWorkspace({
   activeView,
   onViewChange,
   onNewSearch,
+  onRetryFailed,
 }: ResultsWorkspaceProps) {
   const [selectedPaper, setSelectedPaper] = useState<Paper | null>(null);
   const closePaper = useCallback(() => setSelectedPaper(null), []);
@@ -70,7 +72,9 @@ export function ResultsWorkspace({
       <ResultsHeader
         result={result}
         job={job}
+        activeView={activeView}
         onNewSearch={onNewSearch}
+        onRetryFailed={onRetryFailed}
       />
       <AnalysisDiagnostics result={result} />
       <ResultViewTabs
@@ -96,17 +100,18 @@ export function ResultsWorkspace({
             />
           ) : null}
           {activeView === "trends" ? (
-            <TrendsView result={result} />
+            <TrendsView result={result} jobId={result.job_id} />
           ) : null}
           {activeView === "keywords" ? (
-            <KeywordsView result={result} />
+            <KeywordsView result={result} jobId={result.job_id} />
           ) : null}
           {activeView === "citations" ? (
-            <CitationsView result={result} />
+            <CitationsView result={result} jobId={result.job_id} />
           ) : null}
           {activeView === "topics" ? (
             <TopicsView
               result={result}
+              jobId={result.job_id}
               onSelectPaper={setSelectedPaper}
             />
           ) : null}

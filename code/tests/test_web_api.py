@@ -101,7 +101,7 @@ def test_health_endpoint_is_stable(tmp_path):
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["service"] == "wenmai-api"
-    assert response.json()["version"] == "batch-21"
+    assert response.json()["version"] == "batch-22"
     manager.shutdown()
 
 

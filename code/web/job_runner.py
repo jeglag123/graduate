@@ -57,11 +57,72 @@ class PipelineRunner:
         )
 
     def __call__(self, context: JobExecutionContext) -> PipelineResult:
+        if context.parent_job_id is not None:
+            return self._run_search(context)
         if context.is_demo:
             return self._run_demo(context)
         return self._run_search(context)
 
     def _run_search(self, context: JobExecutionContext) -> PipelineResult:
+        papers, statuses = self._fetch_selected_sources(context)
+        parent_papers: list[Paper] = []
+        parent_statuses: list[SourceFetchResult] = []
+        parent_citations: list[Citation] = []
+        if context.retry_snapshot is not None:
+            (
+                parent_papers,
+                parent_citations,
+                parent_statuses,
+            ) = _load_retry_snapshot(context.retry_snapshot)
+            retried = set(context.retry_sources)
+            statuses = sorted(
+                [
+                    source
+                    for source in parent_statuses
+                    if source.status in {"success", "empty"}
+                    and source.source not in retried
+                ]
+                + statuses,
+                key=lambda source: source.source,
+            )
+            papers = parent_papers + papers
+
+        if context.remaining_seconds <= 0:
+            raise JobTimedOutError("任务超过总超时预算")
+        context.stage("analyzing", 85)
+        extraction = extract_citations_with_diagnostics(papers)
+        citations = _merge_citations(
+            parent_citations,
+            extraction.citations,
+        )
+        result = run_pipeline(
+            context.topic,
+            context.start_year,
+            context.end_year,
+            papers,
+            citations,
+            source_results=statuses,
+            citation_unmatched_reasons=(
+                extraction.unmatched_citation_reasons
+            ),
+            candidate_reference_count=(
+                extraction.candidate_reference_count
+            ),
+            include_low_quality=context.include_low_quality,
+            quality_report=build_quality_report_from_source_results(
+                statuses,
+                include_low_quality=context.include_low_quality,
+            ),
+        )
+        if context.remaining_seconds <= 0:
+            raise JobTimedOutError("任务超过总超时预算")
+        context.stage("serializing", 95)
+        return result
+
+    def _fetch_selected_sources(
+        self,
+        context: JobExecutionContext,
+    ) -> tuple[list[Paper], list[SourceFetchResult]]:
         missing = [
             source
             for source in context.sources
@@ -193,33 +254,7 @@ class PipelineRunner:
                         5 + int(75 * completed / len(context.sources)),
                     )
 
-            if context.remaining_seconds <= 0:
-                raise JobTimedOutError("任务超过总超时预算")
-            context.stage("analyzing", 85)
-            extraction = extract_citations_with_diagnostics(papers)
-            result = run_pipeline(
-                context.topic,
-                context.start_year,
-                context.end_year,
-                papers,
-                extraction.citations,
-                source_results=statuses,
-                citation_unmatched_reasons=(
-                    extraction.unmatched_citation_reasons
-                ),
-                candidate_reference_count=(
-                    extraction.candidate_reference_count
-                ),
-                include_low_quality=context.include_low_quality,
-                quality_report=build_quality_report_from_source_results(
-                    statuses,
-                    include_low_quality=context.include_low_quality,
-                ),
-            )
-            if context.remaining_seconds <= 0:
-                raise JobTimedOutError("任务超过总超时预算")
-            context.stage("serializing", 95)
-            return result
+            return papers, statuses
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
 
@@ -363,6 +398,95 @@ def _supports_keyword(fetcher: Callable[..., Any], name: str) -> bool:
 
 def _demo_source_count(papers: list[Paper], source: str) -> int:
     return sum(source in paper.source for paper in papers)
+
+
+def _load_retry_snapshot(
+    snapshot: Mapping[str, Any],
+) -> tuple[list[Paper], list[Citation], list[SourceFetchResult]]:
+    papers = [
+        Paper.from_dict(item)
+        for item in snapshot.get("papers", [])
+        if isinstance(item, dict)
+    ]
+    citations = [
+        Citation.from_dict(item)
+        for item in snapshot.get("citations", [])
+        if isinstance(item, dict) and isinstance(item.get("source"), str)
+    ]
+    statuses = [
+        _source_result_from_snapshot(item)
+        for item in snapshot.get("source_results", [])
+        if isinstance(item, dict)
+    ]
+    return papers, citations, statuses
+
+
+def _source_result_from_snapshot(
+    item: Mapping[str, Any],
+) -> SourceFetchResult:
+    retained_count = _non_negative_int(
+        item.get("retained_count"),
+        _non_negative_int(item.get("paper_count"), 0),
+    )
+    return SourceFetchResult(
+        source=str(item.get("source", "")),
+        status=str(item.get("status", "failed")),
+        paper_count=retained_count,
+        error_message=(
+            str(item["error"])
+            if item.get("error")
+            else None
+        ),
+        elapsed_ms=_non_negative_float(item.get("elapsed_ms")),
+        retryable=bool(item.get("retryable", False)),
+        filtered_count=_non_negative_int(
+            item.get("filtered_count"),
+            0,
+        ),
+        filter_reasons={
+            str(reason): _non_negative_int(count, 0)
+            for reason, count in (
+                item.get("filter_reasons", {}).items()
+                if isinstance(item.get("filter_reasons"), Mapping)
+                else ()
+            )
+            if isinstance(reason, str)
+        },
+    )
+
+
+def _merge_citations(
+    *groups: list[Citation],
+) -> list[Citation]:
+    merged: dict[tuple[str, str, str], Citation] = {}
+    for group in groups:
+        for citation in group:
+            key = (
+                citation.source,
+                citation.source_paper_id or "",
+                citation.target_paper_id or "",
+            )
+            merged[key] = citation
+    return [
+        merged[key]
+        for key in sorted(merged)
+    ]
+
+
+def _non_negative_int(value: Any, fallback: int) -> int:
+    if isinstance(value, bool):
+        return fallback
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _non_negative_float(value: Any) -> float:
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _load_demo_papers(path: Path) -> list[Paper]:

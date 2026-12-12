@@ -1,0 +1,190 @@
+import type {
+  GraphEdge,
+  Paper,
+  SourceProgress,
+  Suggestion,
+} from "../types/api";
+import type {
+  KeywordMetric,
+  TrendSeriesPoint,
+} from "./analysis";
+
+export type CsvDataset =
+  | "trends"
+  | "sources"
+  | "keywords"
+  | "citations"
+  | "topics";
+
+export function buildTrendCsv(data: TrendSeriesPoint[]): string {
+  return buildCsv(
+    ["year", "paper_count", "status"],
+    data.map((item) => [
+      item.year,
+      item.paperCount ?? "",
+      item.paperCount === null ? "missing" : "observed",
+    ]),
+  );
+}
+
+export function buildSourceCsv(rows: SourceProgress[]): string {
+  return buildCsv(
+    [
+      "source",
+      "status",
+      "paper_count",
+      "retained_count",
+      "filtered_count",
+      "elapsed_ms",
+      "retryable",
+      "error",
+    ],
+    rows.map((row) => [
+      row.source,
+      row.status,
+      row.paper_count,
+      row.retained_count,
+      row.filtered_count,
+      row.elapsed_ms ?? "",
+      row.retryable,
+      row.error ?? "",
+    ]),
+  );
+}
+
+export function buildKeywordCsv(metrics: KeywordMetric[]): string {
+  return buildCsv(
+    [
+      "term",
+      "frequency",
+      "degree",
+      "centrality",
+      "paper_count",
+      "category",
+      "growth_rate",
+      "comparison_window",
+    ],
+    metrics.map((metric) => [
+      metric.term,
+      metric.frequency,
+      metric.degree,
+      metric.centrality,
+      metric.paperCount,
+      metric.category,
+      metric.growthRate ?? "",
+      metric.comparisonWindow,
+    ]),
+  );
+}
+
+export function buildCitationCsv(
+  edges: GraphEdge[],
+  papers: Map<string, Paper>,
+): string {
+  return buildCsv(
+    [
+      "citing_paper_id",
+      "citing_title",
+      "cited_paper_id",
+      "cited_title",
+      "weight",
+    ],
+    edges.map((edge) => [
+      edge.source,
+      papers.get(edge.source)?.title ?? edge.source,
+      edge.target,
+      papers.get(edge.target)?.title ?? edge.target,
+      Number(edge.weight ?? 1),
+    ]),
+  );
+}
+
+export function buildTopicCsv(suggestions: Suggestion[]): string {
+  return buildCsv(
+    [
+      "title",
+      "keywords",
+      "representative_paper_ids",
+      "confidence",
+      "frequency_signal",
+      "growth_signal",
+      "centrality_signal",
+      "citation_signal",
+      "trend_evidence",
+      "reason",
+    ],
+    suggestions.map((suggestion) => [
+      suggestion.title,
+      suggestion.keywords.join("|"),
+      suggestion.representative_paper_ids.join("|"),
+      suggestion.confidence,
+      suggestion.score_components.frequency,
+      suggestion.score_components.growth,
+      suggestion.score_components.centrality,
+      suggestion.score_components.citation,
+      suggestion.trend_evidence,
+      suggestion.reason,
+    ]),
+  );
+}
+
+export function csvFileName(
+  jobId: string,
+  topic: string,
+  dataset: CsvDataset,
+): string {
+  return [
+    "wenmai",
+    dataset,
+    sanitizeFileName(jobId),
+    sanitizeFileName(topic) || "analysis",
+  ].join("-") + ".csv";
+}
+
+export function downloadCsv(content: string, filename: string): void {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const blob = new Blob([content], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function buildCsv(
+  headers: string[],
+  rows: Array<Array<string | number | boolean>>,
+): string {
+  return (
+    "\ufeff" +
+    [headers, ...rows]
+      .map((row) => row.map(csvCell).join(","))
+      .join("\r\n")
+  );
+}
+
+function csvCell(value: string | number | boolean): string {
+  const text = String(value);
+  return /[|",\r\n]/.test(text)
+    ? `"${text.replaceAll('"', '""')}"`
+    : text;
+}
+
+function sanitizeFileName(value: string): string {
+  return value
+    .normalize("NFKC")
+    .trim()
+    .toLowerCase()
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, "-")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 72);
+}

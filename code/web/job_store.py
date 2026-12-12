@@ -55,6 +55,28 @@ class JobStore:
             return None
         return _read_json(path)
 
+    def write_retry_snapshot(
+        self,
+        job_id: str,
+        payload: dict[str, Any],
+    ) -> Path:
+        path = self.retry_snapshot_path(job_id)
+        _write_json_atomic(path, payload)
+        return path
+
+    def read_retry_snapshot(
+        self,
+        job_id: str,
+    ) -> dict[str, Any] | None:
+        path = self.retry_snapshot_path(job_id)
+        if not path.exists():
+            return None
+        try:
+            payload = _read_json(path)
+        except (OSError, ValueError, TypeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
     def report_dir(self, job_id: str) -> Path:
         return self.data_dir / job_id / "reports"
 
@@ -68,6 +90,14 @@ class JobStore:
         ):
             raise JobNotFoundError("任务不存在")
         return self.data_dir / f"{job_id}.result.json"
+
+    def retry_snapshot_path(self, job_id: str) -> Path:
+        if (
+            not isinstance(job_id, str)
+            or not JOB_ID_PATTERN.fullmatch(job_id)
+        ):
+            raise JobNotFoundError("任务不存在")
+        return self.data_dir / job_id / "retry-snapshot.json"
 
     def iter_records(self) -> Iterator[JobRecord]:
         for path in self.data_dir.glob("*.json"):

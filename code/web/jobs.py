@@ -23,6 +23,7 @@ from web.job_models import (
     JobExecutionContext,
     JobNotFoundError,
     JobRecord,
+    JobRetryConflictError,
     JobResultUnavailableError,
     JobTimedOutError,
     SourceProgressState,
@@ -40,6 +41,7 @@ from web.schemas import SearchRequest
 from web.serializers import (
     normalize_result_payload,
     serialize_pipeline_result,
+    serialize_retry_snapshot,
 )
 
 
@@ -53,6 +55,7 @@ __all__ = [
     "JobManager",
     "JobNotFoundError",
     "JobRecord",
+    "JobRetryConflictError",
     "JobResultUnavailableError",
     "JobStore",
     "JobTimedOutError",
@@ -173,6 +176,48 @@ class JobManager:
             self._save_record(record)
             self._executor.submit(self._execute_demo, record.job_id)
         return record
+
+    def retry_failed(self, job_id: str) -> JobRecord:
+        """Create a child job that retries only retryable failed sources."""
+        self.start()
+        with self._lock:
+            parent = self._load_record(job_id)
+            if not parent.is_terminal:
+                raise JobRetryConflictError(
+                    "父任务尚未结束，暂时不能重试失败来源",
+                    code="parent_not_terminal",
+                )
+            retry_sources = [
+                source.source
+                for source in parent.sources
+                if source.status == "failed" and source.retryable
+            ]
+            if not retry_sources:
+                raise JobRetryConflictError(
+                    "当前任务没有可重试的失败来源",
+                )
+            snapshot = self._load_retry_snapshot(parent)
+            record = self._new_record(
+                topic=parent.topic,
+                start_year=parent.start_year,
+                end_year=parent.end_year,
+                sources=retry_sources,
+                limit_per_source=parent.limit_per_source,
+                timeout_seconds=parent.timeout_seconds,
+                force_refresh=parent.force_refresh,
+                include_references=parent.include_references,
+                include_low_quality=parent.include_low_quality,
+                is_demo=parent.is_demo,
+            )
+            record.parent_job_id = parent.job_id
+            record.retry_sources = list(retry_sources)
+            self._save_record(record)
+            self._executor.submit(
+                self._execute_retry,
+                record.job_id,
+                snapshot,
+            )
+            return record
 
     def get_job(self, job_id: str) -> JobRecord:
         with self._lock:
@@ -299,12 +344,29 @@ class JobManager:
         )
         self._run_context(context)
 
+    def _execute_retry(
+        self,
+        job_id: str,
+        snapshot: dict[str, Any] | None,
+    ) -> None:
+        record = self._begin_running(job_id)
+        if record is None:
+            return
+        context = self._context_for_record(
+            record,
+            is_demo=record.is_demo,
+            api_key=None,
+            retry_snapshot=snapshot,
+        )
+        self._run_context(context)
+
     def _context_for_record(
         self,
         record: JobRecord,
         *,
         is_demo: bool,
         api_key: str | None,
+        retry_snapshot: dict[str, Any] | None = None,
     ) -> JobExecutionContext:
         return JobExecutionContext(
             job_id=record.job_id,
@@ -322,6 +384,9 @@ class JobManager:
             report_dir=self.store.report_dir(record.job_id),
             _manager=self,
             _deadline=time.monotonic() + record.timeout_seconds,
+            parent_job_id=record.parent_job_id,
+            retry_sources=list(record.retry_sources),
+            retry_snapshot=retry_snapshot,
         )
 
     def _run_context(
@@ -425,6 +490,10 @@ class JobManager:
                 is_demo=record.is_demo,
             )
             result_path = self.store.write_result(job_id, result_payload)
+            self.store.write_retry_snapshot(
+                job_id,
+                serialize_retry_snapshot(result),
+            )
 
             report_paths: dict[str, Path] = {}
             generated_at = utc_now()
@@ -615,6 +684,23 @@ class JobManager:
     def _load_record(self, job_id: str) -> JobRecord:
         return self.store.load_record(job_id)
 
+    def _load_retry_snapshot(
+        self,
+        parent: JobRecord,
+    ) -> dict[str, Any] | None:
+        snapshot = self.store.read_retry_snapshot(parent.job_id)
+        if snapshot is not None:
+            return snapshot
+        payload = self.store.read_result(parent)
+        if payload is None:
+            return None
+        normalized = normalize_result_payload(payload)
+        return {
+            "papers": normalized.get("papers", []),
+            "citations": normalized.get("citations", []),
+            "source_results": normalized.get("sources", []),
+        }
+
     def _save_record(self, record: JobRecord) -> None:
         self.store.save_record(record)
 
@@ -622,6 +708,11 @@ class JobManager:
 def _cache_status_label(record: JobRecord) -> str:
     if record.is_demo:
         return "离线演示，不访问外部缓存"
+    if record.parent_job_id:
+        return (
+            "失败来源重试；已成功来源复用父任务结果快照，"
+            "不重新请求"
+        )
     if record.force_refresh:
         return "强制刷新，本次不读取缓存"
     return "允许读取缓存；命中状态由各来源响应决定"

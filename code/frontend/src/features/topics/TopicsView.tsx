@@ -10,6 +10,8 @@ import {
   buildTopicComponents,
   representativePapers,
 } from "../../lib/analysis";
+import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
+import { buildTopicCsv, csvFileName } from "../../lib/csv";
 import { formatNumber, formatPercent } from "../../lib/format";
 import {
   indexPapers,
@@ -23,11 +25,13 @@ import type {
 
 interface TopicsViewProps {
   result: SearchResult;
+  jobId?: string;
   onSelectPaper: (paper: Paper) => void;
 }
 
 export function TopicsView({
   result,
+  jobId,
   onSelectPaper,
 }: TopicsViewProps) {
   const paperIndex = useMemo(
@@ -38,13 +42,26 @@ export function TopicsView({
   if (result.suggestions.length === 0) {
     return (
       <section className="workspace-panel overflow-hidden">
-        <div className="border-b border-line px-5 py-5 sm:px-6">
-          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
-            选题线索
-          </h2>
-          <p className="mt-1 max-w-[72ch] text-sm leading-6 text-ink-muted">
-            当前数据还不足以生成可解释线索。系统会保留具体缺口，不用空泛建议填充结果。
-          </p>
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+          <div>
+            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
+              选题线索
+            </h2>
+            <p className="mt-1 max-w-[72ch] text-sm leading-6 text-ink-muted">
+              当前数据还不足以生成可解释线索。系统会保留具体缺口，不用空泛建议填充结果。
+            </p>
+          </div>
+          {jobId ? (
+            <CsvDownloadButton
+              content={buildTopicCsv(result.suggestions)}
+              filename={csvFileName(
+                jobId,
+                result.query.topic,
+                "topics",
+              )}
+              label="选题"
+            />
+          ) : null}
         </div>
         <div className="px-5 py-8 sm:px-6">
           <CircleHelp
@@ -74,16 +91,29 @@ export function TopicsView({
       className="workspace-panel overflow-hidden"
       aria-labelledby="topics-view-heading"
     >
-      <div className="border-b border-line px-5 py-5 sm:px-6">
-        <h2
-          id="topics-view-heading"
-          className="text-[17px] font-semibold tracking-[-0.015em] text-ink"
-        >
-          选题线索
-        </h2>
-        <p className="mt-1 max-w-[76ch] text-sm leading-6 text-ink-muted">
-          线索强度由频次、增长、关键词图中心性和引用支持按固定权重组合。它是启发式排序分数，不替代原文阅读与领域判断。
-        </p>
+      <div className="flex flex-col gap-3 border-b border-line px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+        <div>
+          <h2
+            id="topics-view-heading"
+            className="text-[17px] font-semibold tracking-[-0.015em] text-ink"
+          >
+            选题线索
+          </h2>
+          <p className="mt-1 max-w-[76ch] text-sm leading-6 text-ink-muted">
+            线索强度由频次、增长、关键词图中心性和引用支持按固定权重组合。它是启发式排序分数，不替代原文阅读与领域判断。
+          </p>
+        </div>
+        {jobId ? (
+          <CsvDownloadButton
+            content={buildTopicCsv(result.suggestions)}
+            filename={csvFileName(
+              jobId,
+              result.query.topic,
+              "topics",
+            )}
+            label="选题"
+          />
+        ) : null}
       </div>
       <div className="divide-y divide-line">
         {result.suggestions.map((suggestion, index) => (

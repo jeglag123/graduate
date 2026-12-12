@@ -26,6 +26,7 @@ import {
   getFirstError,
   mapServerErrors,
   MAX_LIMIT,
+  draftToSearchRequest,
   validateDraft,
   type FormErrors,
 } from "./searchValidation";
@@ -112,16 +113,7 @@ export function SearchForm({
       return;
     }
 
-    void onSubmit({
-      topic: value.topic.trim(),
-      start_year: Number(value.startYear),
-      end_year: Number(value.endYear),
-      sources: value.sources,
-      limit_per_source: Number(value.limitPerSource),
-      timeout_seconds: Number(value.timeoutSeconds),
-      force_refresh: value.forceRefresh,
-      include_references: value.includeReferences,
-    });
+    void onSubmit(draftToSearchRequest(value));
   }
 
   const topicId = `${baseId}-topic`;

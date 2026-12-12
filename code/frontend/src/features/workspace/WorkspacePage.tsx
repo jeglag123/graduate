@@ -27,6 +27,7 @@ import { ResultsSkeleton } from "../overview/ResultsSkeleton";
 import { ResultsWorkspace } from "../results/ResultsWorkspace";
 import { RecentQueries } from "../search/RecentQueries";
 import { SearchForm } from "../search/SearchForm";
+import { createDefaultSearchDraft } from "../search/searchDefaults";
 import { SourceHealth } from "../search/SourceHealth";
 
 interface WorkspacePageProps {
@@ -40,7 +41,9 @@ export function WorkspacePage({
   activeView,
   onViewChange,
 }: WorkspacePageProps) {
-  const [draft, setDraft] = useState<SearchDraft>(() => defaultDraft());
+  const [draft, setDraft] = useState<SearchDraft>(() =>
+    createDefaultSearchDraft(),
+  );
   const [recent, setRecent] = useState<RecentSearch[]>(() =>
     loadRecentSearches(),
   );
@@ -178,6 +181,7 @@ export function WorkspacePage({
             activeView={activeView}
             onViewChange={onViewChange}
             onNewSearch={handleNewSearch}
+            onRetryFailed={workspace.retryFailedSources}
           />
         ) : null}
 
@@ -198,6 +202,8 @@ export function WorkspacePage({
         <SourceHealth
           selectedSources={draft.sources}
           progress={workspace.job?.sources ?? []}
+          jobId={workspace.job?.job_id}
+          topic={workspace.job?.topic}
           isDemo={workspace.job?.is_demo}
           capabilities={capabilities}
         />
@@ -271,16 +277,3 @@ export function WorkspacePage({
   );
 }
 
-function defaultDraft(): SearchDraft {
-  const currentYear = new Date().getFullYear();
-  return {
-    topic: "",
-    startYear: String(currentYear - 5),
-    endYear: String(currentYear),
-    sources: ["crossref", "openalex", "semantic_scholar", "arxiv"],
-    limitPerSource: "20",
-    timeoutSeconds: "30",
-    forceRefresh: false,
-    includeReferences: true,
-  };
-}

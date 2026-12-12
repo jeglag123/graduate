@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Plus, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Plus, RotateCcw, Sparkles } from "lucide-react";
 
 import { Button } from "../../components/ui/Button";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -7,25 +7,46 @@ import {
   formatDuration,
   formatFullDateTime,
 } from "../../lib/format";
-import type { JobResponse, SearchResult } from "../../types/api";
+import type {
+  AnalysisViewId,
+  JobResponse,
+  SearchResult,
+} from "../../types/api";
 import { ExportActions } from "./ExportActions";
+import { ShareAnalysisButton } from "./ShareAnalysisButton";
 
 interface ResultsHeaderProps {
   result: SearchResult;
   job: JobResponse;
+  activeView: AnalysisViewId;
   onNewSearch: () => void;
+  onRetryFailed: () => unknown | Promise<unknown>;
 }
 
 export function ResultsHeader({
   result,
   job,
+  activeView,
   onNewSearch,
+  onRetryFailed,
 }: ResultsHeaderProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const canRetryFailed =
+    job.status === "partial" && hasRetryableFailedSource(job);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, [result.job_id]);
+
+  async function handleRetryFailed() {
+    setIsRetrying(true);
+    try {
+      await onRetryFailed();
+    } finally {
+      setIsRetrying(false);
+    }
+  }
 
   return (
     <section className="workspace-panel overflow-hidden">
@@ -75,6 +96,27 @@ export function ResultsHeader({
             >
               新建检索
             </Button>
+            <ShareAnalysisButton
+              jobId={job.job_id}
+              activeView={activeView}
+            />
+            {canRetryFailed ? (
+              <Button
+                variant="danger"
+                disabled={isRetrying}
+                onClick={() => void handleRetryFailed()}
+                leadingIcon={
+                  <RotateCcw
+                    size={15}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                }
+                className="w-full sm:w-auto"
+              >
+                {isRetrying ? "正在创建重试任务" : "重试失败来源"}
+              </Button>
+            ) : null}
             <ExportActions
               jobId={job.job_id}
               formats={job.report_formats}
@@ -90,5 +132,11 @@ export function ResultsHeader({
         ) : null}
       </div>
     </section>
+  );
+}
+
+function hasRetryableFailedSource(job: JobResponse): boolean {
+  return job.sources.some(
+    (source) => source.status === "failed" && source.retryable,
   );
 }

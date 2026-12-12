@@ -46,6 +46,7 @@ export function rememberSearch(
     timeoutSeconds: Number(draft.timeoutSeconds),
     forceRefresh: draft.forceRefresh,
     includeReferences: draft.includeReferences,
+    includeLowQuality: draft.includeLowQuality,
     createdAt: new Date().toISOString(),
     jobId,
   };
@@ -65,6 +66,7 @@ function sameQuery(left: RecentSearch, right: RecentSearch): boolean {
     left.timeoutSeconds === right.timeoutSeconds &&
     left.forceRefresh === right.forceRefresh &&
     left.includeReferences === right.includeReferences &&
+    left.includeLowQuality === right.includeLowQuality &&
     left.sources.length === right.sources.length &&
     left.sources.every((source) => right.sources.includes(source))
   );
@@ -91,6 +93,7 @@ export function recentSearchToDraft(entry: RecentSearch): SearchDraft {
     timeoutSeconds: String(entry.timeoutSeconds),
     forceRefresh: entry.forceRefresh,
     includeReferences: entry.includeReferences,
+    includeLowQuality: entry.includeLowQuality,
   };
 }
 
@@ -160,6 +163,10 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     typeof candidate.includeReferences === "boolean"
       ? candidate.includeReferences
       : true;
+  const includeLowQuality =
+    typeof candidate.includeLowQuality === "boolean"
+      ? candidate.includeLowQuality
+      : false;
   const createdAt =
     typeof candidate.createdAt === "string"
       ? candidate.createdAt
@@ -194,6 +201,7 @@ function readRecentSearch(value: unknown): RecentSearch | null {
     timeoutSeconds,
     forceRefresh,
     includeReferences,
+    includeLowQuality,
     createdAt,
     jobId:
       typeof candidate.jobId === "string" ? candidate.jobId : undefined,

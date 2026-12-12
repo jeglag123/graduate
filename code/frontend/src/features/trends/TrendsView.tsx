@@ -2,12 +2,14 @@ import { CalendarRange } from "lucide-react";
 
 import { ChartFrame } from "../../charts/ChartFrame";
 import { TrendAreaChart } from "../../charts/TrendAreaChart";
+import { CsvDownloadButton } from "../../components/ui/CsvDownloadButton";
 import {
   buildTrendSeries,
   TREND_CATEGORY_LABELS,
   type TrendCategory,
   type TrendSeriesPoint,
 } from "../../lib/analysis";
+import { buildTrendCsv, csvFileName } from "../../lib/csv";
 import {
   formatGrowthRate,
   formatNumber,
@@ -16,6 +18,7 @@ import type { SearchResult } from "../../types/api";
 
 interface TrendsViewProps {
   result: SearchResult;
+  jobId?: string;
 }
 
 const EVIDENCE_GROUPS: Array<{
@@ -40,7 +43,7 @@ const EVIDENCE_GROUPS: Array<{
   },
 ];
 
-export function TrendsView({ result }: TrendsViewProps) {
+export function TrendsView({ result, jobId }: TrendsViewProps) {
   const series = buildTrendSeries(
     result.trend,
     result.query.start_year,
@@ -57,14 +60,27 @@ export function TrendsView({ result }: TrendsViewProps) {
         title="年度论文趋势"
         description={`按去重后论文年份统计；缺失年份保留为断点，不按 0 补齐。当前观测 ${formatNumber(observedYears)} 个年份，缺失 ${formatNumber(missingYears)} 个年份。`}
         action={
-          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-[6px] border border-line bg-surface-strong px-2.5 text-[11px] text-ink-muted">
-            <CalendarRange
-              size={13}
-              strokeWidth={1.8}
-              aria-hidden="true"
-            />
-            {result.query.start_year}–{result.query.end_year}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border border-line bg-surface-strong px-2.5 text-[11px] text-ink-muted">
+              <CalendarRange
+                size={13}
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+              {result.query.start_year}–{result.query.end_year}
+            </span>
+            {jobId ? (
+              <CsvDownloadButton
+                content={buildTrendCsv(series)}
+                filename={csvFileName(
+                  jobId,
+                  result.query.topic,
+                  "trends",
+                )}
+                label="趋势"
+              />
+            ) : null}
+          </div>
         }
         isEmpty={observedYears === 0}
         emptyTitle="没有可绘制的年度数据"

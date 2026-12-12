@@ -49,6 +49,10 @@ def serialize_job(job: Any) -> dict[str, Any]:
         "include_low_quality": bool(
             getattr(job, "include_low_quality", False)
         ),
+        "parent_job_id": getattr(job, "parent_job_id", None),
+        "retry_sources": list(
+            getattr(job, "retry_sources", None) or []
+        ),
         "sources": [serialize_source_progress(source) for source in job.sources],
         "errors": list(job.errors),
         "report_formats": sorted(
@@ -256,6 +260,36 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "keywords": len(raw_keywords),
         }
     return normalized
+
+
+def serialize_retry_snapshot(result: PipelineResult) -> dict[str, Any]:
+    """Persist the complete internal result needed for source-level retries."""
+    return {
+        "papers": [paper.to_dict() for paper in result.papers],
+        "citations": [
+            citation.to_dict() for citation in result.citations
+        ],
+        "source_results": [
+            _serialize_source_fetch_result(source)
+            for source in result.source_results
+        ],
+    }
+
+
+def _serialize_source_fetch_result(source: Any) -> dict[str, Any]:
+    return {
+        "source": source.source,
+        "status": source.status,
+        "paper_count": int(source.paper_count),
+        "retained_count": int(source.retained_count),
+        "filtered_count": int(source.filtered_count),
+        "filter_reasons": dict(
+            sorted((source.filter_reasons or {}).items())
+        ),
+        "elapsed_ms": float(source.elapsed_ms),
+        "retryable": bool(source.retryable),
+        "error": source.error_message,
+    }
 
 
 def _normalize_legacy_paper(paper: Any) -> Any:

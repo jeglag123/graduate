@@ -1,5 +1,11 @@
 import type { RefObject } from "react";
-import { FileSearch, RefreshCw, Timer } from "lucide-react";
+import {
+  FileSearch,
+  RefreshCw,
+  SlidersHorizontal,
+  Timer,
+  TriangleAlert,
+} from "lucide-react";
 
 import type { SearchDraft } from "../../types/api";
 import { FieldMessage, INPUT_CLASS } from "./SearchFieldPrimitives";
@@ -27,7 +33,19 @@ export function SearchOptions({
   }
 
   return (
-    <>
+    <details className="group rounded-[7px] border border-line bg-surface-strong/55">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-ink outline-none transition-colors hover:bg-surface-strong focus-visible:ring-2 focus-visible:ring-accent/35">
+        <SlidersHorizontal
+          size={15}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+        高级设置
+        <span className="ml-auto text-[11px] font-normal text-ink-faint">
+          缓存、引用与质量
+        </span>
+      </summary>
+      <div className="space-y-4 border-t border-line px-3 py-3">
       <div>
         <label
           htmlFor={timeoutId}
@@ -117,10 +135,35 @@ export function SearchOptions({
             </span>
           </span>
         </label>
+        <label className="flex min-h-[58px] cursor-pointer items-start gap-3 rounded-[7px] border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong focus-within:ring-2 focus-within:ring-accent/25">
+          <input
+            type="checkbox"
+            name="includeLowQuality"
+            checked={value.includeLowQuality}
+            onChange={(event) =>
+              update("includeLowQuality", event.target.checked)
+            }
+            className="mt-1 h-4 w-4 accent-accent"
+          />
+          <span>
+            <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+              <TriangleAlert
+                size={13}
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+              包含低质量记录
+            </span>
+            <span className="mt-1 block text-[11px] leading-5 text-ink-muted">
+              默认关闭；开启后保留封面、目录等被质量门过滤的记录。
+            </span>
+          </span>
+        </label>
       </div>
       <p className="text-[11px] leading-5 text-ink-faint">
         引用元数据会增加响应体和外部请求耗时；关闭后仍可查看其他分析，但引用图可能为空。
       </p>
-    </>
+      </div>
+    </details>
   );
 }
