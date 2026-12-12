@@ -1,4 +1,112 @@
-# Batch 18 最终验收记录
+# 最终验收记录
+
+## Batch 23 集成验收
+
+**验收日期：** 2026-12-12
+
+**实现提交：** `007c9fa`
+
+**范围：** Batch 19-23 集成、浏览器/API 失败恢复、响应式矩阵、代码审计、全量回归和最终交付文档。
+
+**审查边界：** 本记录是 Batch 23 开发验收。两个最终审查智能体仍由总调度员在本批完成后统一创建；本分支未提前启动 Reviewer。
+
+### 功能与 API 验收
+
+使用 `code/scripts/batch23_acceptance_server.py` 注入确定性假 fetcher，并由 `code/frontend/scripts/batch23-acceptance.mjs` 驱动本机 Edge：
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| Crossref 成功 + OpenAlex 首次失败 | 通过 | 任务 `partial`，结果保留 Crossref 论文 |
+| `POST /api/jobs/{id}/retry-failed` | 通过 | 子任务只请求 OpenAlex |
+| 成功结果合并 | 通过 | Crossref 原论文与 OpenAlex 恢复论文同时存在 |
+| 已完成任务无可重试来源 | 通过 | 409 `retry_unavailable` |
+| 父任务仍在运行 | 通过 | 409 `parent_not_terminal` |
+| 分享链接恢复 | 通过 | 新页面恢复同一 job 与 `citations` 视图 |
+| 当前数据 CSV | 通过 | 引用 CSV 与报告 CSV 下载、非空且表头正确 |
+| 低质量记录开关 | 通过 | 默认过滤；显式开启后论文视图出现目标记录 |
+
+真实外部学术 API 本轮仍未用于成功性验收。当前网络限制没有被伪报为联网成功。
+
+### 浏览器矩阵
+
+视口：
+
+- `1440×900`
+- `768×1024`
+- `390×844`
+
+页面与状态：
+
+- 检索页与展开的高级设置；
+- 概览、趋势、关键词、引用、选题、论文；
+- 论文详情抽屉；
+- 部分来源失败与重试按钮；
+- 分享链接、CSV 按钮和低质量记录开关。
+
+每次视口扫描包括：
+
+1. `documentElement.scrollWidth <= clientWidth`，不允许页面级横向滚动；
+2. 当前视口交互元素不超出左右边界；
+3. 按钮、链接、输入、select、summary 和自定义 checkbox label 至少 40px；
+4. 标题、按钮和 summary 不出现无提示的文字裁切；
+5. 全页按垂直步长滚动，检查可见交互控件不重叠；
+6. Tab 键盘方向键、Home、`aria-selected` 和 panel 关联；
+7. 抽屉打开后背景 `inert`、关闭按钮焦点、Escape 关闭和焦点恢复。
+
+自动化结果：
+
+- 42 项检查通过，其中 32 项为三视口页面级 DOM 扫描；
+- 35 次截图断言通过，落到 33 个唯一 PNG 文件；
+- 最小 PNG 43,961 bytes，全部通过 PNG 签名和大小检查；
+- 未发现页面级横向溢出、当前视口触控目标不足、文字裁切或可见交互控件重叠。
+
+报告与截图：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\
+```
+
+### 代码与测试
+
+```text
+cd code/frontend
+npm test
+32 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+585 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+python -m pyflakes src web app.py
+exit 0
+
+python -m vulture src web app.py --min-confidence 80
+no findings
+
+cd ..
+git diff --check
+exit 0
+```
+
+唯一警告为既有 FastAPI/Starlette TestClient 的 `httpx` 迁移弃用提示，不影响本轮行为。
+
+### 交付结论
+
+- 代码结构、冗余删除、假 fetcher API 链路和三视口浏览器验收均已完成；
+- `doc/CODE_AUDIT.md` 记录生产、legacy、test-only、删除和后续保留分类；
+- 工作树在文档收尾提交后保持干净；
+- 未创建 Reviewer，未执行 `git push`。
+
+## Batch 18 历史验收记录
 
 **日期：** 2026-12-12
 

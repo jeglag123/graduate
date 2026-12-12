@@ -1,0 +1,156 @@
+# Batch 23 代码结构与冗余审计
+
+**审计日期：** 2026-12-12
+
+**审计基线：** `9676eaa`（Batch 22 完成）
+
+**实现提交：** `007c9fa`
+
+**范围：** `code/src`、`code/web`、`code/app.py`、`code/frontend/src`、测试和验收脚本。
+
+## 结论
+
+Batch 23 没有发现可安全删除的 Python 生产模块。真正可删除的死代码集中在少量未被引用的辅助导出、重复标签和仅为历史兼容存在的 TypeScript 聚合文件；这些项目已删除。Streamlit 与 Plotly 目录仍处于 legacy 兼容路径，不是死代码，本轮保留。
+
+本轮新增 1 项后端契约测试和 3 项前端契约测试，清理后完整验证为：
+
+- `python -m pytest`：585 passed，1 个既有 Starlette/httpx 弃用警告；
+- `npm test`：32 passed；
+- `npm run typecheck`、`npm run build`：exit 0；
+- `python -m compileall src web app.py`：exit 0；
+- `python -m pyflakes src web app.py`：exit 0；
+- `python -m vulture src web app.py --min-confidence 80`：无输出；
+- `npx ts-prune --project tsconfig.json`：仅剩模块内部使用项，没有未引用的生产文件。
+
+## 分类清单
+
+### 仍被生产使用
+
+| 模块 | 使用路径 | 结论 |
+|---|---|---|
+| `src/apis/*` | FastAPI `PipelineRunner` 与四源检索 | 保留 |
+| `src/pipeline.py` | 在线、离线、失败来源重试 | 保留 |
+| `src/analysis/*` | Pipeline 趋势、关键词、引用、选题 | 保留 |
+| `src/processing/*` | 归一化、去重、作者/期刊、质量门 | 保留 |
+| `web/job_models.py`、`job_store.py`、`job_runner.py`、`jobs.py` | FastAPI 后台任务生命周期 | 保留 |
+| `web/schemas.py`、`serializers.py`、`web/app.py` | 请求校验、公开 JSON、API 路由 | 保留 |
+| `frontend/src/App.tsx` 及其视图、图表、表单、抽屉 | React 主工作台 | 保留 |
+| `frontend/src/lib/analysisViewIds.ts` | 视图注册、URL 恢复、类型来源 | 新增并保留 |
+| `frontend/src/lib/jobState.ts` | 活跃/结果/失败状态判断 | 新增并保留 |
+| `frontend/src/lib/workspaceErrors.ts` | API 异常与任务失败恢复文案 | 新增并保留 |
+| `frontend/src/lib/paperMetadata.ts` | 作者、DOI、来源、完整度、展示标题 | 拆分后保留 |
+| `frontend/src/lib/paperCollection.ts` | 论文搜索、筛选、排序、作者/期刊排行 | 拆分后保留 |
+
+### Legacy 保留
+
+| 模块 | 当前用途 | 不删除原因 |
+|---|---|---|
+| `code/app.py` | Streamlit legacy 入口 | 仍可启动，`test_app_helpers.py` 持续覆盖 |
+| `src/visualization/charts.py` | Streamlit 图表适配 | 被 legacy `app.py` 实际调用 |
+| `src/visualization/app_helpers.py` | Streamlit 分析装配 | 被 legacy `app.py` 实际调用 |
+| `pandas`、`plotly`、`streamlit` 依赖 | Streamlit legacy | 主 React 路径不依赖，但删除会破坏 legacy 入口 |
+
+建议后续通过明确的下线批次移除 Streamlit 入口、对应依赖和测试，而不是在 Batch 23 直接删除。
+
+### 仅测试/验收使用
+
+| 模块 | 用途 | 是否进入生产包 |
+|---|---|---|
+| `tests/fixtures/*` | 离线 demo 与测试固定数据 | 被 demo 读取，不进入 React 包 |
+| `scripts/batch23_acceptance_server.py` | 注入确定假 fetcher 的本地验收服务 | 否 |
+| `frontend/scripts/batch23-acceptance.mjs` | Playwright Core + 本机 Edge 验收 | 否 |
+| `frontend/tests/ui-contracts.test.mjs` | SSR/纯函数契约测试 | 否 |
+
+### 已安全删除
+
+| 删除项 | 原因 | 替代/兼容处理 |
+|---|---|---|
+| `frontend/src/lib/paper.ts` | 拆分后成为无引用的聚合层 | 调用方改为 `paperMetadata.ts` / `paperCollection.ts` |
+| `KEYWORD_CATEGORY_LABELS` | 与 `TREND_CATEGORY_LABELS` 重复且无引用 | 保留 `lib/analysis.ts` 单一标签源 |
+| `formatDateTime()` | 生产、测试均无引用 | 保留仍在使用的短日期、完整日期和相对时间函数 |
+| `api/client.ts` 的公开 `reportUrl` 导出 | 仅客户端内部使用 | 改为模块内部函数 |
+| `SearchRequest.public_payload()` | 无调用；敏感字段原本也未持久化 | 使用显式任务字段构造记录 |
+| `ResponseCache.delete()` | 无调用；适配器使用 `delete_if_payload()` | 保留原子条件删除 |
+| `QualityReport` / `SourceQualityReport` 的模拟属性 | `to_dict()` 和消费者直接使用 `*_count` 字段 | 保留稳定 JSON 契约 |
+
+## 结构与重复逻辑处理
+
+### 视图注册
+
+原先六类视图同时存在于：
+
+1. `types/api.ts` 的联合类型；
+2. `lib/urlState.ts` 的 URL 白名单；
+3. `lib/viewRegistry.tsx` 的展示注册表。
+
+现在 `lib/analysisViewIds.ts` 是唯一 ID 顺序与类型来源。视图元数据仍集中在 `viewRegistry.tsx`，URL 解析复用同一守卫函数。
+
+### 任务状态
+
+`useWorkspace.ts`、`WorkspacePage.tsx` 和 `ResultsHeader.tsx` 原先各自手写活跃状态、结果状态或失败来源判断。现在统一由 `lib/jobState.ts` 提供：
+
+- `isActiveJobStatus`
+- `isResultJobStatus`
+- `isTerminalFailureStatus`
+- `hasFailedSource`
+
+这避免分页、轮询和重试按钮对同一状态作出不同解释。
+
+### 论文元数据与集合逻辑
+
+原 `lib/paper.ts` 同时承担作者格式化、DOI、来源标签、完整度、搜索、筛选、排序和排行。现拆为：
+
+- `paperMetadata.ts`：单项论文的展示和完整度；
+- `paperCollection.ts`：集合搜索、排序和排行。
+
+拆分后原文件无兼容调用，直接删除；不存在双重导出层。
+
+### 网络布局
+
+`networkLayout.ts` 从 515 行降至约 170 行，拆为：
+
+- `networkGeometry.ts`：尺寸、初始位置、节点权重、边标准化和确定性随机源；
+- `networkLabelLayout.ts`：标签候选、避让、宽度估算和截断；
+- `networkLayout.ts`：d3-force simulation 编排。
+
+固定 tick、稳定排序和标签避让算法没有改变，既有确定性/移动端零重叠测试继续通过。
+
+### 来源错误契约
+
+任务轮询的 `SourceProgressState` 已包含 `error_code`，但结果 JSON 的 `sources` 曾丢失该字段。Batch 23 将 `error_code` 加入 `SourceFetchResult`、重试快照、结果序列化和前端 `ResultSource`，避免 API 两条路径对失败来源给出不同结构。
+
+## 长文件复审
+
+前端生产文件当前最大约 402 行，六类 TSX 视图均低于 300 行。网络布局拆分后最大文件为约 265 行。
+
+仍超过 400 行的 Python 文件保留原因：
+
+| 文件 | 行数级别 | 保留原因 |
+|---|---|---|
+| `src/analysis/topic_suggestion.py` | 766 | 单一评分算法、输入规整与解释生成，边界测试密集 |
+| `web/jobs.py` | 677 | 锁、线程池、持久化、取消、超时和恢复属于同一事务边界 |
+| `src/visualization/charts.py` | 649 | legacy Plotly 适配，等待 Streamlit 下线时整体移除 |
+| `src/apis/aggregator.py` | 648 | 多源并发、质量报告与引用诊断共享状态契约 |
+| `src/utils/export.py` | 612 | Markdown/CSV 报告列定义与格式约定集中 |
+| `src/processing/deduplicate.py` | 605 | 去重规则、冲突保护和可追溯合并高度耦合 |
+
+这些文件没有在 Batch 23 做跨模块大重构。只有出现新功能继续显著扩张时才建议拆分，并先建立模块级契约测试。
+
+## 建议后续保留
+
+1. 保留 `web/jobs.py` 的公共导入兼容面，直到外部脚本迁移完成。
+2. 保留 Streamlit legacy 一个明确发布周期，再整体移除依赖与测试。
+3. `semantic_scholar_api_key` 继续只作为请求 SecretStr 或环境变量使用，不进入 URL、缓存键或持久化结果。
+4. 真实外部 API 的限流、断网和字段漂移仍需在非受限网络复验；本轮假 fetcher 通过不等于真实联网通过。
+
+## 浏览器审计入口
+
+验收报告：
+
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\acceptance-report.json`
+
+PNG 目录：
+
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`
+
+共执行 42 项检查，其中 32 项为三视口页面级 DOM 扫描；35 次截图断言落到 33 个唯一 PNG 文件，全部非空。

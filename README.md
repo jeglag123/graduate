@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-21 和最终统一修复已完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。
+Batch 1-23 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留；Batch 23 的最终双智能体复核由总调度员统一执行。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -19,7 +19,12 @@ Batch 1-21 和最终统一修复已完成。React + FastAPI 是主界面，Strea
 - 强制刷新、可配置总超时和 Semantic Scholar 引用元数据成本开关；
 - 论文作者为空时省略作者行，详情只提示一次；列表显示紧凑元数据完整度；
 - 论文清单支持年份、来源、最低被引、完整度筛选和稳定排序，并提供当前结果内的作者/期刊排行；
-- 1440×900、768×1024、390×844 的关键页面与状态已做实际浏览器检查，记录见 `doc/FINAL_ACCEPTANCE.md`。
+- 部分来源失败时可只重试失败来源，并合并父任务已成功结果；
+- `job/view` 分享链接可恢复任务和当前分析视图，图表与来源支持当前可见数据 CSV；
+- 高级设置可显式包含低质量记录，默认仍由质量门过滤；
+- 六类视图 ID、任务状态判断和工作区错误映射均只有一个前端入口；
+- 失败来源在任务进度和结果 JSON 中统一保留 `error_code`；
+- 1440×900、768×1024、390×844 已完成检索、六类视图、详情抽屉、部分失败和低质量开关的浏览器矩阵，记录见 `doc/FINAL_ACCEPTANCE.md`。
 
 ## 技术架构
 
@@ -146,15 +151,16 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 22 passed、TypeScript 检查通过、生产构建通过、完整 pytest `578 passed`、编译通过。
+当前验证结果：`npm test` 32 passed、TypeScript 检查通过、生产构建通过、完整 pytest `585 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.21.0`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.23.0`，FastAPI 健康版本 `batch-23`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 ## 文档
 
 - [Web 重构批次计划](doc/WEB_REDESIGN_BATCH_PLAN.md)
 - [Batch 执行状态](doc/BATCH_STATUS.md)
 - [最终验收记录](doc/FINAL_ACCEPTANCE.md)
+- [代码结构与冗余审计](doc/CODE_AUDIT.md)
 - [产品定义](PRODUCT.md)
 - [设计系统](DESIGN.md)
 - [代码与 API 说明](code/README.md)

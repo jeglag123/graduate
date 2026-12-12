@@ -232,6 +232,24 @@
 6. `filterAndSortPapers`、`paperCitationContext`、`buildAuthorRankings` 和 `buildVenueRankings` 为纯函数，筛选、搜索和排序可使用空作者数据。
 7. 前端契约从 15 项增加到 22 项；1440×900 与 390×844 的离线 demo 论文视图已实际截图，移动端 `scrollWidth == clientWidth`。
 
+## Batch 22 实现状态
+
+1. 部分来源失败时显示“重试失败来源”；后端只请求父任务失败来源，并复用已成功论文、引用和来源快照。
+2. 父任务未结束或无失败来源时返回 409 `parent_not_terminal` / `retry_unavailable`。
+3. `job` 与 `view` 查询参数恢复任务和当前分析视图，URL 状态优先于 localStorage。
+4. 趋势、来源、关键词、引用和选题提供当前可见数据 CSV；低质量记录通过高级设置显式开启，默认关闭。
+
+## Batch 23 实现状态
+
+1. `lib/analysisViewIds.ts` 成为六类视图 ID 顺序、类型和 URL 守卫的唯一来源；`viewRegistry.tsx` 使用 `Record` 保证六类视图元数据完整。
+2. `lib/jobState.ts` 统一活跃、结果、终态失败和失败来源判断；`lib/workspaceErrors.ts` 统一 API 异常、网络受限、取消和超时恢复文案。
+3. 原 `lib/paper.ts` 拆为 `paperMetadata.ts`（作者/DOI/来源/完整度）和 `paperCollection.ts`（搜索/筛选/排序/排行），无重复兼容聚合层。
+4. 网络布局拆为 `networkGeometry.ts`、`networkLabelLayout.ts` 和 `networkLayout.ts`；固定 tick、稳定布局和标签避让契约不变。
+5. `SourceFetchResult`、重试快照、结果 JSON 和前端 `ResultSource` 统一包含 `error_code`。
+6. 浏览器验收使用注入假 fetcher 的 FastAPI 服务，覆盖部分失败、手工重试、成功合并、409、分享恢复、CSV 和低质量开关。
+7. 1440×900、768×1024、390×844 对检索、六类视图、详情抽屉、部分失败和高级设置执行全页滚动 DOM 扫描；无横向溢出、可见交互重叠、文字裁切或小于 40px 的当前视口触控目标。
+8. 前端契约 32 项、后端 585 项；截图与机器可读验收报告保存到 Batch 23 可视化目录。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
@@ -245,7 +263,11 @@
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
-- `code/frontend/src/lib/paper.ts`：可空作者、DOI、来源、元数据完整度、论文筛选排序和当前结果排行。
+- `code/frontend/src/lib/paperMetadata.ts`：可空作者、DOI、来源、展示标题和元数据完整度。
+- `code/frontend/src/lib/paperCollection.ts`：论文搜索、筛选、稳定排序和当前结果作者/期刊排行。
+- `code/frontend/src/lib/analysisViewIds.ts`：六类视图 ID、类型和 URL 守卫。
+- `code/frontend/src/lib/jobState.ts`：任务/来源状态判断。
+- `code/frontend/src/lib/workspaceErrors.ts`：API 与任务失败恢复状态。
 - `code/frontend/src/api/client.ts`：FastAPI JSON 契约与中文错误映射。
 - `code/frontend/src/hooks/useWorkspace.ts`：创建、轮询、取消、结果加载。
 - `code/frontend/src/lib/storage.ts`：最近查询的 localStorage 持久化。

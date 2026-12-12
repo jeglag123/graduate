@@ -39,7 +39,7 @@
 | 20 | 图表与交互网络图升级 | DONE | 本批次提交 | `npm test` → 15 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 关键词与引用截图完成 |
 | 21 | 论文、作者与元数据呈现 | DONE | 本批次提交 | `npm test` → 22 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 论文视图截图完成 |
 | 22 | 失败重试与实用功能拓展 | DONE | `95a320f`, `8407053` + 文档收尾提交 | `npm test` → 29 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 584 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；刷新与分享链接浏览器验收通过 |
-| 23 | 集成、性能与最终交付 | PENDING | - | - |
+| 23 | 集成、性能与最终交付 | DONE | `007c9fa` + 文档收尾提交 | `npm test` → 32 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 585 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；三视口浏览器/API 矩阵与截图通过 |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 
 ## 执行日志
@@ -1452,3 +1452,89 @@ exit 0
 - 趋势、来源、关键词、引用、选题 CSV 生成集中在 `frontend/src/lib/csv.ts`；Batch 23 应复核下载文件编码、文件名和当前筛选是否一致。
 - Batch 19-21 的质量门、作者/完整度筛选和网络图交互已包含在 584 项后端测试与 29 项前端契约中，最终统一审查仍需执行完整浏览器回归。
 - Batch 23 完成后才执行一次 `git push`；最终双智能体审查继续按总计划执行。
+
+### Batch 23：集成、全页面自适应验收、代码清理与冗余模块审计
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `007c9fa`：完成 Batch 23 实现、代码拆分、结构化失败来源契约、假 fetcher 浏览器验收脚本、前端 32 项契约和文档待收尾状态更新。
+- 文档收尾提交：更新 `CODE_AUDIT.md`、README、DESIGN、PROJECT_STATUS、FINAL_ACCEPTANCE、BATCH_STATUS 和 RESUME_CHECKPOINT。
+
+**实现：**
+
+- 新增 `frontend/scripts/batch23-acceptance.mjs` 与 `scripts/batch23_acceptance_server.py`，使用本地 Edge + `playwright-core` 和确定性假 fetcher 完成可重复的浏览器/API 验收。
+- 覆盖部分来源失败、`retry-failed` 只请求失败来源、父任务成功结果合并、409 `retry_unavailable`、409 `parent_not_terminal`、分享链接恢复、引用 CSV、报告 CSV 和低质量记录开关。
+- 1440×900、768×1024、390×844 对检索、六类分析视图、详情抽屉、部分失败和高级设置执行全页滚动 DOM 检查；检查横向溢出、可见控件重叠、文字裁切、40px 触控目标。
+- 键盘验证 Tab ARIA 的 ArrowRight/Home，以及详情抽屉的焦点进入、背景 `inert`、Escape 关闭和焦点恢复。
+- 失败来源错误码加入 `SourceFetchResult`、重试快照、结果 JSON 和前端 `ResultSource`，任务进度与结果 API 统一保留 `error_code`。
+- 新增 `analysisViewIds.ts` 统一六类视图 ID；`jobState.ts` 统一状态判断；`workspaceErrors.ts` 收拢恢复错误映射。
+- 原 `lib/paper.ts` 拆为 `paperMetadata.ts` 与 `paperCollection.ts`，删除无引用兼容聚合层。
+- 原 515 行 `networkLayout.ts` 拆为 `networkGeometry.ts`、`networkLabelLayout.ts` 和约 170 行 d3 编排模块。
+- 删除未引用的 `formatDateTime()`、`KEYWORD_CATEGORY_LABELS`、公开 `reportUrl` 导出、`SearchRequest.public_payload()`、`ResponseCache.delete()` 和未使用质量报告别名属性。
+- 保留 `app.py`、`src/visualization/charts.py`、`src/visualization/app_helpers.py` 作为 legacy 生产路径，不在本批整体删除。
+- API 版本更新为 `batch-23`，前端包版本更新为 `0.23.0`。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch23_contracts.py`，观察到结果 JSON 失败来源缺少 `error_code` 后实现并转绿。
+- 先新增前端 3 项契约，观察到 `analysisViewIds.ts`、`jobState.ts`、`workspaceErrors.ts` 缺失后拆分实现并转绿。
+- 先更新 health 契约到 `batch-23` 并观察失败，再更新 API 版本与服务健康契约。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+32 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+585 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+python -m pyflakes src web app.py
+exit 0
+
+python -m vulture src web app.py --min-confidence 80
+no findings
+
+cd ..
+git diff --check
+exit 0
+```
+
+**浏览器与 API 验收：**
+
+- 假 fetcher 服务在 `http://127.0.0.1:8043` 启动，FastAPI health 使用 `batch-23` 构建。
+- 自动化报告共 42 项检查，32 项三视口 DOM 扫描，35 次截图断言落到 33 个唯一 PNG 文件，全部非空。
+- 三视口均未发现页面级横向溢出、当前视口触控目标不足、文字裁切或可见交互控件重叠。
+- 分享链接在独立新页面恢复同一任务和引用视图；CSV 表头与下载文件核对通过。
+- 本轮成功性证据全部来自假 fetcher、本地 fixture 和浏览器自动化；真实外部 API 网络限制未伪报为成功。
+
+**代码审计：**
+
+- 审计结论和分类见 `doc/CODE_AUDIT.md`。
+- `python -m vulture --min-confidence 80` 与 pyflakes 无生产问题；`ts-prune` 无未引用生产文件。
+- Python 400 行以上模块主要为算法、legacy 图表或同一事务边界编排，本批不做无关大重构。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理，也未执行 `git push`。
+
+**最终审查入口：**
+
+- 代码与数据审查：从 `doc/CODE_AUDIT.md`、`src/apis/aggregator.py`、`web/serializers.py`、`web/job_runner.py` 和三视口验收报告开始。
+- 端到端与视觉审查：运行 `python scripts\batch23_acceptance_server.py --port 8043`，再在 `frontend` 运行 `npm run acceptance:browser`；截图目录为 `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`。
+- 真实联网限制仍需在非受限网络复验，不与假 fetcher 验收混淆。

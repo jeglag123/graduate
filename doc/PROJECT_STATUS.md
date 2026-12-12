@@ -4,59 +4,61 @@
 
 ## 当前阶段
 
-Batch 1-18 的开发和基础验收已完成。本批不包含最终统一审查；总调度员将在 Batch 18 完成后启动代码/数据审查和端到端验收。
+Batch 1-23 的开发、代码审计、全量测试和浏览器矩阵已完成。实现提交为 `007c9fa`；最终两个审查智能体由总调度员在 Batch 23 收尾后统一创建，不在本分支提前启动。
 
 ## 已完成
 
-1. 项目定位、目录结构、产品定义和设计系统；
-2. Crossref、OpenAlex、Semantic Scholar、arXiv 四源 Adapter；
-3. 统一模型、字段归一化、作者/期刊对齐和保守去重；
-4. 关键词抽取、年度趋势、关键词共现图和引用网络；
-5. 可解释选题线索和明示评分组成；
-6. 缓存、来源状态、引用覆盖和 pipeline 数据完整性；
-7. FastAPI JSON API、后台任务、取消、超时、恢复和报告；
-8. React + TypeScript + Vite + Tailwind CSS + Recharts 工作台；
-9. 检索、概览、趋势、关键词、引用、选题、论文和详情抽屉；
-10. Markdown/CSV 导出和离线 demo；
-11. 1440×900、768×1024、390×844 关键页面响应式检查；
-12. 焦点、ARIA、触控尺寸、抽屉安全区和背景 `inert`；
-13. 受限网络结构化错误码和普通 PowerShell/离线 demo 恢复路径；
-14. `web.jobs` 模型、持久化、执行器和编排模块拆分；
-15. 独立 `start-backend.ps1`、生产构建入口和健康检查；
-16. 完整测试、编译、构建、diff 和 health smoke。
+1. Crossref、OpenAlex、Semantic Scholar、arXiv 四源 Adapter、缓存、重试和年份过滤；
+2. 统一模型、归一化、保守去重、作者/期刊对齐和多来源作者补全；
+3. 论文质量门、质量报告、来源耗时和可重试状态；
+4. 年度趋势、关键词、共现图、引用网络和可解释选题线索；
+5. FastAPI 后台任务、逐源进度、取消、超时、启动恢复、任务保留和报告；
+6. 失败来源手工重试、父任务快照复用、成功结果合并和结构化 409；
+7. React 检索、概览、趋势、关键词、引用、选题、论文和详情抽屉；
+8. 分享链接恢复 `job/view`、最近查询、当前数据 CSV 和低质量记录开关；
+9. 确定性 d3-force 网络、Recharts 图表、键盘/ARIA 和 40px 触控目标；
+10. 六类视图 ID、任务状态、工作区错误、论文元数据/集合和网络布局拆分；
+11. 1440×900、768×1024、390×844 全页面滚动 DOM 检查与 35 次截图断言；
+12. 前端 32 项契约、后端 585 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
+13. `doc/CODE_AUDIT.md` 与完整删除项/legacy 保留/后续建议记录。
 
 ## 当前交付状态
 
-- 开发代码可运行、可测试、可导出，并能在当前受限网络环境中通过离线 fixture 完成全链路演示。
-- FastAPI 健康版本为 `batch-18`。
-- React 生产构建输出到 `code/web/static/dist/`，构建产物不提交。
-- 当前完整测试为 `555 passed`。
-- 工作树在本批提交后应为干净状态，不执行 `git push`。
+- 前端包版本：`0.23.0`
+- FastAPI 健康版本：`batch-23`
+- React 生产构建输出：`code/web/static/dist/`，构建产物不提交
+- 浏览器验收入口：`frontend/scripts/batch23-acceptance.mjs`
+- 假 fetcher 服务：`scripts/batch23_acceptance_server.py`
+- 机器可读报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\acceptance-report.json`
+- 工作树在文档收尾提交后保持干净，尚未 `git push`
 
 ## 真实联网状态
 
-当前执行环境仍无法连接外部学术 API。真实 Crossref 小样本返回 `WinError 10013`；后端已将其归一化为 `network_restricted`，没有伪造联网成功结果。离线 demo 已完成检索、去重、趋势、图谱、选题和报告验证。
+当前执行环境仍可能限制外部学术 API。真实 Crossref 小样本曾返回 `WinError 10013`，系统将其归一化为 `network_restricted`，没有把失败伪报为成功。
 
-## 遗留风险
+Batch 23 的失败恢复和候选结果合并证据来自注入假 fetcher、本地 fixture 和浏览器/API 自动化，不等同于真实 Crossref、OpenAlex、Semantic Scholar、arXiv 联调。
 
-1. 真实 API 的限流、超时、字段漂移和网络策略仍需在非受限环境复验。
-2. 任务执行器是单进程线程池，多实例部署需要共享队列和跨进程存储锁。
-3. 当前只对 768px 的检索页和概览完成了截图级检查；停止额外视觉探索后，未补齐 768px 六类分析视图的逐页截图。
-4. 论文抽屉已完成 DOM、焦点、`inert` 和边界检查，但 Edge 扩展截图未能可靠合成 React portal 遮罩。
-5. 最近查询只保存检索条件，不自动恢复旧任务。
-6. 三个研究方向的大规模真实语料实验尚未执行。
+## 已知限制
+
+1. 真实 API 的限流、断网、分页和字段漂移仍需在非受限网络复验。
+2. 任务执行器是单进程线程池，多实例部署需要共享队列和跨进程锁。
+3. 请求中的 Semantic Scholar Key 不落盘；服务重启后的手工重试需继续通过 `S2_API_KEY` 提供。
+4. Streamlit 与 Plotly 仍作为 legacy 入口保留，尚未下线依赖和旧测试。
+5. `Author.aliases` 未做跨来源自动归并，继续以保守疑似链接表达。
+6. 大规模真实语料实验和三个研究方向的最终数据采集仍需外部网络环境。
 
 ## 下一步
 
-1. 由总调度员统一启动最终代码/数据审查与端到端验收；
-2. 在具备外部网络权限的环境复验四源真实 API；
-3. 统一处理最终审查发现并重新验证；
-4. 决定 GitHub 同步与交付材料导出。
+1. 总调度员统一启动代码/数据审查和端到端视觉验收两个审查智能体；
+2. 汇总 Critical/Important 发现并统一修复，完成最终回归；
+3. 在具备外部网络权限的环境复验四源真实 API；
+4. 全部完成后由总调度员执行一次 `git push`。
 
 ## 交接入口
 
 - 最终验收记录：`doc/FINAL_ACCEPTANCE.md`
 - 批次状态：`doc/BATCH_STATUS.md`
+- 代码审计：`doc/CODE_AUDIT.md`
 - 产品定义：`PRODUCT.md`
 - 设计系统：`DESIGN.md`
 - 运行说明：`README.md`、`code/README.md`

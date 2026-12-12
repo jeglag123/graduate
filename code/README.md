@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-21 和最终统一修复已完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。
+Batch 1-23 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。最终双智能体复核由总调度员统一执行。
 
 当前能力：
 
@@ -26,12 +26,17 @@ Batch 1-21 和最终统一修复已完成。FastAPI 是主后端，`frontend/` �
 - 空作者在列表与代表论文中省略作者行，详情只显示一次“作者字段未收录”；
 - 论文清单显示元数据完整度，支持年份、来源、最低被引、完整度筛选及引用/年份/完整度/题名排序；
 - 作者与期刊排行只聚合当前结果返回的实体，空值不显示，点击后收敛到对应论文清单；
+- 部分来源失败时只重试失败来源，合并父任务已成功论文、引用和来源状态；
+- `job/view` 分享链接恢复任务与当前分析视图，趋势、来源、关键词、引用和选题支持当前数据 CSV；
+- 高级设置可显式包含低质量记录，默认继续由质量门过滤；
+- 失败来源在任务进度、结果 JSON 和重试快照中统一保留 `error_code`；
+- 六类视图 ID、任务状态判断、论文元数据/集合和网络布局均已拆成单一职责模块；
 - 受限网络结构化错误 `network_restricted` 和前端恢复路径；
 - 导入 `web.app` 不修改任务状态；ASGI lifespan 启动时执行恢复、孤儿结果清理和任务保留策略；
 - 活跃 jobId 刷新恢复、新建检索前取消旧任务、最近查询恢复任务；
 - canonical `graphs` 结果契约、论文/关键词默认限量和明确总数；
 - 强制刷新、总超时、Semantic Scholar `include_references` 成本开关；
-- 1440×900、768×1024、390×844 关键页面响应式检查。
+- 1440×900、768×1024、390×844 全页面滚动 DOM 检查、键盘/ARIA 和实际截图验收。
 
 ## 目录
 
@@ -145,11 +150,12 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-21` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-23` |
 | `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限和匿名限流提示 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
 | `POST` | `/api/jobs/{job_id}/cancel` | 取消等待中的任务 |
+| `POST` | `/api/jobs/{job_id}/retry-failed` | 仅重试已结束父任务的失败来源 |
 | `GET` | `/api/jobs/{job_id}/result` | 获取完成或部分失败结果 |
 | `POST` | `/api/demo` | 创建本地 fixture 离线任务 |
 | `GET` | `/api/jobs/{job_id}/report?format=md\|csv` | 下载报告 |
@@ -170,7 +176,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 }
 ```
 
-`include_low_quality` 默认 `false`，仅作为后续“包含低质量记录”高级选项的后端入口，当前主界面不暴露。
+`include_low_quality` 默认 `false`；React 高级设置中的“包含低质量记录”可显式开启。
 
 任务状态：
 
@@ -219,9 +225,11 @@ queued / running / success / empty / failed / cancelled / timed_out
 - `src/features/results/`：结果头部、视图 Tab、导出和装配；
 - `src/features/overview|trends|keywords|citations|topics|papers/`：六类视图；
 - `src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和完整度状态；
+- `src/lib/paperMetadata.ts`、`paperCollection.ts`：单项论文展示/完整度与集合筛选/排序/排行；
+- `src/lib/analysisViewIds.ts`、`jobState.ts`、`workspaceErrors.ts`：视图 ID、状态判断和恢复错误单一入口；
 - `src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：详情字段和五项完整度清单；
 - `src/charts/`：Recharts 图表、共享 token 和轻量 SVG 网络；
-- `src/charts/network/`：确定性 `d3-force` 布局、边筛选、节点/边/图例渲染和邻接高亮；
+- `src/charts/network/`：确定性 `d3-force` 编排、几何/初始位置、标签避让、边筛选、节点/边/图例渲染和邻接高亮；
 - `src/lib/diagnostics.ts`：引用未匹配诊断的中文解释与恢复建议；
 - `src/styles/index.css`：设计 token、焦点、安全区、网络图和响应式细节。
 
@@ -253,10 +261,10 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 22 passed
+npm test -> 32 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 578 passed, 1 Starlette deprecation warning
+python -m pytest -> 585 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
@@ -264,10 +272,25 @@ python -m compileall src web app.py -> exit 0
 
 Batch 20 的 `frontend/tests/ui-contracts.test.mjs` 契约覆盖固定 tick 布局、高权重边上限、引用自环、双向邻接高亮、移动标签避让、诊断中文翻译和空引用恢复建议。Batch 21 继续增加可空作者、列表/代表论文无占位、五项详情完整度、空值排行过滤、筛选排序和 40px 控件测试，前端共 22 项。
 
+Batch 22-23 将前端契约扩展到 32 项，新增失败来源重试、分享链接恢复、当前数据 CSV、低质量开关、视图 ID、任务状态和结构化工作区错误。`tests/test_batch23_contracts.py` 额外验证部分失败结果保留 `error_code`。
+
+浏览器/API 验收可用假 fetcher 重跑：
+
+```powershell
+cd code
+python scripts\batch23_acceptance_server.py --port 8043
+
+cd frontend
+npm run acceptance:browser
+```
+
+脚本使用本机 Edge 和 `playwright-core`，验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、CSV 和低质量记录开关，并生成三视口截图与 DOM 报告。
+
 视觉截图：
 
 - Batch 20：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch20\`
 - Batch 21：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`，包含桌面论文视图、390px 筛选、排行和论文卡片截图。
+- Batch 23：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`，包含 1440×900、768×1024、390×844 的检索、六类视图、详情抽屉、部分失败、低质量开关和 `acceptance-report.json`。
 
 ## 已知限制
 
@@ -276,5 +299,4 @@ Batch 20 的 `frontend/tests/ui-contracts.test.mjs` 契约覆盖固定 tick 布�
 - 取消会结束应用层等待，底层 HTTP 请求可能运行到自身超时。
 - `Author.aliases` 目前保留空列表，尚未做跨来源别名归并；同名/近似作者仍以疑似链接表达，避免误合并。
 - 结果 JSON 默认只返回前 500 篇论文和前 200 个关键词；报告导出仍使用完整 PipelineResult。
-- 768px 的检索页和概览已有截图；停止额外视觉探索后，未补齐 768px 六类分析视图的逐页截图。
 - 构建产物不提交，FastAPI 只有在 `npm run build` 后才能服务生产 SPA。
