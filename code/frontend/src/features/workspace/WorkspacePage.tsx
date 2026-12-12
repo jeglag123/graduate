@@ -109,10 +109,14 @@ export function WorkspacePage({
   }
 
   return (
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
+    <div className="workspace-layout min-w-0">
       <p className="sr-only" role="status" aria-live="polite">
         {workspace.result
-          ? `检索完成，已加载 ${workspace.result.summary.deduplicated_count} 篇去重论文。`
+          ? `${
+              workspace.job?.status === "partial"
+                ? "部分来源完成"
+                : "检索完成"
+            }，已加载 ${workspace.result.summary.deduplicated_count} 篇去重论文。`
           : ""}
       </p>
       <div className="min-w-0 space-y-5">
@@ -186,7 +190,7 @@ export function WorkspacePage({
         ) : null}
       </div>
 
-      <aside className="min-w-0 space-y-5 xl:pt-[58px]">
+      <aside className="workspace-side min-w-0 space-y-5">
         <SourceHealth
           selectedSources={draft.sources}
           progress={workspace.job?.sources ?? []}

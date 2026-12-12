@@ -1502,5 +1502,163 @@ test("source health translates structured API rate limits", async () => {
     }),
   );
 
-  assert.match(markup, /上游学术 API 限流/);
+  assert.match(markup, /上游限流，稍后可重试/);
+});
+
+test("result view tabs stay in one horizontally scrollable row", async () => {
+  const { ResultViewTabs } = await loadModule(
+    "/src/features/results/ResultViewTabs.tsx",
+  );
+  const markup = render(
+    React.createElement(ResultViewTabs, {
+      activeView: "overview",
+      onChange: () => {},
+    }),
+  );
+
+  assert.match(markup, /data-layout="scroll"/);
+  assert.match(markup, /result-view-tabs/);
+  assert.equal(
+    (markup.match(/result-view-tab(?:\s|\")/g) ?? []).length,
+    6,
+  );
+  assert.doesNotMatch(markup, /grid-cols-3/);
+  assert.doesNotMatch(markup, /grid-cols-6/);
+});
+
+test("source health exposes compact rows without clipping source names", async () => {
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const markup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: [
+        "crossref",
+        "openalex",
+        "semantic_scholar",
+        "arxiv",
+      ],
+      progress: [],
+    }),
+  );
+
+  assert.match(markup, /source-health-list/);
+  assert.equal(
+    (markup.match(/source-health-row/g) ?? []).length,
+    4,
+  );
+  assert.match(markup, /source-health-status/);
+  assert.doesNotMatch(markup, /truncate text-xs font-semibold/);
+});
+
+test("partial results use completion copy and retry only failed sources", async () => {
+  const { ResultsHeader } = await loadModule(
+    "/src/features/results/ResultsHeader.tsx",
+  );
+  const { stageLabel } = await loadModule("/src/lib/format.ts");
+  const { partialCompletionNotice } = await loadModule(
+    "/src/lib/jobState.ts",
+  );
+  const partialJob = {
+    job_id: "f".repeat(32),
+    status: "partial",
+    progress: 100,
+    current_stage: "partial",
+    topic: "reliability",
+    is_demo: false,
+    created_at: "2026-12-12T00:00:00Z",
+    started_at: "2026-12-12T00:00:00Z",
+    finished_at: "2026-12-12T00:00:05Z",
+    duration_seconds: 5,
+    timeout_seconds: 30,
+    force_refresh: false,
+    include_references: true,
+    include_low_quality: false,
+    sources: [
+      {
+        source: "crossref",
+        status: "success",
+        fetched_count: 5,
+        quality_retained_count: 5,
+        deduplicated_count: 5,
+        filtered_count: 0,
+        filter_reasons: {},
+        elapsed_seconds: 0.4,
+        elapsed_ms: 400,
+        retryable: false,
+        error: null,
+        error_code: null,
+      },
+      {
+        source: "openalex",
+        status: "failed",
+        fetched_count: 0,
+        quality_retained_count: 0,
+        deduplicated_count: 0,
+        filtered_count: 0,
+        filter_reasons: {},
+        elapsed_seconds: 0.4,
+        elapsed_ms: 400,
+        retryable: true,
+        error: "OpenAlex rate limit persisted",
+        error_code: "rate_limited",
+      },
+    ],
+    errors: [],
+    report_formats: ["md", "csv"],
+  };
+  const result = baseResult({
+    job_id: partialJob.job_id,
+    status: "partial",
+    is_demo: false,
+  });
+  const markup = render(
+    React.createElement(ResultsHeader, {
+      result,
+      job: partialJob,
+      activeView: "overview",
+      onNewSearch: () => {},
+      onRetryFailed: () => {},
+    }),
+  );
+
+  assert.match(markup, /部分来源完成/);
+  assert.doesNotMatch(markup, /检索失败/);
+  assert.match(markup, /上游限流，稍后可重试/);
+  assert.match(markup, /重试失败来源/);
+  assert.equal(stageLabel("partial"), "部分来源完成");
+  assert.match(
+    partialCompletionNotice(partialJob),
+    /上游限流，稍后可重试/,
+  );
+
+  assert.doesNotMatch(
+    render(
+      React.createElement(ResultsHeader, {
+        result,
+        job: {
+          ...partialJob,
+          sources: [partialJob.sources[0]],
+        },
+        activeView: "overview",
+        onNewSearch: () => {},
+        onRetryFailed: () => {},
+      }),
+    ),
+    /重试失败来源/,
+  );
+});
+
+test("terminal job failure still owns retrieval failure copy", async () => {
+  const { jobFailureError } = await loadModule(
+    "/src/lib/workspaceErrors.ts",
+  );
+  const error = jobFailureError({
+    job_id: "f".repeat(32),
+    status: "failed",
+    sources: [],
+    errors: [],
+  });
+
+  assert.equal(error.title, "检索失败");
 });

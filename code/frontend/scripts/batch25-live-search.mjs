@@ -41,7 +41,7 @@ async function main() {
   const health = await fetchJson("/api/health");
   assert.equal(health.status, "ok");
   assert.equal(health.service, "wenmai-api");
-  assert.equal(health.version, "batch-25");
+  assert.equal(health.version, "batch-26");
   assert.equal(health.runtime, "production");
 
   const capabilities = await fetchJson("/api/capabilities");

@@ -18,7 +18,7 @@
 - `frontend/scripts/acceptanceTarget.mjs`：验收 URL 和 `/api/health.runtime` 双重守卫，禁止浏览器矩阵跑在正式后端。
 - `web/app.py`、`web/schemas.py`：health 增加 `runtime`；capabilities 增加实际注册 `sources`。
 - `web/job_runner.py`：`source_names` 从真实 fetcher 映射派生，不硬编码 four-source 成功。
-- `scripts/health.ps1`、`start.ps1`、`start-backend.ps1`：精确校验生产身份和 `batch-25`，端口冲突输出 PID/命令。
+- `scripts/health.ps1`、`start.ps1`、`start-backend.ps1`：精确校验生产身份和 `batch-26`，端口冲突输出 PID/命令；`start.ps1` 默认单端口并自动重建过期前端。
 - `web/job_models.py`：429 从通用 `job_failed` 改为 `rate_limited` + `retryable=true`。
 - `frontend/scripts/batch25-live-search.mjs`：真实浏览器小样本验收，保存逐源结构化结果和截图。
 

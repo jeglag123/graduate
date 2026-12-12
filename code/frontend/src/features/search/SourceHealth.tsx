@@ -120,27 +120,27 @@ export function SourceHealth({
           尚未选择数据来源。
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="source-health-list mt-3 divide-y divide-line">
           {rows.map((source) => {
             const definition = getSourceDefinition(source.source);
             return (
               <li
                 key={source.source}
-                className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3"
+                className="source-health-row gap-3 py-3"
               >
                 <div className="flex min-w-0 items-start gap-2.5">
                   <SourceStatusIcon status={source.status} />
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-ink">
+                    <p className="break-words text-xs font-semibold text-ink">
                       {definition.label}
                     </p>
                     <p
-                      className="mt-0.5 text-[11px] leading-4 text-ink-muted"
+                      className="mt-0.5 break-words text-[11px] leading-4 text-ink-muted"
                       title={
                         source.error_code === "network_restricted"
                           ? "外部网络连接被系统限制"
                           : source.error_code === "rate_limited"
-                            ? "上游学术 API 正在限流"
+                            ? "上游限流，稍后可重试"
                           : source.error ?? undefined
                       }
                     >
@@ -162,7 +162,7 @@ export function SourceHealth({
                 <StatusBadge
                   label={sourceStatusLabel(source.status)}
                   tone={sourceStatusTone(source.status)}
-                  className="self-start"
+                  className="source-health-status self-start"
                 />
               </li>
             );
@@ -217,7 +217,7 @@ function friendlySourceError(
     return "外部网络连接被系统限制";
   }
   if (errorCode === "rate_limited") {
-    return "上游学术 API 限流，稍后可重试";
+    return "上游限流，稍后可重试";
   }
   if (!error) {
     return "未返回可用结果";

@@ -41,9 +41,10 @@ export function ResultViewTabs({
 
   return (
     <div
-      className="grid grid-cols-3 gap-1 rounded-[8px] border border-line bg-surface p-1 sm:grid-cols-6"
+      className="result-view-tabs rounded-[8px] border border-line bg-surface p-1"
       role="tablist"
       aria-label="结果视图"
+      data-layout="scroll"
     >
       {RESULT_VIEW_DEFINITIONS.map((view, index) => {
         const Icon = view.icon;
@@ -65,7 +66,7 @@ export function ResultViewTabs({
             onClick={() => onChange(view.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={[
-              "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/55",
+              "result-view-tab inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/55",
               selected
                 ? "bg-accent-soft text-accent-strong"
                 : "text-ink-muted hover:bg-surface-strong hover:text-ink",

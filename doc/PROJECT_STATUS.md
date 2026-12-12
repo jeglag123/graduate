@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-Batch 1-25 的开发、代码审计、全量测试、正式后端恢复和真实浏览器小样本检索已完成。Batch 25 修复了验收假服务占用 8000 的入口事故，并将假服务限制在 8043 等隔离端口。
+Batch 1-26 的开发、代码审计、全量测试、单端口生产运行和浏览器响应式验收已完成。Batch 26 将正式入口收敛为 FastAPI 8000，并修复 1024/1160/1280 中等宽度下的结果导航与来源健康布局。
 
 ## 已完成
 
@@ -18,21 +18,25 @@ Batch 1-25 的开发、代码审计、全量测试、正式后端恢复和真实
 8. 分享链接恢复 `job/view`、最近查询、当前数据 CSV 和低质量记录开关；
 9. 确定性 d3-force 网络、Recharts 图表、键盘/ARIA 和 40px 触控目标；
 10. 六类视图 ID、任务状态、工作区错误、论文元数据/集合和网络布局拆分；
-11. 1440×900、768×1024、390×844 全页面滚动 DOM 检查与 35 次截图断言；
-12. 前端 43 项契约、后端 622 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
-13. 假 fetcher 验收端口与 `runtime=acceptance` 身份硬隔离，正式入口精确校验 `batch-25/production`；
+11. 1440×900、1280×800、1160×800、1024×768、768×1024、390×844 六视图矩阵与 36 项布局检查；
+12. 前端 47 项契约、后端 626 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
+13. 假 fetcher 验收端口与 `runtime=acceptance` 身份硬隔离，正式入口精确校验 `batch-26/production`；
 14. `/api/capabilities.sources` 返回四源实际执行器，429 统一为 `rate_limited`；
 15. `doc/CODE_AUDIT.md` 与完整删除项/legacy 保留/后续建议记录。
+16. FastAPI 8000 同时服务 React 构建产物与 `/api`，根路径、SPA 深链和静态资源均通过 200 检查；
+17. `start.ps1` 默认自动构建过期前端并只启动单端口生产服务，Vite 5173 改为显式 `-Dev`；
+18. 部分来源完成、上游限流和终态检索失败使用互斥状态文案。
 
 ## 当前交付状态
 
-- 前端包版本：`0.25.0`
-- FastAPI 健康版本：`batch-25`
+- 前端包版本：`0.26.0`
+- FastAPI 健康版本：`batch-26`
 - React 生产构建输出：`code/web/static/dist/`，构建产物不提交
 - 浏览器验收入口：`frontend/scripts/batch23-acceptance.mjs`
 - 假 fetcher 服务：`scripts/batch23_acceptance_server.py`
 - 真实检索报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\live-search-report.json`
-- 正式 FastAPI：`http://127.0.0.1:8000`；Vite：`http://127.0.0.1:5173`
+- 唯一正式入口：`http://127.0.0.1:8000`
+- Batch 26 单端口证据：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\`
 - 工作树在文档收尾提交后保持干净，尚未 `git push`
 
 ## 真实联网状态
@@ -53,7 +57,7 @@ Batch 23 的失败恢复和候选结果合并证据仍来自注入假 fetcher、
 ## 下一步
 
 1. 在更多研究方向和更大样本上复验真实四源分页、限流和字段漂移；
-2. 如需交付前复审，由总调度员另行决定，不在 Batch 25 自动创建 Reviewer；
+2. 如需交付前复审，由总调度员另行决定，不在 Batch 26 自动创建 Reviewer；
 3. 提交后由总调度员决定何时执行 `git push`。
 
 ## 交接入口

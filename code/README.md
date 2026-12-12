@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-25 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 25 将假 fetcher 验收服务与正式 8000/5173 入口硬隔离。
+Batch 1-26 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 26 将正式入口收敛为 FastAPI 单端口 8000，Vite 5173 只在显式开发模式启用。
 
 当前能力：
 
@@ -42,6 +42,10 @@ Batch 1-25 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工
 - 作者疑似链接使用候选桶和协作式截止时间；2,000/5,000 作者约 0.022/0.059 秒。
 - 四源分页、重试、退避前检查绝对 deadline；轮询、结果、恢复、下载各自 retry。
 - 前后端 CSV 公式注入防护；390px SVG 节点最小命中框实测 52.62×48.57px。
+- FastAPI 同时服务 `web/static/dist` 与 `/api`；根路径、SPA 深链、静态资源均返回 200。
+- `start.ps1` 默认自动构建过期前端、健康检查并只保留 `http://127.0.0.1:8000`。
+- 结果六 Tab 单行滚动，来源健康容器查询折叠，1024/1160/1280 不再受双列挤压。
+- 部分来源完成、上游限流和终态检索失败使用互斥文案；重试按钮只随失败来源出现。
 
 ## 目录
 
@@ -101,7 +105,7 @@ npm ci
 
 依赖由 `package-lock.json` 固定。当前验证组合为 Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2、React 19.3、Vite 8.4、Tailwind CSS 4.3、TypeScript 7、lucide-react 1.90、Recharts 3.11、d3-force 3.0 和 `@types/d3-force` 3.0。
 
-## 开发运行
+## 单端口生产运行
 
 推荐入口：
 
@@ -112,13 +116,14 @@ cd code
 
 脚本行为：
 
+- 比较 `frontend/src`、配置和锁文件与 `web/static/dist/index.html` 的修改时间；
+- 构建缺失或过期时自动执行 `npm run build`；
 - 检测 8000 端口是否已有健康 FastAPI；
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
-- 等待 `/api/health` 通过后再启动 Vite；
-- 前台启动 `http://127.0.0.1:5173`；
-- 健康检查必须同时满足 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-25`；
+- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-26`；
+- 只启动 FastAPI 8000，由它直接返回 React 构建产物与 API；
 - 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
-- 退出时默认保留由脚本启动的后端，避免强杀运行中的任务；使用 `-StopBackendOnExit` 可改为退出即停止。
+- 最终唯一入口：`http://127.0.0.1:8000`。
 
 只启动后端：
 
@@ -133,14 +138,18 @@ cd code
 .\start-backend.ps1 -Reload
 ```
 
-## 生产构建
+仅开发模式：
 
 ```powershell
 cd code
-.\start.ps1 -ServeBuilt -Build
+.\start.ps1 -Dev -SkipInstall
 ```
 
-也可以手动执行：
+- Vite：`http://127.0.0.1:5173`；
+- 该地址只用于热更新，不是最终入口；
+- `-StopBackendOnExit` 只控制开发会话退出时是否停止后端。
+
+## 手动生产构建
 
 ```powershell
 cd code/frontend
@@ -156,7 +165,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-25`，并返回 `runtime` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-26`，并返回 `runtime` |
 | `GET` | `/api/capabilities` | Semantic Scholar Key 状态、推荐上限、匿名限流提示和实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -246,7 +255,7 @@ queued / running / success / empty / failed / cancelled / timed_out
 
 离线演示使用 `tests/fixtures/sample_papers.json` 和 `sample_citations.json`，经过与在线检索相同的去重、作者/期刊对齐、关键词、趋势、图和选题分析，不访问外部学术 API。
 
-Batch 25 通过 5173 实际检索 `software testing`（2021-2026，每源 5 条）：Crossref 和 arXiv 各成功 5 条，OpenAlex 与 Semantic Scholar 返回 429 `rate_limited`，任务状态为 `partial`，去重后 10 篇。页面保持可用，且没有“缺少数据源执行器”。
+Batch 25 通过 5173 实际检索 `software testing`（2021-2026，每源 5 条）：Crossref 和 arXiv 各成功 5 条，OpenAlex 与 Semantic Scholar 返回 429 `rate_limited`，任务状态为 `partial`，去重后 10 篇。该历史入口只证明执行器可用；Batch 26 最终入口已改为 8000 单端口。
 
 ## 测试
 
@@ -268,10 +277,10 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 43 passed
+npm test -> 47 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 622 passed, 1 Starlette deprecation warning
+python -m pytest -> 626 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
@@ -283,7 +292,9 @@ Batch 22-23 将前端契约扩展到 32 项，新增失败来源重试、分享�
 
 Batch 24 新增 `tests/test_batch24_contracts.py`，覆盖质量门证据组合、三阶段计数、501 篇公开边界、快照缺失、CSV 公式、四源 deadline 和作者 2,000/5,000 性能；前端契约扩展到 39 项，新增 retry action、URL 保留、身份待核验组、quality flags 和 SVG 命中区。
 
-Batch 25 新增 `tests/test_batch25_contracts.py`，覆盖验收端口拒绝、占用检测、`runtime` 身份、`batch-25` health、四源 capabilities、验收服务识别和 `rate_limited` 契约；前端新增验收目标守卫与限流中文提示契约，共 43 项。
+Batch 25 新增 `tests/test_batch25_contracts.py`，覆盖验收端口拒绝、占用检测、`runtime` 身份、四源 capabilities、验收服务识别和 `rate_limited` 契约。
+
+Batch 26 新增 `tests/test_batch26_contracts.py`，覆盖 FastAPI 根路径/深链/静态资源、`batch-26` health、单端口启动默认模式、Vite 仅开发模式和前端版本；前端新增单行 Tab、来源健康容器、部分完成/限流文案和终态失败契约，共 47 项。
 
 浏览器/API 验收可用假 fetcher 重跑：
 
@@ -296,6 +307,18 @@ npm run acceptance:browser
 ```
 
 假 fetcher 服务硬禁用 8000/5173；默认 8043，目标端口被占用时在 Uvicorn 启动前退出。浏览器验收还会读取 `/api/health.runtime`，不是 `acceptance` 就拒绝执行。脚本验证部分来源失败、retry-failed、成功合并、两类 409、分享链接恢复、轮询/结果/恢复/下载 retry、CSV、低质量 flags 和 SVG 触控目标，并生成三视口截图与 DOM 报告。
+
+单端口生产矩阵：
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+npm run acceptance:batch26
+```
+
+覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 26 报告和截图：
+
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\`
 
 真实浏览器检索：
 
@@ -315,6 +338,7 @@ npm run acceptance:live-search
 - Batch 21：`C:\Users\JJ\.codex\visualizations\2026\12\11\01a26397-6d47-7163-a085-5054820c07b1\batch21\`，包含桌面论文视图、390px 筛选、排行和论文卡片截图。
 - Batch 25 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\`
 - Batch 24：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\` 与 `batch24-vite\`。
+- Batch 26：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\`
 
 ## 已知限制
 

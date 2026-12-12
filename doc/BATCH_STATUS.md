@@ -43,6 +43,7 @@
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 24 | 最终审查问题修复与重新验收 | DONE | 本批提交 | `npm test` → 39 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 609 passed；`python -m compileall src web app.py` → exit 0；FastAPI/Vite 双入口各 46 项检查、40 次截图断言通过 |
 | 25 | 运行入口隔离与正式后端恢复 | DONE | 本批提交 | `npm test` → 43 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 622 passed；真实浏览器四源小样本任务 `partial`；`compileall`、`git diff --check` → exit 0 |
+| 26 | 单端口生产运行与分辨率 UI 修复 | DONE | 本批提交 | `npm test` → 47 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 626 passed；单端口六档视口 × 六视图矩阵通过；`compileall`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1604,6 +1605,84 @@ exit 0
 - 截图：
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 26：单端口生产运行与分辨率 UI 修复
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**基线：** `b97c801`
+
+**实现：**
+
+- FastAPI 8000 同时服务 React 构建产物与 `/api`；根路径、SPA 深链和 `/assets/*` 均返回 200，未知 API 保持 JSON 404。
+- `start.ps1` 默认生产模式，比较前端源文件、配置和锁文件时间，构建缺失或过期时自动执行 `npm run build`，健康检查 `batch-26/production` 后只输出 `http://127.0.0.1:8000`。
+- Vite 5173 改为 `-Dev` 显式启用，并明确标注“开发模式（非最终入口）”；兼容参数 `-ServeBuilt` 不再是正式启动要求。
+- 工作区双列断点从 1280px 提升到 1360px；1024/1160/1280 使用单列，来源健康不再被 310px 侧栏挤压。
+- 结果六 Tab 固定单行，每项最小 84×40px；窄屏只滚动 Tab 容器，页面本身不横向溢出。
+- 来源健康使用容器查询，360px 以下状态标签折行；来源名称、计数和错误说明不再使用省略号裁切。
+- 部分结果统一显示“部分来源完成”；`rate_limited` 显示“上游限流，稍后可重试”；只有无可用结果的终态失败显示“检索失败”。
+- 重试按钮继续要求 `partial + failed source`，成功来源或无失败来源时不出现。
+- API/前端版本更新为 `batch-26` / `0.26.0`，验收假服务版本更新为 `batch-26-acceptance`。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch26_contracts.py`，观察到 3 项失败：API 仍为 `batch-25`、启动脚本默认仍绑定 Vite、前端包仍为 `0.25.0`。
+- 前端先新增 4 项失败契约，实际失败于限流文案、单行 Tab 容器、来源健康折叠类名和部分结果限流提示；实现后前端 47 项全部通过。
+- 单端口浏览器脚本首轮发现深链等待条件错误，修正后通过；旧 390px 扫描器随后发现内部 Tab 横向滚动被误判为页面越界，扫描器已区分页面溢出与容器滚动。
+
+**单端口生产验证：**
+
+- 默认 `.\start.ps1 -SkipInstall` 自动检测过期构建并执行 Vite build。
+- 根路径 `/`、深链 `/workspace/results/job-26?view=citations`、构建静态资源均返回 200。
+- `/api/health`：`ok / wenmai-api / batch-26 / production`。
+- `/api/capabilities.sources`：Crossref、OpenAlex、Semantic Scholar、arXiv。
+- 正式运行只监听 8000；5173 与 8043 均停止。
+
+**浏览器验收：**
+
+- 单端口离线 demo 任务 `5ed692daed314d6b88a0ee5dbbcc0c53`：六视图切换、`?job=<id>&view=citations` 刷新恢复、趋势 CSV 下载均通过。
+- 视口矩阵：`1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844`。
+- 共 36 个“视口 × 视图”布局检查；Tab 顶部偏差均为 0，页面横向溢出、头部按钮重叠、区块越界均为 0。
+- `1160x800-overview.png` 103,036 bytes；`1024x768-overview.png` 94,156 bytes，均为有效非空 PNG。
+- 8043 假 fetcher 部分失败任务 `00739cd07a8c42c684f91441efb9f230`：Crossref 成功、OpenAlex `rate_limited`；页面显示“部分来源完成”“上游限流，稍后可重试”和“重试失败来源”，无“检索失败”。
+- 受控矩阵 46 项检查、40 次截图断言，最小 PNG 42,277 bytes。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+47 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+626 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+**证据目录：**
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\
+```
 
 **审查记录：**
 

@@ -7,7 +7,10 @@ import {
   formatDuration,
   formatFullDateTime,
 } from "../../lib/format";
-import { hasFailedSource } from "../../lib/jobState";
+import {
+  hasFailedSource,
+  partialCompletionNotice,
+} from "../../lib/jobState";
 import type {
   AnalysisViewId,
   JobResponse,
@@ -35,6 +38,7 @@ export function ResultsHeader({
   const [isRetrying, setIsRetrying] = useState(false);
   const canRetryFailed =
     job.status === "partial" && hasFailedSource(job);
+  const completionNotice = partialCompletionNotice(job);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -52,7 +56,7 @@ export function ResultsHeader({
   return (
     <section className="workspace-panel overflow-hidden">
       <div className="px-5 py-5 sm:px-6 sm:py-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-5 min-[1360px]:flex-row min-[1360px]:items-start min-[1360px]:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge
@@ -86,38 +90,46 @@ export function ResultsHeader({
               {formatDuration(job.duration_seconds)}
             </p>
           </div>
-          <div className="flex shrink-0 flex-col gap-3 sm:flex-row lg:flex-col lg:items-end">
-            <Button
-              variant="secondary"
-              onClick={onNewSearch}
-              leadingIcon={
-                <Plus size={15} strokeWidth={2} aria-hidden="true" />
-              }
-              className="w-full sm:w-auto"
-            >
-              新建检索
-            </Button>
-            <ShareAnalysisButton
-              jobId={job.job_id}
-              activeView={activeView}
-            />
-            {canRetryFailed ? (
+          <div className="results-actions min-w-0">
+            <div className="results-action-row">
               <Button
-                variant="danger"
-                disabled={isRetrying}
-                onClick={() => void handleRetryFailed()}
+                variant="secondary"
+                onClick={onNewSearch}
                 leadingIcon={
-                  <RotateCcw
+                  <Plus
                     size={15}
-                    strokeWidth={1.9}
+                    strokeWidth={2}
                     aria-hidden="true"
                   />
                 }
                 className="w-full sm:w-auto"
               >
-                {isRetrying ? "正在创建重试任务" : "重试失败来源"}
+                新建检索
               </Button>
-            ) : null}
+              <ShareAnalysisButton
+                jobId={job.job_id}
+                activeView={activeView}
+              />
+              {canRetryFailed ? (
+                <Button
+                  variant="danger"
+                  disabled={isRetrying}
+                  onClick={() => void handleRetryFailed()}
+                  leadingIcon={
+                    <RotateCcw
+                      size={15}
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                  }
+                  className="w-full sm:w-auto"
+                >
+                  {isRetrying
+                    ? "正在创建重试任务"
+                    : "重试失败来源"}
+                </Button>
+              ) : null}
+            </div>
             <ExportActions
               jobId={job.job_id}
               formats={job.report_formats}
@@ -126,9 +138,9 @@ export function ResultsHeader({
           </div>
         </div>
 
-        {job.status === "partial" ? (
+        {completionNotice ? (
           <div className="mt-4 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning-strong">
-            部分来源失败、超时或分析组件异常。当前统计只基于成功返回的来源；来源健康面板和导出报告保留逐源状态与分析诊断。
+            {completionNotice}
           </div>
         ) : null}
       </div>

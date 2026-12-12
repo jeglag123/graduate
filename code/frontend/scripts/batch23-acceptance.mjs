@@ -105,6 +105,12 @@ async function main() {
     await waitForJobStatus(page, "partial");
     const parentJobId = await currentJobId(page);
     report.jobs.partial = parentJobId;
+    await page.getByText("部分来源完成", { exact: true }).waitFor();
+    await page.getByText(/上游限流，稍后可重试/).first().waitFor();
+    assert.equal(
+      await page.getByText("检索失败", { exact: true }).count(),
+      0,
+    );
     await page.getByRole("button", { name: "重试失败来源" }).waitFor();
     await capture(page, "1440x900-partial-retry");
     await checkPage(page, "1440x900-partial-retry");
@@ -869,6 +875,12 @@ async function checkPage(page, label) {
     const outside = baseInteractives
       .map((element) => {
         const box = element.getBoundingClientRect();
+        const scrollContainer = element.closest(".result-view-tabs");
+        const inHorizontalTabScroller =
+          scrollContainer !== null &&
+          ["auto", "scroll"].includes(
+            getComputedStyle(scrollContainer).overflowX,
+          );
         return {
           tag: element.tagName.toLowerCase(),
           text: (element.getAttribute("aria-label") ||
@@ -876,11 +888,13 @@ async function checkPage(page, label) {
             "").trim().slice(0, 80),
           left: Math.round(box.left),
           right: Math.round(box.right),
+          inHorizontalTabScroller,
         };
       })
       .filter(
         (item) =>
-          item.right > viewportWidth + 1 || item.left < -1,
+          !item.inHorizontalTabScroller &&
+          (item.right > viewportWidth + 1 || item.left < -1),
       );
 
     const clippedText = textNodes

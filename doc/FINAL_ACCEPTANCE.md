@@ -1,5 +1,88 @@
 # 最终验收记录
 
+## Batch 26 单端口生产运行与分辨率 UI 修复
+
+**验收日期：** 2026-12-12
+
+**基线：** `b97c801`
+
+**API / 前端版本：** `batch-26` / `0.26.0`
+
+### 单端口入口
+
+- 默认 `code\start.ps1 -SkipInstall` 自动检测并重建过期前端，只启动 FastAPI 8000。
+- `/`、`/workspace/results/job-26?view=citations`、`/assets/index-*.js` 均返回 200；未知 API 返回 JSON 404。
+- `/api/health` 为 `ok / wenmai-api / batch-26 / production`。
+- `/api/capabilities.sources` 返回 Crossref、OpenAlex、Semantic Scholar、arXiv。
+- 正式监听仅保留 8000；Vite 5173 和假 fetcher 8043 均已停止。
+
+### Web 实操
+
+- 离线 demo 任务 `5ed692daed314d6b88a0ee5dbbcc0c53` 在 `http://127.0.0.1:8000` 完成。
+- 概览、趋势、关键词、引用、选题、论文六视图切换通过。
+- `?job=<id>&view=citations` 刷新后仍恢复同一任务和引用视图。
+- 趋势视图下载 CSV 成功，文件包含 `year,paper_count,status` 且非空。
+
+### 分辨率矩阵
+
+| 视口 | 六视图 | Tab 顶部偏差 | 页面横向溢出 | 头部按钮重叠 | 区块越界 |
+|---|---:|---:|---:|---:|---:|
+| 1440×900 | 6/6 | 0 | 0 | 0 | 0 |
+| 1280×800 | 6/6 | 0 | 0 | 0 | 0 |
+| 1160×800 | 6/6 | 0 | 0 | 0 | 0 |
+| 1024×768 | 6/6 | 0 | 0 | 0 | 0 |
+| 768×1024 | 6/6 | 0 | 0 | 0 | 0 |
+| 390×844 | 6/6 | 0 | 0 | 0 | 0 |
+
+- 1024/1160 六 Tab 单行，每项最小 84×40px。
+- 390px 下 Tab 容器内部横向滚动，页面 `scrollWidth == clientWidth`。
+- 来源健康四行均完整可见，名称、状态、计数和错误说明无裁切。
+
+截图：
+
+- `C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\1160x800-overview.png`，103,036 bytes。
+- `C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\1024x768-overview.png`，94,156 bytes。
+
+### 部分失败状态
+
+8043 确定性假 fetcher 任务 `00739cd07a8c42c684f91441efb9f230`：
+
+- Crossref 成功，OpenAlex 返回 `rate_limited`；
+- 结果标题显示“部分来源完成”；
+- 结果提示与来源健康均显示“上游限流，稍后可重试”；
+- “重试失败来源”可见；页面无“检索失败”；
+- 重试后任务 `af8ac5e93f27466ea3b4594a8ea9cde6` 完成并保留成功结果。
+
+受控浏览器矩阵共 46 项检查、40 次截图断言，最小 PNG 42,277 bytes。证据目录：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\
+```
+
+### 自动化验证
+
+```text
+python -m pytest
+626 passed, 1 warning
+
+npm test
+47 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**审查边界：** 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
 ## Batch 25 运行入口隔离与正式后端恢复
 
 **验收日期：** 2026-12-12

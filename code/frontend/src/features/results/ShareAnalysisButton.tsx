@@ -49,7 +49,7 @@ export function ShareAnalysisButton({
             <Copy size={15} strokeWidth={1.9} aria-hidden="true" />
           )
         }
-        className="w-full sm:w-auto"
+        className="w-full"
       >
         {notice?.tone === "success" ? "链接已复制" : "分享链接"}
       </Button>

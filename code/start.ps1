@@ -1,14 +1,15 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [switch]$ServeBuilt,
+    [switch]$Dev,
     [switch]$SkipInstall,
     [switch]$Build,
-    [switch]$StopBackendOnExit
+    [switch]$StopBackendOnExit,
+    [switch]$ServeBuilt
 )
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
-$apiVersion = "batch-25"
+$apiVersion = "batch-26"
 $frontendDir = Join-Path $codeRoot "frontend"
 $runtimeDir = Join-Path $codeRoot ".runtime"
 $backendLog = Join-Path $runtimeDir "backend.stdout.log"
@@ -16,6 +17,13 @@ $backendErrorLog = Join-Path $runtimeDir "backend.stderr.log"
 $backendPidFile = Join-Path $runtimeDir "backend.pid"
 $distIndex = Join-Path $codeRoot "web\static\dist\index.html"
 . (Join-Path $codeRoot "scripts\health.ps1")
+
+if ($Dev -and $ServeBuilt) {
+    throw "-Dev 与兼容参数 -ServeBuilt 不能同时使用。默认已启用生产单端口模式。"
+}
+if (-not $Dev -and $StopBackendOnExit) {
+    throw "-StopBackendOnExit 仅用于 -Dev；生产模式启动后由后台进程继续服务。"
+}
 
 function Show-NetworkGuidance {
     param([string]$LogText = "")
@@ -49,49 +57,105 @@ function Assert-Command {
     return $command
 }
 
-$python = Assert-Command -Name "python" -InstallHint "请安装 Python 3.11+ 并加入 PATH。"
-
-$needsDevServer = -not $ServeBuilt
-$needsBuild = $Build -or (
-    $ServeBuilt -and
-    -not (Test-Path -LiteralPath $distIndex -PathType Leaf)
-)
-$npm = $null
-
-if ($needsDevServer -or $needsBuild) {
-    $npm = Assert-Command -Name "npm.cmd" -InstallHint "请安装 Node.js 22+ 并加入 PATH。"
-    New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
-
-    $nodeModules = Join-Path $frontendDir "node_modules"
-    if (-not (Test-Path -LiteralPath $nodeModules -PathType Container)) {
-        if ($SkipInstall) {
-            throw "frontend/node_modules 不存在。请先运行 npm ci，或去掉 -SkipInstall。"
-        }
-        Write-Host "首次运行，正在安装前端依赖……"
-        Push-Location $frontendDir
-        try {
-            $lockFile = Join-Path $frontendDir "package-lock.json"
-            if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
-                & $npm.Source ci
+function Test-FrontendBuildStale {
+    param(
+        [string]$FrontendDir,
+        [string]$DistIndex
+    )
+    if (-not (Test-Path -LiteralPath $DistIndex -PathType Leaf)) {
+        return $true
+    }
+    $distAssets = Join-Path (Split-Path -Parent $DistIndex) "assets"
+    if (
+        -not (Test-Path -LiteralPath $distAssets -PathType Container) -or
+        $null -eq (
+            Get-ChildItem `
+                -LiteralPath $distAssets `
+                -File `
+                -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+        )
+    ) {
+        return $true
+    }
+    $buildTime = (Get-Item -LiteralPath $DistIndex).LastWriteTimeUtc
+    $inputs = @(
+        (Join-Path $FrontendDir "src"),
+        (Join-Path $FrontendDir "public"),
+        (Join-Path $FrontendDir "index.html"),
+        (Join-Path $FrontendDir "vite.config.ts"),
+        (Join-Path $FrontendDir "tsconfig.json"),
+        (Join-Path $FrontendDir "package.json"),
+        (Join-Path $FrontendDir "package-lock.json")
+    )
+    foreach ($inputPath in $inputs) {
+        if (Test-Path -LiteralPath $inputPath -PathType Leaf) {
+            if (
+                (Get-Item -LiteralPath $inputPath).LastWriteTimeUtc -gt
+                $buildTime
+            ) {
+                return $true
             }
-            else {
-                & $npm.Source install
-            }
-            if ($LASTEXITCODE -ne 0) {
-                throw "前端依赖安装失败。"
+            continue
+        }
+        if (Test-Path -LiteralPath $inputPath -PathType Container) {
+            $newerFile = Get-ChildItem `
+                -LiteralPath $inputPath `
+                -Recurse `
+                -File |
+                Where-Object {
+                    $_.LastWriteTimeUtc -gt $buildTime
+                } |
+                Select-Object -First 1
+            if ($null -ne $newerFile) {
+                return $true
             }
         }
-        finally {
-            Pop-Location
+    }
+    return $false
+}
+
+function Install-FrontendDependencies {
+    param(
+        [object]$Npm,
+        [string]$FrontendDir,
+        [switch]$SkipInstall
+    )
+    $nodeModules = Join-Path $FrontendDir "node_modules"
+    if (Test-Path -LiteralPath $nodeModules -PathType Container) {
+        return
+    }
+    if ($SkipInstall) {
+        throw "frontend/node_modules 不存在。请先运行 npm ci，或去掉 -SkipInstall。"
+    }
+    Write-Host "首次运行，正在安装前端依赖……"
+    Push-Location $FrontendDir
+    try {
+        $lockFile = Join-Path $FrontendDir "package-lock.json"
+        if (Test-Path -LiteralPath $lockFile -PathType Leaf) {
+            & $Npm.Source ci
         }
+        else {
+            & $Npm.Source install
+        }
+        if ($LASTEXITCODE -ne 0) {
+            throw "前端依赖安装失败。"
+        }
+    }
+    finally {
+        Pop-Location
     }
 }
 
-if ($needsBuild) {
+function Build-Frontend {
+    param(
+        [object]$Npm,
+        [string]$FrontendDir
+    )
     Write-Host "正在构建 React 前端……"
-    Push-Location $frontendDir
+    Push-Location $FrontendDir
     try {
-        & $npm.Source run build
+        & $Npm.Source run build
         if ($LASTEXITCODE -ne 0) {
             throw "前端构建失败。"
         }
@@ -101,51 +165,52 @@ if ($needsBuild) {
     }
 }
 
-if ($ServeBuilt) {
-    if (-not (Test-Path -LiteralPath $distIndex -PathType Leaf)) {
-        throw "尚未构建前端。请运行：.\start.ps1 -ServeBuilt -Build"
+function Start-WenmaiBackend {
+    param(
+        [object]$Python,
+        [string]$CodeRoot,
+        [string]$RuntimeDir,
+        [string]$BackendLog,
+        [string]$BackendErrorLog,
+        [string]$BackendPidFile,
+        [string]$ApiVersion
+    )
+    $existingHealth = Get-WenmaiBackendHealth -Port 8000
+    if (
+        Test-WenmaiBackendHealth `
+            -Port 8000 `
+            -ExpectedVersion $ApiVersion
+    ) {
+        Write-Host "检测到 8000 端口已有健康的 $ApiVersion 后端，将复用该服务。"
+        return $null
     }
-    Write-Host "文脉 Research Atlas"
-    Write-Host "生产模式：http://127.0.0.1:8000"
-    Write-Host "FastAPI 将直接服务 web/static/dist。"
-    Show-NetworkGuidance
-    & $python.Source -m uvicorn web.app:app --host 127.0.0.1 --port 8000
-    exit $LASTEXITCODE
-}
+    if ($null -ne $existingHealth) {
+        throw (
+            "端口 8000 已有 wenmai-api，但版本=$($existingHealth.version)、" +
+            "runtime=$($existingHealth.runtime)。拒绝复用；请先停止该服务，" +
+            "再启动正式 $ApiVersion 后端。"
+        )
+    }
 
-$backendWasRunning = $false
-$existingHealth = Get-WenmaiBackendHealth -Port 8000
-$backendWasRunning = Test-WenmaiBackendHealth `
-    -Port 8000 `
-    -ExpectedVersion $apiVersion
-if ($null -ne $existingHealth -and -not $backendWasRunning) {
-    throw (
-        "端口 8000 已有 wenmai-api，但版本=$($existingHealth.version)、" +
-        "runtime=$($existingHealth.runtime)。拒绝复用；请先停止该服务，" +
-        "再启动正式 $apiVersion 后端。"
-    )
-}
+    $backendListener = Get-NetTCPConnection `
+        -LocalPort 8000 `
+        -State Listen `
+        -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($null -ne $backendListener) {
+        $backendOwner = Get-CimInstance `
+            -ClassName Win32_Process `
+            -Filter "ProcessId = $($backendListener.OwningProcess)" `
+            -ErrorAction SilentlyContinue
+        throw (
+            "端口 8000 已被非 Wenmai PID $($backendListener.OwningProcess) 占用，" +
+            "拒绝覆盖。`n命令：$($backendOwner.CommandLine)"
+        )
+    }
 
-$backendListener = Get-NetTCPConnection `
-    -LocalPort 8000 `
-    -State Listen `
-    -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if ($null -ne $backendListener -and -not $backendWasRunning) {
-    $backendOwner = Get-CimInstance `
-        -ClassName Win32_Process `
-        -Filter "ProcessId = $($backendListener.OwningProcess)" `
-        -ErrorAction SilentlyContinue
-    throw (
-        "端口 8000 已被非 Wenmai PID $($backendListener.OwningProcess) 占用，" +
-        "拒绝覆盖。`n命令：$($backendOwner.CommandLine)"
-    )
-}
-
-$backendProcess = $null
-if (-not $backendWasRunning) {
+    New-Item -ItemType Directory -Force -Path $RuntimeDir | Out-Null
     $backendProcess = Start-Process `
-        -FilePath $python.Source `
+        -FilePath $Python.Source `
         -ArgumentList @(
             "-m",
             "uvicorn",
@@ -155,15 +220,19 @@ if (-not $backendWasRunning) {
             "--port",
             "8000"
         ) `
-        -WorkingDirectory $codeRoot `
-        -RedirectStandardOutput $backendLog `
-        -RedirectStandardError $backendErrorLog `
+        -WorkingDirectory $CodeRoot `
+        -RedirectStandardOutput $BackendLog `
+        -RedirectStandardError $BackendErrorLog `
         -WindowStyle Hidden `
         -PassThru
 
     $backendReady = $false
-    for ($attempt = 0; $attempt -lt 32; $attempt++) {
-        if (Test-WenmaiBackendHealth -Port 8000) {
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        if (
+            Test-WenmaiBackendHealth `
+                -Port 8000 `
+                -ExpectedVersion $ApiVersion
+        ) {
             $backendReady = $true
             break
         }
@@ -175,33 +244,84 @@ if (-not $backendWasRunning) {
 
     if (-not $backendReady) {
         $combinedLog = @()
-        if (Test-Path -LiteralPath $backendLog) {
-            $combinedLog += Get-Content -LiteralPath $backendLog -Raw
+        if (Test-Path -LiteralPath $BackendLog) {
+            $combinedLog += Get-Content -LiteralPath $BackendLog -Raw
         }
-        if (Test-Path -LiteralPath $backendErrorLog) {
-            $combinedLog += Get-Content -LiteralPath $backendErrorLog -Raw
+        if (Test-Path -LiteralPath $BackendErrorLog) {
+            $combinedLog += Get-Content `
+                -LiteralPath $BackendErrorLog `
+                -Raw
         }
         $backendOutput = $combinedLog -join "`n"
         Show-NetworkGuidance -LogText $backendOutput
         if (-not $backendProcess.HasExited) {
             Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
         }
-        throw "后端未能通过健康检查。请查看日志：$backendErrorLog"
+        throw "后端未能通过健康检查。请查看日志：$BackendErrorLog"
     }
     Set-Content `
-        -LiteralPath $backendPidFile `
+        -LiteralPath $BackendPidFile `
         -Value $backendProcess.Id `
         -Encoding ascii
+    return $backendProcess
+}
+
+$python = Assert-Command `
+    -Name "python" `
+    -InstallHint "请安装 Python 3.11+ 并加入 PATH。"
+$needsDevServer = $Dev
+$needsNpm = $Dev -or $Build
+$needsBuild = $Build
+
+if (-not $Dev) {
+    $needsBuild = $Build -or (
+        Test-FrontendBuildStale `
+            -FrontendDir $frontendDir `
+            -DistIndex $distIndex
+    )
+}
+elseif (-not (Test-Path -LiteralPath $distIndex -PathType Leaf)) {
+    $needsBuild = $true
+}
+$needsNpm = $needsNpm -or $needsBuild
+
+$npm = $null
+if ($needsNpm) {
+    $npm = Assert-Command `
+        -Name "npm.cmd" `
+        -InstallHint "请安装 Node.js 22+ 并加入 PATH。"
+    Install-FrontendDependencies `
+        -Npm $npm `
+        -FrontendDir $frontendDir `
+        -SkipInstall:$SkipInstall
+}
+if ($needsBuild) {
+    Build-Frontend -Npm $npm -FrontendDir $frontendDir
+}
+
+$backendProcess = Start-WenmaiBackend `
+    -Python $python `
+    -CodeRoot $codeRoot `
+    -RuntimeDir $runtimeDir `
+    -BackendLog $backendLog `
+    -BackendErrorLog $backendErrorLog `
+    -BackendPidFile $backendPidFile `
+    -ApiVersion $apiVersion
+
+if (-not $Dev) {
+    Write-Host "文脉 Research Atlas"
+    Write-Host "最终入口：http://127.0.0.1:8000"
+    Show-NetworkGuidance
+    if ($null -ne $backendProcess) {
+        Write-Host "后台服务 PID：$($backendProcess.Id)"
+    }
+    return
 }
 
 try {
     Write-Host "文脉 Research Atlas"
-    Write-Host "前端开发地址：http://127.0.0.1:5173"
-    Write-Host "FastAPI 地址： http://127.0.0.1:8000"
-    Write-Host "API 文档：    http://127.0.0.1:8000/docs"
-    if ($backendWasRunning) {
-        Write-Host "检测到 8000 端口已有健康后端，将复用该服务。"
-    }
+    Write-Host "开发模式（非最终入口）：http://127.0.0.1:5173"
+    Write-Host "最终入口：http://127.0.0.1:8000"
     Show-NetworkGuidance
 
     Push-Location $frontendDir
@@ -213,16 +333,25 @@ try {
     }
 }
 finally {
-    if ($null -ne $backendProcess -and -not $backendProcess.HasExited) {
-        if ($StopBackendOnExit) {
-            Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $backendPidFile -ErrorAction SilentlyContinue
-        }
-        else {
-            Write-Host ""
-            Write-Host "后端进程仍在运行，PID：$($backendProcess.Id)" -ForegroundColor Yellow
-            Write-Host "为避免中断后台任务，本脚本默认保留该进程。"
-            Write-Host "停止后端：Stop-Process -Id $($backendProcess.Id)"
-        }
+    if (
+        $null -ne $backendProcess -and
+        -not $backendProcess.HasExited -and
+        $StopBackendOnExit
+    ) {
+        Stop-Process `
+            -Id $backendProcess.Id `
+            -ErrorAction SilentlyContinue
+        Remove-Item `
+            -LiteralPath $backendPidFile `
+            -ErrorAction SilentlyContinue
+    }
+    elseif (
+        $null -ne $backendProcess -and
+        -not $backendProcess.HasExited
+    ) {
+        Write-Host ""
+        Write-Host "后端进程仍在运行，PID：$($backendProcess.Id)" -ForegroundColor Yellow
+        Write-Host "为避免中断后台任务，本脚本默认保留该进程。"
+        Write-Host "停止后端：Stop-Process -Id $($backendProcess.Id)"
     }
 }

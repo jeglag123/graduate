@@ -144,6 +144,7 @@ function ExportButton({
     <Button
       variant="secondary"
       size="sm"
+      className="min-w-[104px] flex-1"
       disabled={disabled}
       onClick={() => void onDownload(format)}
       leadingIcon={
