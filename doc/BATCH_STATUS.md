@@ -38,7 +38,7 @@
 | 19 | 数据质量、作者补全与来源可靠性 | DONE | 本批次提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 20 | 图表与交互网络图升级 | DONE | 本批次提交 | `npm test` → 15 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 关键词与引用截图完成 |
 | 21 | 论文、作者与元数据呈现 | DONE | 本批次提交 | `npm test` → 22 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 578 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；1440/390 论文视图截图完成 |
-| 22 | 失败重试与实用功能拓展 | PENDING | - | - |
+| 22 | 失败重试与实用功能拓展 | DONE | `95a320f`, `8407053` + 文档收尾提交 | `npm test` → 29 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 584 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0；刷新与分享链接浏览器验收通过 |
 | 23 | 集成、性能与最终交付 | PENDING | - | - |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 
@@ -1376,3 +1376,79 @@ exit 0
 - 当前 API 结果契约未新增字段，仍使用 Batch 19 的 `authors_available`、`metadata_completeness`、`quality_flags`；`batch-21` 只标记界面版本。
 - Batch 22 的 `retry-failed`、分享链接、最近查询恢复、图表 CSV 和 `include_low_quality` 界面开关均尚未实现。
 
+### Batch 22：失败重试与实用功能拓展
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**提交：**
+
+- `95a320f`：Batch 22 WIP 检查点，包含任务模型、失败来源重试、分享链接、URL/localStorage 恢复、图表 CSV 和低质量记录开关的主体实现。
+- `8407053`：完成收尾修复，手工重试覆盖任意失败来源、分享链接保持当前分析视图、低质量记录 Web 任务级测试和 409 接口契约测试。
+- 文档收尾提交：更新本状态文档和 Batch 23 交接检查点。
+
+**实现：**
+
+- `JobRecord`、持久化存储和 `JobExecutionContext` 增加 `include_low_quality`、`parent_job_id` 与 `retry_sources`；旧任务记录缺字段时保持向后兼容。
+- `POST /api/jobs/{job_id}/retry-failed` 返回 202 和子任务，只请求父任务中 `status=failed` 的来源，不重新请求成功来源。手工重试不再依赖自动重试标记 `retryable`，以便网络恢复或上游临时异常后主动恢复。
+- 父任务未终态返回 409 `parent_not_terminal`；父任务没有失败来源返回 409 `retry_unavailable`。测试通过 API 覆盖两种状态，并验证父任务运行期间不会被重试。
+- 父任务成功来源的完整内部结果写入 `retry-snapshot.json`；子任务合并成功论文、引用和来源状态后重跑去重、质量门、趋势、关键词、引用图和选题分析。已成功结果不会因失败来源重试而丢失。
+- 分享 URL 使用 `job` 和 `view` 查询参数；URL job 优先于浏览器 localStorage，最近查询可恢复任务。刷新后当前 `job/view` 与选中分析视图保持，不再被结果加载逻辑重置到概览。
+- 趋势、来源、关键词、引用和选题视图提供基于当前可见数据的 CSV 下载；引用 CSV 使用当前网络图节点上限下的同一边集合，并已在浏览器下载核对三条关系与页面一致。
+- 高级设置增加“包含低质量记录”，前端默认值和后端 `SearchRequest.include_low_quality` 默认均为 `False`。Web 任务级测试验证默认过滤 IEEE 前页，显式开启后保留该记录并标记 `low_quality_included`。
+
+**TDD 记录：**
+
+Batch 22 WIP 初始聚焦测试为后端 4 项、前端 28 项。收尾时先新增失败测试并实际观察到 3 个失败：非 `retryable` 的手工失败来源无法重试、分享链接加载结果后视图被重置为概览、非 `retryable` 部分失败不显示重试按钮。修复后增加 Web 任务级低质量开关测试和父任务运行中 409 API 测试；最终后端 Batch 22 为 6 项、前端契约为 29 项并全部通过。
+
+**验证：**
+
+```text
+cd code/frontend
+npm test
+29 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ..
+python -m pytest
+584 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd ..
+git diff --check
+exit 0
+```
+
+**浏览器验收：**
+
+- FastAPI 使用最新 Vite 构建在 `http://127.0.0.1:8032` 启动，`/api/health` 返回 `batch-22`，离线 demo 加载 7 篇去重论文。
+- 切换到引用视图后 URL 为 `?job=<job_id>&view=citations`；刷新后仍保持引用视图和 `job/view` 参数。
+- 使用该分享 URL 在独立新标签页打开，恢复同一任务的引用视图、3 条引用记录和 100% 当前结果集匹配率。
+- 下载引用 CSV 后核对内容，三条 `citing_paper_id -> cited_paper_id` 与页面引用关系表一致。
+- 本次外部学术 API 仍受运行环境网络限制，重试、失败恢复和低质量开关使用注入假 fetcher/本地 demo 验证，未声称完成真实网络联调。
+
+**审查记录：**
+
+按用户明确要求，本批未创建 Reviewer 或子代理，也未执行 `git push`。
+
+**遗留项：**
+
+- 真实 Crossref、OpenAlex、Semantic Scholar 和 arXiv 网络重试需在非受限网络复验；当前自动化证据为假 fetcher、本地 fixture 和离线 demo。
+- 请求体中的 `semantic_scholar_api_key` 按既有安全约束不落盘；服务重启后的手工重试需继续通过 `S2_API_KEY` 环境变量提供 Key。
+- 任务执行器仍是单进程线程池，不支持多实例共享队列。
+
+**Batch 23 交接：**
+
+- Batch 22 的 `POST /api/jobs/{job_id}/retry-failed`、409 语义、重试快照合并和低质量开关已由后端测试覆盖；Batch 23 应通过本地假 fetcher 服务完成部分失败、手工重试和结果保留的浏览器级验收。
+- `resolveInitialJobId`、`analysisViewFromUrl`、`workspaceUrl` 和 `syncWorkspaceUrl` 已形成 URL 恢复入口；Batch 23 应覆盖 1440、768、390 三种视口的刷新和分享恢复。
+- 趋势、来源、关键词、引用、选题 CSV 生成集中在 `frontend/src/lib/csv.ts`；Batch 23 应复核下载文件编码、文件名和当前筛选是否一致。
+- Batch 19-21 的质量门、作者/完整度筛选和网络图交互已包含在 584 项后端测试与 29 项前端契约中，最终统一审查仍需执行完整浏览器回归。
+- Batch 23 完成后才执行一次 `git push`；最终双智能体审查继续按总计划执行。
