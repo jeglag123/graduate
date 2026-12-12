@@ -1,5 +1,13 @@
-import type { JobResponse, JobStatus } from "../types/api";
-import { isRetiredSource } from "./sources";
+import type {
+  JobResponse,
+  JobStatus,
+  SearchResult,
+  SourceProgress,
+} from "../types/api";
+import {
+  isRetiredSource,
+  sourceLabel,
+} from "./sources";
 
 const ACTIVE_JOB_STATUSES = new Set<JobStatus>(["queued", "running"]);
 const RESULT_JOB_STATUSES = new Set<JobStatus>(["completed", "partial"]);
@@ -26,9 +34,41 @@ export function hasFailedSource(
 ): boolean {
   return job.sources.some(
     (source) =>
-      source.status === "failed"
+      (source.status === "failed" || source.status === "timed_out")
       && !source.retired
       && !isRetiredSource(source.source),
+  );
+}
+
+export function sourceHealthRows(
+  job: Pick<JobResponse, "sources"> | null | undefined,
+  result: Pick<SearchResult, "sources"> | null | undefined,
+): SourceProgress[] {
+  if (result) {
+    return result.sources.map((source) => ({
+      ...source,
+      elapsed_seconds:
+        source.elapsed_ms === null
+          ? null
+          : source.elapsed_ms / 1000,
+    }));
+  }
+  return job?.sources ?? [];
+}
+
+export function retrySourceNotice(
+  retriedSources: readonly string[] | undefined,
+): string | null {
+  const sources = Array.from(new Set(retriedSources ?? []));
+  if (sources.length === 0) {
+    return null;
+  }
+  const labels = sources.map(
+    (source) => sourceLabel(source),
+  );
+  return (
+    `本次仅重试 ${labels.join("、")}；` +
+    "其余来源沿用重试前结果。"
   );
 }
 

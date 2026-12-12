@@ -1,5 +1,30 @@
 # 代码结构与运行入口审计
 
+## Batch 30 最终审查遗留修复审计
+
+**审计日期：** 2026-12-13
+
+**修复基线：** `995e729`
+
+**范围：** 正式健康身份、重试来源展示、公开结果窗口、方向证据、单来源绝对 deadline、静态资源回退和重试快照体积。
+
+### 结论
+
+- `scripts/health.ps1` 不再把缺少 `runtime` 的响应视为生产服务；`start.ps1` 与 `start-backend.ps1` 共享严格身份检查，版本统一为 `batch-30`。
+- 重试子任务仍在任务记录中只保存本次请求来源，但结果态前端通过 `sourceHealthRows(job, result)` 优先使用合并后的 `result.sources`；来源 CSV 同源，避免“结果两源、健康一源”的双口径。
+- `web/serializers.py` 在公开论文窗口上重算 venue 平均被引、过滤零代表论文方向并重建 readiness；持久化旧结果经 `normalize_result_payload()` 时走同一套边界函数。
+- `direction_recommendation.py` 的 `citation_edge_support` 只统计代表论文内部边，单端点 incident edge 不再计入该指标。
+- `web/job_runner.py` 将来源级 `DeadlineExceededError` 转为 `timed_out`，保留其他成功来源并进入部分结果；未完成来源可在手工 retry-failed 中再次请求。
+- `web/app.py` 对 `/assets/*` 和已知静态扩展名缺失返回 `asset_not_found` 404，SPA 路由才回退 `index.html`。
+- `serialize_retry_snapshot()` 移除论文 `raw` 与 `source_records`，仅保留重试合并所需分析字段。
+
+### 验证
+
+- 新增 `tests/test_batch30_contracts.py`，先观察到 venue、方向、引用边、deadline、静态资源、快照 6 项失败；补充旧结果恢复和 deadline 错误文案后继续转绿。
+- `tests/test_start_scripts.py` 新增缺失 runtime 与 `start-backend.ps1` 当前生产身份复用测试；首次观察到缺失 runtime 被接受、`start-backend.ps1` 仍为 `batch-28`。
+- 前端新增合并来源健康与“本次仅重试 OpenAlex”契约；首次失败为 `sourceHealthRows is not a function`。
+- 浏览器验收新增重试后合并来源、scope 文案和来源 CSV 断言。
+
 ## Batch 29 三源运行结构审计
 
 **审计日期：** 2026-12-13

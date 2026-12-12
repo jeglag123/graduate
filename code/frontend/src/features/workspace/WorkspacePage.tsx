@@ -16,7 +16,10 @@ import {
   recentSearchToDraft,
   rememberSearch,
 } from "../../lib/storage";
-import { isActiveJobStatus } from "../../lib/jobState";
+import {
+  isActiveJobStatus,
+  sourceHealthRows,
+} from "../../lib/jobState";
 import type {
   AnalysisViewId,
   RecentSearch,
@@ -54,6 +57,10 @@ export function WorkspacePage({
     ? isActiveJobStatus(workspace.job.status)
     : false;
   const hasResult = Boolean(workspace.result);
+  const sourceRows = sourceHealthRows(workspace.job, workspace.result);
+  const mergedRetrySources = Boolean(
+    workspace.result && workspace.job?.retry_sources?.length,
+  );
   const showPollingError =
     workspace.error?.code === "poll_failed" && jobIsActive;
 
@@ -193,11 +200,13 @@ export function WorkspacePage({
       <aside className="workspace-side min-w-0 space-y-5">
         <SourceHealth
           selectedSources={draft.sources}
-          progress={workspace.job?.sources ?? []}
+          progress={sourceRows}
           jobId={workspace.job?.job_id}
           topic={workspace.job?.topic}
           isDemo={workspace.job?.is_demo}
           capabilities={capabilities}
+          retriedSources={workspace.job?.retry_sources}
+          sourceScope={mergedRetrySources ? "merged" : "current"}
         />
 
         <section

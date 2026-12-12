@@ -24,8 +24,8 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a2695e-9565-79b3-ad0e-d2bb27458dcc",
-    "batch24",
+    "01a26b06-9486-7681-8c88-482d92535407",
+    "batch30-retry",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -232,7 +232,7 @@ async function main() {
       "utf8",
     );
     console.log(
-      `Batch 24 acceptance passed: ${report.screenshots.length} screenshots`,
+      `Batch 30 acceptance passed: ${report.screenshots.length} screenshots`,
     );
     console.log(`Report: ${path.join(OUTPUT_DIR, "acceptance-report.json")}`);
   } finally {
@@ -373,8 +373,37 @@ async function verifyRetryMerge(page, jobId) {
     crossref: "success",
     openalex: "success",
   });
+  await page.getByText("合并后的结果来源", { exact: true }).waitFor();
+  await page.getByText(/本次仅重试 OpenAlex/).waitFor();
+  const sourceHealth = page
+    .getByRole("heading", { name: "来源健康" })
+    .first()
+    .locator("xpath=ancestor::section[1]");
+  await sourceHealth
+    .getByText("Crossref", { exact: true })
+    .first()
+    .waitFor();
+  await sourceHealth
+    .getByText("OpenAlex", { exact: true })
+    .first()
+    .waitFor();
+  const [sourceFile] = await Promise.all([
+    page.waitForEvent("download"),
+    sourceHealth.getByLabel("下载来源数据 CSV").click(),
+  ]);
+  const sourcePath = path.join(
+    OUTPUT_DIR,
+    await sourceFile.suggestedFilename(),
+  );
+  await sourceFile.saveAs(sourcePath);
+  const sourceContent = await readFile(sourcePath, "utf8");
+  assert.match(sourceContent, /^crossref,/m);
+  assert.match(sourceContent, /^openalex,/m);
   return {
     sourceStatuses: statuses,
+    mergedSourceHealth: ["crossref", "openalex"],
+    retryScopeCopy: "本次仅重试 OpenAlex",
+    sourceCsvMerged: true,
     mergedTitles: [
       "Stable crossref evidence for reliable recovery",
       "Recovered OpenAlex evidence after manual retry",
@@ -762,7 +791,7 @@ async function selectView(page, view) {
     trends: "年度论文趋势",
     keywords: "关键词频次与中心性",
     citations: "核心论文引用关系",
-    topics: "选题线索",
+    topics: "方向发现",
     papers: "论文清单",
   };
   await page.getByText(markers[view], { exact: true }).first().waitFor();

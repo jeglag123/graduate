@@ -163,6 +163,7 @@ export function JobProgress({
               selectedSources={job.sources.map((source) => source.source)}
               progress={job.sources}
               isDemo={job.is_demo}
+              retriedSources={job.retry_sources}
               embedded
             />
           </div>

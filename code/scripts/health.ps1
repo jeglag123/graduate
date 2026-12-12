@@ -28,8 +28,9 @@ function Test-WenmaiBackendHealth {
     }
     $runtimeProperty = $health.PSObject.Properties["runtime"]
     if (
-        $null -ne $runtimeProperty -and
-        $health.runtime -ne "production"
+        $null -eq $runtimeProperty -or
+        $null -eq $runtimeProperty.Value -or
+        [string]$health.runtime -cne "production"
     ) {
         return $false
     }

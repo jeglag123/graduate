@@ -1116,6 +1116,59 @@ test("historical semantic scholar is display-only and never retryable", async ()
   );
 });
 
+test("completed retry uses merged result sources and states retry scope", async () => {
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const { sourceHealthRows } = await loadModule("/src/lib/jobState.ts");
+  const source = (name, status = "success") => ({
+    source: name,
+    status,
+    fetched_count: 5,
+    quality_retained_count: 5,
+    deduplicated_count: 5,
+    filtered_count: 0,
+    filter_reasons: {},
+    elapsed_seconds: 0.1,
+    elapsed_ms: 100,
+    retryable: false,
+    error: null,
+    error_code: null,
+    retired: false,
+  });
+  const job = {
+    sources: [source("openalex")],
+    retry_sources: ["openalex"],
+  };
+  const result = {
+    sources: [
+      source("crossref"),
+      source("openalex"),
+      source("arxiv"),
+    ],
+  };
+
+  const rows = sourceHealthRows(job, result);
+  const markup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: ["crossref", "openalex", "arxiv"],
+      progress: rows,
+      retriedSources: job.retry_sources,
+      sourceScope: "merged",
+    }),
+  );
+
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ["crossref", "openalex", "arxiv"],
+  );
+  assert.match(markup, /Crossref/);
+  assert.match(markup, /OpenAlex/);
+  assert.match(markup, /arXiv/);
+  assert.match(markup, /本次仅重试 OpenAlex/);
+  assert.match(markup, /合并后的结果来源/);
+});
+
 test("retry failed button is visible for any partial failed source", async () => {
   const { ResultsHeader } = await loadModule(
     "/src/features/results/ResultsHeader.tsx",

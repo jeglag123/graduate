@@ -142,7 +142,7 @@ def test_production_health_is_batch25_and_identifies_runtime(tmp_path):
             "version": API_VERSION,
             "runtime": "production",
         }
-        assert API_VERSION == "batch-29"
+        assert API_VERSION == "batch-30"
     finally:
         manager.shutdown()
 
@@ -191,7 +191,7 @@ def test_acceptance_app_can_identify_itself_without_changing_service_name(
         create_app(
             job_manager=manager,
             static_dir=tmp_path / "static",
-            api_version="batch-29-acceptance",
+            api_version="batch-30-acceptance",
             runtime_role="acceptance",
         )
     )
@@ -201,7 +201,7 @@ def test_acceptance_app_can_identify_itself_without_changing_service_name(
 
         assert payload["service"] == "wenmai-api"
         assert payload["runtime"] == "acceptance"
-        assert payload["version"] == "batch-29-acceptance"
+        assert payload["version"] == "batch-30-acceptance"
         assert capabilities["sources"] == ["crossref", "openalex"]
     finally:
         manager.shutdown()

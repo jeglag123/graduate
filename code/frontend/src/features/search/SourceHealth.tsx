@@ -22,6 +22,7 @@ import {
   getSourceDefinition,
   isRetiredSource,
 } from "../../lib/sources";
+import { retrySourceNotice } from "../../lib/jobState";
 import type {
   CapabilitiesResponse,
   DisplaySourceId,
@@ -43,6 +44,8 @@ interface SourceHealthProps {
   isDemo?: boolean;
   embedded?: boolean;
   capabilities?: CapabilitiesResponse | null;
+  retriedSources?: string[];
+  sourceScope?: "current" | "merged";
 }
 
 export function SourceHealth({
@@ -53,8 +56,11 @@ export function SourceHealth({
   isDemo = false,
   embedded = false,
   capabilities = null,
+  retriedSources = [],
+  sourceScope = "current",
 }: SourceHealthProps) {
   const headingId = useId();
+  const retryNotice = retrySourceNotice(retriedSources);
   const rows =
     progress.length > 0
       ? progress
@@ -96,6 +102,8 @@ export function SourceHealth({
           <p className="mt-1 text-xs leading-5 text-ink-muted">
             {isDemo
               ? "本地样例数据，不访问外部 API"
+              : sourceScope === "merged"
+                ? "合并后的结果来源"
               : progress.length > 0
                 ? "当前任务的逐源状态"
                 : "提交后逐个检测连接与返回"}
@@ -121,6 +129,12 @@ export function SourceHealth({
           />
         </div>
       </div>
+
+      {retryNotice ? (
+        <p className="mt-3 rounded-[6px] border border-citation/20 bg-citation-soft px-3 py-2 text-[11px] leading-5 text-citation-strong">
+          {retryNotice}
+        </p>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="mt-4 rounded-[6px] border border-dashed border-line-strong px-3 py-3 text-xs leading-5 text-ink-muted">

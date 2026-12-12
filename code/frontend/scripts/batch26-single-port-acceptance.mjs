@@ -17,6 +17,7 @@ const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const OUTPUT_DIR =
+  process.env.WENMAI_BATCH30_OUTPUT ??
   process.env.WENMAI_BATCH29_OUTPUT ??
   path.resolve(
     "C:\\Users\\JJ\\.codex",
@@ -24,8 +25,8 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a26ae9-f2f0-72e2-bf51-0a60153b838b",
-    "batch29",
+    "01a26b06-9486-7681-8c88-482d92535407",
+    "batch30",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -60,7 +61,7 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-29",
+    version: "batch-30",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
@@ -177,12 +178,12 @@ async function main() {
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch29-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch30-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 29 single-port acceptance passed: ` +
+      `Batch 30 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }

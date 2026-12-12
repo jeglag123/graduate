@@ -756,7 +756,7 @@ def test_api_fingerprint_advances_to_batch25(tmp_path):
     try:
         response = client.get("/api/health")
         assert response.status_code == 200
-        assert response.json()["version"] == "batch-29"
+        assert response.json()["version"] == "batch-30"
         assert response.json()["runtime"] == "production"
     finally:
         manager.shutdown()

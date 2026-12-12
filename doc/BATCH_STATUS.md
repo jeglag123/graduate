@@ -47,6 +47,7 @@
 | 27 | 上游限流可靠性、来源配置与真实小样本验收 | DONE | 本批提交 | `npm test` → 49 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 634 passed；正式 8000 真实四源小样本 `partial`；`compileall`、`git diff --check` → exit 0 |
 | 28 | 新兴方向、交叉方向与相关论文推荐 | DONE | 本批提交 | `npm test` → 51 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 640 passed；demo 与正式 8000 真实小样本方向/相关论文/论文范围验收通过；`compileall`、`git diff --check` → exit 0 |
 | 29 | 移除 Semantic Scholar，保留三源运行 | DONE | 本批提交 | `npm test` → 54 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 563 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
+| 30 | 最终审查遗留修复（三源版本） | DONE | 本批提交 | `npm test` → 55 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 575 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图、隔离重试矩阵 40 截图断言通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1608,6 +1609,90 @@ exit 0
 - 截图：
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24\`
   `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2695e-9565-79b3-ad0e-d2bb27458dcc\batch24-vite\`
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 30：最终审查遗留修复（三源版本）
+
+**状态：** DONE
+
+**完成时间：** 2026-12-13
+
+**基线：** `995e729`
+
+**实现：**
+
+- `scripts/health.ps1` 要求 `runtime` 属性存在且严格等于 `production`；缺失 runtime、acceptance 和版本不匹配都拒绝复用。
+- `start.ps1` / `start-backend.ps1` API 版本统一为 `batch-30`；脚本测试覆盖缺失 runtime、验收 runtime、旧版本和当前生产版本。
+- 重试完成后前端从 `result.sources` 构造来源健康与来源 CSV，显示合并后的全部来源，并注明“本次仅重试 X；其余来源沿用重试前结果”。
+- 公开 500 篇窗口按当前论文重算 venue `paper_count` 与 `average_citation_count`；501 篇边界和旧结果归一化均有回归。
+- 代表论文全部落在公开窗口外的方向卡片会被移除；方向计数和 readiness 按当前公开窗口重建。
+- 方向 `citation_edge_support` 只统计代表论文之间的引用边。
+- 单来源 `DeadlineExceededError` 转为 `timed_out/deadline_exceeded`；其他成功来源保留并生成 `partial` 结果，`timed_out` 来源可手工重试。
+- `/assets/*` 或已知静态扩展名缺失返回 404；只有 SPA 路由回退 `index.html`。
+- `serialize_retry_snapshot()` 不再写入论文 `raw`/`source_records`，降低快照体积。
+- Semantic Scholar 请求级 Key/repr 审查项不适用；该来源保持退役，不恢复执行器或凭据。
+
+**TDD 记录：**
+
+- 首轮 `test_batch30_contracts.py` 与 `test_start_scripts.py` 共 8 项失败，前端新增 1 项失败。
+- 失败分别对应 venue 平均值、空方向卡片、incident edge 计数、单来源 deadline、缺失资源 HTML 回退、含 raw 快照、缺失 runtime 被接受、start-backend 旧版本和前端 helper 缺失。
+- 修复后补充 deadline 错误文案与旧结果 normalized boundary，继续转绿。
+
+**正式 8000：**
+
+- `/api/health`：`ok / wenmai-api / batch-30 / production`；
+- 正式服务 PID `32732`，仅 8000 监听；
+- demo 任务 `36799c27ed704b8b9de08af16190695d` 完成六视图、方向、论文范围和 CSV；
+- 真实三源任务 `f89cef8ed525487aa792eca678d9353d`：Crossref / OpenAlex / arXiv 各成功 5 条，15 条去重为 14 篇，任务 `completed`；
+- 真实方向 6 个，覆盖 `emerging`、`bridging`、`foundational`；1440×900 与 390×844 页面检查通过；
+- 六档视口 × 六视图共 36 项通过，来源健康固定三行。
+
+**隔离浏览器验收：**
+
+- 8043 假 fetcher 父任务 Crossref 成功、OpenAlex 限流；
+- 重试后来源健康显示 Crossref + OpenAlex、“合并后的结果来源”和“本次仅重试 OpenAlex”；
+- 来源 CSV 下载后包含 crossref、openalex 两行；
+- 40 张截图断言、三视口 DOM 扫描、失败重试、CSV、分享恢复和抽屉可访问性通过。
+
+**验证：**
+
+```text
+python -m pytest
+575 passed, 1 warning
+
+npm test
+55 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+pyflakes / vulture / git diff --check
+通过
+```
+
+**证据：**
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\
+```
+
+**后续交接：**
+
+- 继续做 Crossref / OpenAlex / arXiv 大样本分页、年份覆盖、字段漂移和限流观察；
+- OpenAlex 长 `Retry-After` 仍可能导致来源级 `rate_limited`，页面保留可重试状态；
+- 结果 JSON 仍只公开前 500 篇，完整报告继续使用内部 PipelineResult；
+- 单进程线程池与 Streamlit legacy 的下线策略不变。
 
 **审查记录：**
 

@@ -22,8 +22,8 @@ from src.models import Citation, Paper
 from src.pipeline import PipelineResult, run_pipeline
 from src.processing import apply_quality_gate
 from src.utils.errors import (
-    CooperativeStop,
     DeadlineExceededError,
+    OperationCancelledError,
     ValidationError,
 )
 from web.job_models import (
@@ -113,9 +113,24 @@ class PipelineRunner:
             )
             papers = parent_papers + papers
 
-        if context.remaining_seconds <= 0:
+        usable_sources = [
+            status
+            for status in statuses
+            if status.status in {"success", "empty"}
+        ]
+        deadline_exhausted = (
+            context.remaining_seconds <= 0
+            or any(
+                status.status in {"timed_out", "cancelled"}
+                for status in statuses
+            )
+        )
+        if not usable_sources and deadline_exhausted:
             raise JobTimedOutError("任务超过总超时预算")
-        context.checkpoint()
+        if deadline_exhausted:
+            context.check_cancelled()
+        else:
+            context.checkpoint()
         context.stage("analyzing", 85)
         extraction = extract_citations_with_diagnostics(papers)
         citations = _merge_citations(
@@ -140,9 +155,13 @@ class PipelineRunner:
                 statuses,
                 include_low_quality=context.include_low_quality,
             ),
-            check_stop=context.checkpoint,
+            check_stop=(
+                context.check_cancelled
+                if deadline_exhausted
+                else context.checkpoint
+            ),
         )
-        if context.remaining_seconds <= 0:
+        if context.remaining_seconds <= 0 and not deadline_exhausted:
             raise JobTimedOutError("任务超过总超时预算")
         context.stage("serializing", 95)
         return result
@@ -178,6 +197,17 @@ class PipelineRunner:
                 next_source_index < len(context.sources)
                 or pending_futures
             ):
+                if context.remaining_seconds <= 0:
+                    statuses.extend(
+                        _finish_sources_at_deadline(
+                            context,
+                            {
+                                result.source
+                                for result in statuses
+                            },
+                        )
+                    )
+                    break
                 now = perf_counter()
                 while (
                     next_source_index < len(context.sources)
@@ -187,7 +217,18 @@ class PipelineRunner:
                         * self.source_start_interval_seconds
                     )
                 ):
-                    context.checkpoint()
+                    if context.remaining_seconds <= 0:
+                        statuses.extend(
+                            _finish_sources_at_deadline(
+                                context,
+                                {
+                                    result.source
+                                    for result in statuses
+                                },
+                            )
+                        )
+                        break
+                    context.check_cancelled()
                     source = context.sources[next_source_index]
                     context.source_started(source)
                     remaining = max(0.01, context.remaining_seconds)
@@ -203,6 +244,20 @@ class PipelineRunner:
                     source_started_at[source] = perf_counter()
                     next_source_index += 1
                     now = perf_counter()
+                if (
+                    next_source_index < len(context.sources)
+                    and context.remaining_seconds <= 0
+                ):
+                    statuses.extend(
+                        _finish_sources_at_deadline(
+                            context,
+                            {
+                                result.source
+                                for result in statuses
+                            },
+                        )
+                    )
+                    break
 
                 if not pending_futures:
                     delay = (
@@ -211,12 +266,26 @@ class PipelineRunner:
                         - (perf_counter() - schedule_started)
                     )
                     if delay > 0:
-                        time.sleep(min(delay, context.remaining_seconds))
+                        time.sleep(
+                            min(
+                                delay,
+                                max(0.0, context.remaining_seconds),
+                            )
+                        )
                     continue
 
                 remaining = context.remaining_seconds
                 if remaining <= 0:
-                    raise JobTimedOutError("任务超过总超时预算")
+                    statuses.extend(
+                        _finish_sources_at_deadline(
+                            context,
+                            {
+                                result.source
+                                for result in statuses
+                            },
+                        )
+                    )
+                    break
                 if next_source_index < len(context.sources):
                     next_due = (
                         schedule_started
@@ -240,7 +309,16 @@ class PipelineRunner:
                 )
                 if not done:
                     if context.remaining_seconds <= 0:
-                        raise JobTimedOutError("任务超过总超时预算")
+                        statuses.extend(
+                            _finish_sources_at_deadline(
+                                context,
+                                {
+                                    result.source
+                                    for result in statuses
+                                },
+                            )
+                        )
+                        break
                     continue
                 pending_futures = set(pending)
                 for future in done:
@@ -296,39 +374,60 @@ class PipelineRunner:
                             ),
                         )
                     except Exception as exc:
-                        if isinstance(
-                            exc,
-                            (CooperativeStop, DeadlineExceededError),
-                        ):
+                        if isinstance(exc, OperationCancelledError):
                             raise
-                        error_code, message = classify_exception(
-                            exc,
-                        )
-                        result = SourceFetchResult(
-                            source=source,
-                            status="failed",
-                            fetched_count=0,
-                            quality_retained_count=0,
-                            error_type=exc.__class__.__name__,
-                            error_message=message,
-                            elapsed_ms=elapsed_ms,
-                            retryable=bool(
-                                getattr(exc, "retryable", False)
-                            ),
-                            error_code=error_code,
-                        )
-                        context.source_finished(
-                            source,
-                            "failed",
-                            fetched_count=0,
-                            quality_retained_count=0,
-                            error=message,
-                            error_code=error_code,
-                            elapsed_ms=elapsed_ms,
-                            retryable=bool(
-                                getattr(exc, "retryable", False)
-                            ),
-                        )
+                        if isinstance(exc, DeadlineExceededError):
+                            message = "来源达到任务绝对截止时间"
+                            result = SourceFetchResult(
+                                source=source,
+                                status="timed_out",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error_type=exc.__class__.__name__,
+                                error_message=message,
+                                elapsed_ms=elapsed_ms,
+                                retryable=True,
+                                error_code="deadline_exceeded",
+                            )
+                            context.source_finished(
+                                source,
+                                "timed_out",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error=message,
+                                error_code="deadline_exceeded",
+                                elapsed_ms=elapsed_ms,
+                                retryable=True,
+                            )
+                        else:
+                            error_code, message = classify_exception(
+                                exc,
+                            )
+                            result = SourceFetchResult(
+                                source=source,
+                                status="failed",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error_type=exc.__class__.__name__,
+                                error_message=message,
+                                elapsed_ms=elapsed_ms,
+                                retryable=bool(
+                                    getattr(exc, "retryable", False)
+                                ),
+                                error_code=error_code,
+                            )
+                            context.source_finished(
+                                source,
+                                "failed",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error=message,
+                                error_code=error_code,
+                                elapsed_ms=elapsed_ms,
+                                retryable=bool(
+                                    getattr(exc, "retryable", False)
+                                ),
+                            )
                     statuses.append(result)
                     completed += 1
                     context.stage(
@@ -459,6 +558,41 @@ def _invoke_fetcher(
         context.limit_per_source,
         **kwargs,
     )
+
+
+def _finish_sources_at_deadline(
+    context: JobExecutionContext,
+    completed_sources: set[str],
+) -> list[SourceFetchResult]:
+    results: list[SourceFetchResult] = []
+    for source in context.sources:
+        if source in completed_sources:
+            continue
+        message = "来源达到任务绝对截止时间"
+        context.source_finished(
+            source,
+            "timed_out",
+            fetched_count=0,
+            quality_retained_count=0,
+            error=message,
+            error_code="deadline_exceeded",
+            elapsed_ms=0.0,
+            retryable=True,
+        )
+        results.append(
+            SourceFetchResult(
+                source=source,
+                status="timed_out",
+                fetched_count=0,
+                quality_retained_count=0,
+                error_type="DeadlineExceededError",
+                error_message=message,
+                elapsed_ms=0.0,
+                retryable=True,
+                error_code="deadline_exceeded",
+            )
+        )
+    return results
 
 
 def _elapsed_ms(started: float) -> float:

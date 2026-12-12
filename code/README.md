@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-29 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。Batch 29 将活动检索来源收敛为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
+Batch 1-30 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。活动检索来源固定为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
 
 当前能力：
 
@@ -129,7 +129,8 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 构建缺失或过期时自动执行 `npm run build`；
 - 检测 8000 端口是否已有健康 FastAPI；
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
-- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-29`；
+- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-30`；
+- 缺少 `runtime`、`runtime=acceptance` 或版本不一致时拒绝复用；
 - 只启动 FastAPI 8000，由它直接返回 React 构建产物与 API；
 - 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
 - 最终唯一入口：`http://127.0.0.1:8000`。
@@ -168,13 +169,13 @@ cd ..
 python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 ```
 
-构建输出固定为 `web/static/dist/`，由 `.gitignore` 排除。FastAPI 对非 `/api` 路径执行 SPA fallback；未知 API 返回 JSON 404。
+构建输出固定为 `web/static/dist/`，由 `.gitignore` 排除。FastAPI 只对 SPA 路由执行 fallback；未知 API 和缺失 `/assets/*` 均返回 404。
 
 ## Web API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-29`，并返回 `runtime` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-30`，并返回 `runtime` |
 | `GET` | `/api/capabilities` | OpenAlex mailto 状态和三个实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |
@@ -295,10 +296,10 @@ git diff --check
 当前结果：
 
 ```text
-npm test -> 54 passed
+npm test -> 55 passed
 npm run typecheck -> exit 0
 npm run build -> exit 0
-python -m pytest -> 563 passed, 1 Starlette deprecation warning
+python -m pytest -> 575 passed, 1 Starlette deprecation warning
 python -m compileall src web app.py -> exit 0
 ```
 
@@ -320,6 +321,8 @@ Batch 28 新增 `tests/test_batch28_recommendations.py`，覆盖三类方向证�
 
 Batch 29 新增 `tests/test_batch29_contracts.py`，覆盖三源注册、适配器文件删除、旧来源请求拒绝、历史来源 `retired` 标记、失败来源重试过滤、能力接口和版本契约；前端新增三源选择器、历史停用文案和重试排除契约，前端共 54 项。
 
+Batch 30 新增 `tests/test_batch30_contracts.py` 和启动脚本回归，覆盖严格生产健康身份、重试合并来源展示、501 篇 venue 平均被引、方向空卡片与 readiness、代表论文间引用边、单来源绝对 deadline、缺失静态资源 404 和紧凑重试快照；前端新增合并来源健康与“本次仅重试”契约，前端共 55 项。
+
 浏览器/API 验收可用假 fetcher 重跑：
 
 ```powershell
@@ -337,12 +340,12 @@ npm run acceptance:browser
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch29
+npm run acceptance:batch30
 ```
 
-覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 29 报告和截图：
+覆盖 `1440×900`、`1280×800`、`1160×800`、`1024×768`、`768×1024`、`390×844` 与六个结果视图。Batch 30 报告和截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\`
 
 真实浏览器检索：
 
@@ -354,7 +357,7 @@ npm run acceptance:live-search
 
 输出报告与截图：
 
-`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\`
+`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\`
 
 视觉截图：
 
@@ -366,6 +369,8 @@ npm run acceptance:live-search
 - Batch 27 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\`
 - Batch 28 方向验收：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28\`
 - Batch 28 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26aa1-621e-7cf2-8b32-c2a5c5195b0f\batch28-live\`
+- Batch 30 重试矩阵：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\`
+- Batch 30 真实检索：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\`
 
 ## 已知限制
 

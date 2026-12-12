@@ -45,7 +45,7 @@ def test_fastapi_serves_production_spa_root_deep_link_and_assets(tmp_path):
 
 
 def test_production_health_is_batch27():
-    assert API_VERSION == "batch-29"
+    assert API_VERSION == "batch-30"
 
 
 def test_start_script_defaults_to_one_port_and_keeps_vite_for_dev_only():
@@ -66,4 +66,4 @@ def test_frontend_version_is_batch27():
         encoding="utf-8"
     )
 
-    assert '"version": "0.29.0"' in package
+    assert '"version": "0.30.0"' in package

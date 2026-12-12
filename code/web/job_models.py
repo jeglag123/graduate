@@ -363,6 +363,11 @@ class JobExecutionContext:
         if self.cancel_requested():
             raise JobCancelledError("任务已取消")
 
+    def check_cancelled(self) -> None:
+        """Keep local finalization responsive without reopening the fetch budget."""
+        if self.cancel_requested():
+            raise JobCancelledError("任务已取消")
+
 
 def find_source(record: JobRecord, source_name: str) -> SourceProgressState:
     for source in record.sources:

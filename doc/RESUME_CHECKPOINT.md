@@ -6,13 +6,13 @@
 
 ## 当前断点
 
-- Batch 29 已完成“移除 Semantic Scholar，保留三源运行”，实现准备提交。
-- FastAPI 健康版本为 `batch-29`，前端包版本为 `0.29.0`。
-- 正式后端运行在 `http://127.0.0.1:8000`，Uvicorn PID `20808`；5173 与 8043 未监听。
-- 完整 pytest 为 563 passed；前端 54 passed；typecheck、build、compileall、diff check 均通过。
-- 真实小样本任务 `9b8a7bdbf30e4cc097ac4f38029a93c7`：`software testing`，2021-2026，每源 5 条；Crossref、OpenAlex、arXiv 各成功 5 条，任务 `completed`，14 篇去重论文。
-- Web 页面、任务 JSON 和能力接口均不再出现 Semantic Scholar 行或对应 429。
-- 六档视口 × 六视图通过，来源健康固定三行；390px 页面无横向溢出。
+- Batch 30 已完成“最终审查遗留修复（三源版本）”，实现、Web 实操、验证和文档准备提交。
+- FastAPI 健康版本为 `batch-30`，前端包版本为 `0.30.0`。
+- 正式后端运行在 `http://127.0.0.1:8000`，Uvicorn PID `32732`；5173 与 8043 未监听。
+- 完整 pytest 为 575 passed；前端 55 passed；typecheck、build、compileall、pyflakes、vulture、diff check 通过。
+- 真实三源任务 `f89cef8ed525487aa792eca678d9353d`：`software testing`，2021-2026，每源 5 条；Crossref、OpenAlex、arXiv 各成功 5 条，任务 `completed`，14 篇去重论文。
+- 真实页面生成 6 个方向，覆盖 `emerging`、`bridging`、`foundational`；1440×900 与 390×844 检查通过。
+- 隔离重试任务完成 Crossref + OpenAlex 合并来源健康、本次重试范围和来源 CSV 验证；40 张截图断言通过。
 
 ## 正式入口
 
@@ -27,43 +27,35 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 - `http://127.0.0.1:8000`
 
-脚本只复用 `service=wenmai-api`、`runtime=production`、`version=batch-29` 的后端。端口被其他服务占用时拒绝覆盖。
+脚本只复用 `service=wenmai-api`、`runtime` 属性存在且严格等于 `production`、`version=batch-30` 的后端。端口被其他服务占用时拒绝覆盖。
 
-## Batch 29 数据与接口
+## Batch 30 关键契约
 
-- 活动来源：`("crossref", "openalex", "arxiv")`；
-- 已删除：`src/apis/semantic_scholar.py`、`tests/test_semantic_scholar.py`；
-- `GET /api/capabilities`：只返回 `openalex_mailto_configured` 和 `sources`；
-- 历史来源：`semantic_scholar` 通过 `retired=true` 保留旧结果展示；
-- 历史失败来源不进入 `retry-failed`；
-- 新搜索请求不接受 `semantic_scholar` 或旧 `semantic_scholar_api_key`；
-- OpenAlex 稳定 User-Agent 和可选 `OPENALEX_MAILTO` 礼貌池保留。
+- 重试结果态从 `result.sources` 显示合并来源，并注明“本次仅重试 X；其余来源沿用重试前结果”。
+- 公开 500 篇窗口按当前 `paper_ids` 重算 venue 篇数和平均被引。
+- 代表论文全部截断的方向卡片移除，方向计数和 readiness 重建。
+- 方向引用边证据只统计代表论文之间的边。
+- 来源级绝对 deadline 转成 `timed_out/deadline_exceeded`，可用成功来源生成 `partial` 结果。
+- 缺失 `/assets/*` 返回 404；重试快照不保存完整 `raw`/`source_records`。
+- 活动来源仍固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留历史展示。
 
-## 真实证据
+## 证据目录
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\
 ```
 
 主要文件：
 
-- `batch29/batch29-single-port-report.json`：六档视口 × 六视图、三行来源健康和方向检查；
-- `batch29/1440x900-direction-discovery.png`；
-- `batch29/1440x900-direction-paper-scope.png`；
-- `batch29/390x844-direction-discovery.png`；
-- `batch29-live/live-search-report.json`：真实三源状态与方向检查；
-- `batch29-live/software-testing-overview-1440x900.png`：三源来源健康；
-- `batch29-live/software-testing-directions-1440x900.png`；
-- `batch29-live/software-testing-directions-390x844.png`。
-
-真实来源：
-
-| 来源 | 状态 | 抓取 | 说明 |
-|---|---|---:|---|
-| Crossref | success | 5 | 约 1.72 ms |
-| OpenAlex | success | 5 | 约 3.46 ms |
-| arXiv | success | 5 | 约 1.86 ms |
+- `batch30/batch30-single-port-report.json`：六档视口 × 六视图、三行来源健康、方向页和趋势 CSV；
+- `batch30-live/live-search-report.json`：真实三源状态与方向检查；
+- `batch30-live/software-testing-overview-1440x900.png`：三源来源健康；
+- `batch30-live/software-testing-directions-1440x900.png`；
+- `batch30-live/software-testing-directions-390x844.png`；
+- `batch30-retry/acceptance-report.json`：失败重试、合并来源、scope 文案、来源 CSV 和 40 张截图断言；
+- `batch30-retry/1440x900-retry-completed.png`。
 
 ## 测试命令
 
@@ -71,6 +63,8 @@ C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838
 cd code
 python -m pytest
 python -m compileall src web app.py
+python -m pyflakes src web tests/test_batch30_contracts.py
+python -m vulture src web app.py --min-confidence 80
 
 cd frontend
 npm test
@@ -84,25 +78,34 @@ git diff --check
 当前结果：
 
 ```text
-python -m pytest -> 563 passed, 1 warning
-npm test -> 54 passed
-typecheck / build / compileall / diff check -> exit 0
+python -m pytest -> 575 passed, 1 warning
+npm test -> 55 passed
+typecheck / build / compileall / pyflakes / vulture / diff check -> exit 0 或无 findings
 ```
+
+## 真实来源
+
+| 来源 | 状态 | 抓取 | 耗时 |
+|---|---|---:|---:|
+| Crossref | success | 5 | 1.746 ms |
+| OpenAlex | success | 5 | 3.559 ms |
+| arXiv | success | 5 | 1.364 ms |
 
 ## 下次恢复
 
-1. 运行 `git status --short --branch` 与 `git log -5 --oneline`，确认 Batch 29 提交和工作树。
+1. 运行 `git status --short --branch` 与 `git log -5 --oneline`，确认 Batch 30 提交和工作树。
 2. 读取 `doc/BATCH_STATUS.md`、`doc/FINAL_ACCEPTANCE.md`、`README.md`、`DESIGN.md` 和本断点。
-3. 检查 8000/5173/8043，只保留 `batch-29/production` 的 8000 正式服务。
+3. 检查 5173/8000/8043，只保留 `batch-30/production` 的 8000 正式服务。
 4. 重新运行完整 Python/前端验证。
 5. 需要联网复验时设置 `NO_PROXY`，再运行 `npm run acceptance:live-search`。
 
 ## 审查入口
 
 - 活动来源常量：`src/models/__init__.py`；
-- 聚合器与执行器：`src/apis/aggregator.py`、`web/job_runner.py`；
-- 请求与历史兼容：`web/schemas.py`、`web/serializers.py`、`web/jobs.py`；
-- 前端来源注册：`frontend/src/lib/sources.ts`、`features/search/SourceSelector.tsx`；
-- 历史展示与重试：`features/search/SourceHealth.tsx`、`lib/jobState.ts`；
-- 自动化：`tests/test_batch29_contracts.py`、`frontend/tests/ui-contracts.test.mjs`；
-- 浏览器：`frontend/scripts/batch26-single-port-acceptance.mjs`、`frontend/scripts/batch25-live-search.mjs`。
+- 严格健康身份：`scripts/health.ps1`、`start.ps1`、`start-backend.ps1`；
+- 重试合并展示：`frontend/src/lib/jobState.ts`、`frontend/src/features/search/SourceHealth.tsx`、`frontend/src/features/workspace/WorkspacePage.tsx`；
+- 公开结果边界：`web/serializers.py`；
+- 方向生成与引用边：`src/analysis/direction_recommendation.py`；
+- 来源级绝对 deadline：`web/job_runner.py`、`web/job_models.py`、`web/jobs.py`；
+- 自动化：`tests/test_batch30_contracts.py`、`tests/test_start_scripts.py`、`frontend/tests/ui-contracts.test.mjs`；
+- 浏览器：`frontend/scripts/batch23-acceptance.mjs`、`frontend/scripts/batch26-single-port-acceptance.mjs`、`frontend/scripts/batch25-live-search.mjs`。

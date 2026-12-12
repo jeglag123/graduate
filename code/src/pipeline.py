@@ -572,7 +572,7 @@ def _source_metadata(
     errors = {
         result.source: result.error_message or ""
         for result in source_results
-        if result.status == "failed"
+        if result.status not in {"success", "empty"}
     }
     return dict(sorted(statuses.items())), dict(sorted(errors.items()))
 

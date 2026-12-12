@@ -4,9 +4,9 @@
 
 ## 当前阶段
 
-Batch 1-29 的开发、代码审计、全量测试、单端口生产运行、浏览器响应式验收和真实三源小样本验收已完成。
+Batch 1-30 的开发、代码审计、全量测试、单端口生产运行、浏览器响应式验收和真实三源小样本验收已完成。
 
-Batch 29 的活动检索范围固定为 Crossref、OpenAlex、arXiv。Semantic Scholar 适配器、专属测试、请求字段、能力配置、搜索选项和默认 demo 记录均已移除；旧任务中的该来源只保留历史展示兼容。
+Batch 30 的活动检索范围仍固定为 Crossref、OpenAlex、arXiv。Semantic Scholar 适配器、专属测试、请求字段、能力配置、搜索选项和默认 demo 记录均已移除；旧任务中的该来源只保留历史展示兼容。
 
 ## 已完成
 
@@ -24,30 +24,33 @@ Batch 29 的活动检索范围固定为 Crossref、OpenAlex、arXiv。Semantic S
 12. 三源 form、来源健康、状态图表、CSV/报告和重试路径保持同一活动来源口径；
 13. 历史 `semantic_scholar` 通过 `retired=true` 显示为“已停用来源（历史记录）”，不进入新检索或重试；
 14. `/api/capabilities.sources` 只返回三源；OpenAlex mailto 礼貌池和稳定 User-Agent 保留；
-15. FastAPI 8000 同时服务 React 构建产物与 `/api`，`start.ps1` 精确校验 `batch-29/production`；
+15. FastAPI 8000 同时服务 React 构建产物与 `/api`，`start.ps1` 严格要求 runtime 存在且为 `production`、版本精确为 `batch-30`；
 16. 三类方向推荐、相关论文理由、代表论文和论文范围跳转继续可用。
+17. 公开 500 篇窗口重算 venue 平均被引、移除空方向卡片，并只统计代表论文之间的引用边；
+18. 单来源绝对 deadline 保留其他成功结果；缺失静态资源返回 404；重试快照已去除完整 raw 数据；
+19. 重试完成后的来源健康与 CSV 使用合并来源，并显示本次重试范围。
 
 ## 当前交付状态
 
-- 前端包版本：`0.29.0`
-- FastAPI 健康版本：`batch-29`
+- 前端包版本：`0.30.0`
+- FastAPI 健康版本：`batch-30`
 - 正式入口：`http://127.0.0.1:8000`
-- 正式后端 PID：`20808`
+- 正式后端 PID：`32732`
 - 5173 与 8043 未监听
-- 完整 pytest：563 passed，1 个既有 Starlette/httpx 警告
-- 前端契约：54 passed
+- 完整 pytest：575 passed，1 个既有 Starlette/httpx 警告
+- 前端契约：55 passed
 - typecheck、build、compileall、diff check：通过
 - 工作树在文档收尾提交后保持干净，尚未 `git push`
 
 ## 真实联网状态
 
-Batch 29 通过正式单端口 8000 检索 `software testing`，2021-2026，每源 5 条，任务 `9b8a7bdbf30e4cc097ac4f38029a93c7`：
+Batch 30 通过正式单端口 8000 检索 `software testing`，2021-2026，每源 5 条，任务 `f89cef8ed525487aa792eca678d9353d`：
 
 | 来源 | 状态 | 抓取 | 耗时 |
 |---|---|---:|---:|
-| Crossref | success | 5 | 1.721 ms |
-| OpenAlex | success | 5 | 3.457 ms |
-| arXiv | success | 5 | 1.861 ms |
+| Crossref | success | 5 | 1.746 ms |
+| OpenAlex | success | 5 | 3.559 ms |
+| arXiv | success | 5 | 1.364 ms |
 
 - 任务 `completed`，15 条记录去重为 14 篇；
 - 页面、任务 JSON 和能力接口不再出现 Semantic Scholar 行或对应 429；
@@ -57,8 +60,9 @@ Batch 29 通过正式单端口 8000 检索 `software testing`，2021-2026，每�
 证据：
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29\
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26ae9-f2f0-72e2-bf51-0a60153b838b\batch29-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\
 ```
 
 ## 已知限制

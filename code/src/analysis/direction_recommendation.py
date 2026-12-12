@@ -1367,10 +1367,8 @@ def _citation_edge_support(
     return sum(
         source in paper_ids
         and target in paper_ids
-        and (
-            source in representative_ids
-            or target in representative_ids
-        )
+        and source in representative_ids
+        and target in representative_ids
         for source, target in graph.edges
     )
 

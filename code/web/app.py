@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -27,8 +27,30 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-29"
+API_VERSION = "batch-30"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
+STATIC_ASSET_SUFFIXES = frozenset(
+    {
+        ".css",
+        ".gif",
+        ".ico",
+        ".jpeg",
+        ".jpg",
+        ".js",
+        ".json",
+        ".map",
+        ".mjs",
+        ".otf",
+        ".png",
+        ".svg",
+        ".ttf",
+        ".txt",
+        ".wasm",
+        ".webp",
+        ".woff",
+        ".woff2",
+    }
+)
 
 
 def create_app(
@@ -233,6 +255,16 @@ def create_app(
         candidate = _safe_static_file(static_dir, full_path)
         if candidate is not None and candidate.is_file():
             return FileResponse(candidate)
+        if _is_static_asset_request(full_path):
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "detail": {
+                        "code": "asset_not_found",
+                        "message": f"静态资源不存在：/{full_path}",
+                    }
+                },
+            )
         index = static_dir / "index.html"
         if index.is_file():
             return FileResponse(index)
@@ -247,6 +279,14 @@ def create_app(
         )
 
     return app
+
+
+def _is_static_asset_request(full_path: str) -> bool:
+    normalized = full_path.replace("\\", "/").casefold()
+    return (
+        normalized.startswith("assets/")
+        or PurePosixPath(normalized).suffix in STATIC_ASSET_SUFFIXES
+    )
 
 
 def _validation_errors(exc: RequestValidationError) -> list[dict[str, str]]:

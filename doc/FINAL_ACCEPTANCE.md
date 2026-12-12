@@ -1,5 +1,89 @@
 # 最终验收记录
 
+## Batch 30 最终审查遗留修复（三源版本）
+
+**验收日期：** 2026-12-13
+
+**基线：** `995e729`
+
+**API / 前端版本：** `batch-30` / `0.30.0`
+
+### 修复结果
+
+| 审查项 | 结果 | 证据 |
+|---|---|---|
+| 生产健康必须严格要求 `runtime=production` | 通过 | 缺 runtime、acceptance、版本不匹配均拒绝；`start-backend.ps1` 真实调用回归通过 |
+| 重试后来源健康使用合并结果并标注重试范围 | 通过 | 浏览器显示 Crossref + OpenAlex；“本次仅重试 OpenAlex”；来源 CSV 含两源 |
+| 501 篇公开窗口重算 venue 平均被引 | 通过 | 公开 500 篇平均 249.5，不再返回全量 250.0 |
+| 方向代表论文全截断时移除空卡片并重建 readiness | 通过 | 新结果和旧结果恢复均有 501/窗口边界测试 |
+| 方向引用证据只统计代表论文之间的边 | 通过 | 自环外相邻边回归从错误值 3 修正为 1 |
+| 单来源绝对 deadline 不丢弃其他成功结果 | 通过 | Crossref 成功 + OpenAlex deadline 后任务 `partial`，OpenAlex 为 `timed_out/deadline_exceeded` |
+| 缺失静态资源返回 404 | 通过 | `/assets/does-not-exist.js` 返回 `asset_not_found` JSON 404 |
+| 重试快照移除完整 raw/source_records | 通过 | 快照无 raw/source_records，作者、关键词和代表性分析字段保留 |
+
+Semantic Scholar 的两项请求级 Key/repr 审查项不适用：该来源已从活动检索退役，新请求字段、执行器和凭据均被拒绝；历史来源只读展示。
+
+### TDD 证据
+
+- 首轮聚焦测试共 9 项失败：venue 平均、方向空卡片、引用边、单来源 deadline、静态资源 404、重试快照、缺失 runtime、start-backend 版本、前端 merged source helper。
+- 修复后补充 deadline 错误文案与旧结果 normalized boundary，分别观察到 `error=None`、测试夹具命名错误后继续转绿。
+
+### 正式 8000 实操
+
+- `/api/health`：`ok / wenmai-api / batch-30 / production`；
+- 仅 8000 监听，Uvicorn PID `32732`；5173、8043 均停止；
+- 离线 demo 任务 `36799c27ed704b8b9de08af16190695d` 完成六视图、深链刷新、方向发现、论文范围和趋势 CSV；
+- 真实三源任务 `f89cef8ed525487aa792eca678d9353d`：`software testing`，2021–2026，每源 5 条；
+
+| 来源 | 状态 | 抓取 | 耗时 |
+|---|---|---:|---:|
+| Crossref | success | 5 | 1.746 ms |
+| OpenAlex | success | 5 | 3.559 ms |
+| arXiv | success | 5 | 1.364 ms |
+
+- 15 条记录去重为 14 篇；方向 6 个，覆盖 `emerging`、`bridging`、`foundational`；
+- 1440×900 与 390×844 方向页均检查证据展开、代表/相关论文和论文范围；
+- 六档视口 × 六视图共 36 项通过，来源健康固定三行，页面无横向溢出。
+
+### 隔离浏览器矩阵
+
+- 8043 假 fetcher 任务：父任务 Crossref 成功、OpenAlex 限流；重试后两源合并完成；
+- 来源健康显示“合并后的结果来源”“本次仅重试 OpenAlex”；
+- 来源 CSV 实际下载并验证 `crossref`、`openalex` 两行；
+- 40 张截图断言、三视口 DOM 扫描、CSV、重试 409、分享恢复和抽屉可访问性全部通过。
+
+### 证据
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\
+```
+
+### 自动化验证
+
+```text
+python -m pytest
+575 passed, 1 warning
+
+npm test
+55 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+pyflakes / vulture / git diff --check
+通过
+```
+
+**审查边界：** 未创建 Reviewer/子代理，未执行 `git push`。
+
 ## Batch 29 移除 Semantic Scholar，保留三源运行
 
 **验收日期：** 2026-12-13

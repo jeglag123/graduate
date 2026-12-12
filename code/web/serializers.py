@@ -129,6 +129,10 @@ def serialize_pipeline_result(
     returned_paper_ids = {
         paper.paper_id for paper in bounded_papers
     }
+    paper_citation_counts = {
+        paper.paper_id: paper.citation_count
+        for paper in bounded_papers
+    }
     bounded_keywords = _bounded_keywords(
         result.keywords,
         returned_paper_ids,
@@ -149,6 +153,7 @@ def serialize_pipeline_result(
         result.venues,
         returned_paper_ids,
         DEFAULT_RESULT_VENUE_LIMIT,
+        paper_citation_counts,
     )
     keyword_graph = _bound_keyword_graph(
         serialize_graph(result.keyword_graph, directed=False),
@@ -165,6 +170,27 @@ def serialize_pipeline_result(
         source.source: source
         for source in result.quality_report.sources
     }
+    bounded_directions = _bounded_directions(
+        [
+            serialize_direction_recommendation(direction)
+            for direction in getattr(
+                result,
+                "direction_recommendations",
+                [],
+            )
+        ],
+        returned_paper_ids,
+    )
+    direction_readiness = _public_direction_readiness(
+        list(
+            getattr(
+                result,
+                "direction_readiness_messages",
+                [],
+            )
+        ),
+        bounded_directions,
+    )
     return {
         "job_id": job_id,
         "status": status,
@@ -306,27 +332,11 @@ def serialize_pipeline_result(
             }
             for suggestion in result.suggestions
         ],
-        "direction_recommendations": [
-            _bounded_direction_recommendation(
-                serialize_direction_recommendation(direction),
-                returned_paper_ids,
-            )
-            for direction in getattr(
-                result,
-                "direction_recommendations",
-                [],
-            )
-        ],
+        "direction_recommendations": bounded_directions,
         "diagnostics": {
             "errors": dict(sorted(result.errors.items())),
             "readiness_messages": list(result.readiness_messages),
-            "direction_readiness_messages": list(
-                getattr(
-                    result,
-                    "direction_readiness_messages",
-                    [],
-                )
-            ),
+            "direction_readiness_messages": direction_readiness,
             "unmatched_citation_reasons": dict(
                 sorted(result.unmatched_citation_reasons.items())
             ),
@@ -400,6 +410,7 @@ def _bounded_venues(
     venues: list[Venue],
     returned_paper_ids: set[str],
     limit: int,
+    paper_citation_counts: dict[str, Any],
 ) -> list[Venue]:
     bounded: list[Venue] = []
     for venue in venues:
@@ -410,13 +421,27 @@ def _bounded_venues(
         ]
         if not paper_ids:
             continue
+        citation_counts = [
+            citation_count
+            for paper_id in paper_ids
+            if (
+                citation_count := paper_citation_counts.get(paper_id)
+            )
+            is not None
+            and isinstance(citation_count, int)
+            and not isinstance(citation_count, bool)
+        ]
         bounded.append(
             Venue(
                 venue_id=venue.venue_id,
                 name=venue.name,
                 paper_ids=paper_ids,
                 paper_count=len(paper_ids),
-                average_citation_count=venue.average_citation_count,
+                average_citation_count=(
+                    sum(citation_counts) / len(citation_counts)
+                    if citation_counts
+                    else 0.0
+                ),
                 source=list(venue.source),
             )
         )
@@ -569,7 +594,10 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
 def serialize_retry_snapshot(result: PipelineResult) -> dict[str, Any]:
     """Persist the complete internal result needed for source-level retries."""
     return {
-        "papers": [paper.to_dict() for paper in result.papers],
+        "papers": [
+            _serialize_retry_snapshot_paper(paper)
+            for paper in result.papers
+        ],
         "citations": [
             citation.to_dict() for citation in result.citations
         ],
@@ -578,6 +606,13 @@ def serialize_retry_snapshot(result: PipelineResult) -> dict[str, Any]:
             for source in result.source_results
         ],
     }
+
+
+def _serialize_retry_snapshot_paper(paper: Paper) -> dict[str, Any]:
+    data = paper.to_dict()
+    data.pop("raw", None)
+    data.pop("source_records", None)
+    return data
 
 
 def _serialize_source_fetch_result(source: Any) -> dict[str, Any]:
@@ -682,6 +717,12 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
         if isinstance(paper, dict)
         and isinstance(paper.get("paper_id"), str)
     }
+    paper_citation_counts = {
+        paper["paper_id"]: paper.get("citation_count")
+        for paper in bounded_papers
+        if isinstance(paper, dict)
+        and isinstance(paper.get("paper_id"), str)
+    }
     for key in ("authors", "venues", "keywords"):
         rows = payload.get(key)
         if not isinstance(rows, list):
@@ -705,6 +746,23 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
             normalized_row = {**row, "paper_ids": paper_ids}
             if key == "venues":
                 normalized_row["paper_count"] = len(paper_ids)
+                citation_counts = [
+                    citation_count
+                    for paper_id in paper_ids
+                    if (
+                        citation_count := paper_citation_counts.get(
+                            paper_id
+                        )
+                    )
+                    is not None
+                    and isinstance(citation_count, int)
+                    and not isinstance(citation_count, bool)
+                ]
+                normalized_row["average_citation_count"] = (
+                    sum(citation_counts) / len(citation_counts)
+                    if citation_counts
+                    else 0.0
+                )
             bounded_rows.append(normalized_row)
         payload[key] = bounded_rows
 
@@ -751,27 +809,18 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
             ]
 
     directions = payload.get("direction_recommendations")
-    if isinstance(directions, list):
-        normalized_directions = []
-        for direction in directions:
-            if not isinstance(direction, dict):
-                continue
-            normalized_directions.append(
-                _bounded_direction_recommendation(
-                    direction,
-                    returned_paper_ids,
-                )
-            )
-        payload["direction_recommendations"] = normalized_directions
-    else:
-        payload["direction_recommendations"] = []
+    normalized_directions = _bounded_directions(
+        directions if isinstance(directions, list) else [],
+        returned_paper_ids,
+    )
+    payload["direction_recommendations"] = normalized_directions
 
     diagnostics = payload.get("diagnostics")
     if isinstance(diagnostics, dict):
         readiness = diagnostics.get(
             "direction_readiness_messages"
         )
-        diagnostics["direction_readiness_messages"] = (
+        normalized_readiness = (
             [
                 str(message)
                 for message in readiness
@@ -779,6 +828,12 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
             ]
             if isinstance(readiness, list)
             else []
+        )
+        diagnostics["direction_readiness_messages"] = (
+            _public_direction_readiness(
+                normalized_readiness,
+                normalized_directions,
+            )
         )
 
 
@@ -975,6 +1030,82 @@ def _bounded_direction_recommendation(
         "representative_paper_ids": bounded_representatives,
         "related_papers": bounded_related,
     }
+
+
+def _bounded_directions(
+    directions: list[Any],
+    returned_paper_ids: set[str],
+) -> list[dict[str, Any]]:
+    bounded: list[dict[str, Any]] = []
+    for direction in directions:
+        if not isinstance(direction, dict):
+            continue
+        normalized = _bounded_direction_recommendation(
+            direction,
+            returned_paper_ids,
+        )
+        if normalized["representative_paper_ids"]:
+            bounded.append(normalized)
+    return bounded
+
+
+def _public_direction_readiness(
+    messages: list[str],
+    directions: list[dict[str, Any]],
+) -> list[str]:
+    reset_prefixes = (
+        "已生成 ",
+        "方向卡片为空：",
+        "新兴方向数据不足：",
+        "交叉方向数据不足：",
+        "基础方向数据不足：",
+    )
+    retained = [
+        message
+        for message in messages
+        if (
+            isinstance(message, str)
+            and message.strip()
+            and not message.startswith(reset_prefixes)
+        )
+    ]
+    counts = {
+        "emerging": sum(
+            direction.get("direction_type") == "emerging"
+            for direction in directions
+        ),
+        "bridging": sum(
+            direction.get("direction_type") == "bridging"
+            for direction in directions
+        ),
+        "foundational": sum(
+            direction.get("direction_type") == "foundational"
+            for direction in directions
+        ),
+    }
+    for direction_type, label in (
+        ("emerging", "新兴方向"),
+        ("bridging", "交叉方向"),
+        ("foundational", "基础方向"),
+    ):
+        if counts[direction_type] == 0:
+            retained.append(
+                f"{label}数据不足：当前公开论文窗口没有同时满足"
+                "代表论文条件的候选。"
+            )
+    if directions:
+        retained.append(
+            "公开论文窗口内已生成 "
+            f"{counts['emerging']} 个新兴方向、"
+            f"{counts['bridging']} 个交叉方向和 "
+            f"{counts['foundational']} 个基础方向；"
+            "均只作为候选阅读线索。"
+        )
+    else:
+        retained.append(
+            "方向卡片为空：当前公开论文窗口没有保留带代表论文的方向。"
+        )
+    return list(dict.fromkeys(retained))
 
 
 def serialize_graph(

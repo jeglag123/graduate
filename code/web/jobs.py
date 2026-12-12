@@ -190,7 +190,7 @@ class JobManager:
             retry_sources = [
                 source.source
                 for source in parent.sources
-                if source.status == "failed"
+                if source.status in {"failed", "timed_out"}
                 and source.source in SUPPORTED_SOURCES
             ]
             if not retry_sources:
@@ -440,17 +440,17 @@ class JobManager:
             record = self._load_record(job_id)
             if record.is_terminal:
                 return
-            failed = [
+            incomplete = [
                 source
                 for source in result.source_results
-                if source.status == "failed"
+                if source.status not in {"success", "empty"}
             ]
             successful = [
                 source
                 for source in result.source_results
                 if source.status in {"success", "empty"}
             ]
-            if failed and not successful:
+            if incomplete and not successful:
                 rate_limited = [
                     source
                     for source in result.source_results
@@ -462,7 +462,7 @@ class JobManager:
                 ):
                     error_code = RESTRICTED_NETWORK_CODE
                     message = RESTRICTED_NETWORK_MESSAGE
-                elif len(rate_limited) == len(failed):
+                elif len(rate_limited) == len(incomplete):
                     error_code = RATE_LIMITED_CODE
                     message = (
                         "所有数据来源均触发上游限流，"
@@ -487,7 +487,7 @@ class JobManager:
 
             status = (
                 "partial"
-                if failed or result.errors
+                if incomplete or result.errors
                 else "completed"
             )
             if result.errors:
