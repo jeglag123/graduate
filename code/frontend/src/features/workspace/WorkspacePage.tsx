@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   DatabaseBackup,
   FlaskConical,
@@ -48,13 +48,6 @@ export function WorkspacePage({
     loadRecentSearches(),
   );
   const capabilities = useCapabilities();
-  const resultJobId = workspace.result?.job_id;
-
-  useEffect(() => {
-    if (resultJobId) {
-      onViewChange("overview");
-    }
-  }, [resultJobId, onViewChange]);
 
   const jobIsActive =
     workspace.job?.status === "queued" ||
@@ -276,4 +269,3 @@ export function WorkspacePage({
     </div>
   );
 }
-

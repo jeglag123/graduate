@@ -178,7 +178,7 @@ class JobManager:
         return record
 
     def retry_failed(self, job_id: str) -> JobRecord:
-        """Create a child job that retries only retryable failed sources."""
+        """Create a child job that retries only sources that failed."""
         self.start()
         with self._lock:
             parent = self._load_record(job_id)
@@ -190,7 +190,7 @@ class JobManager:
             retry_sources = [
                 source.source
                 for source in parent.sources
-                if source.status == "failed" and source.retryable
+                if source.status == "failed"
             ]
             if not retry_sources:
                 raise JobRetryConflictError(

@@ -33,7 +33,7 @@ export function ResultsHeader({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   const canRetryFailed =
-    job.status === "partial" && hasRetryableFailedSource(job);
+    job.status === "partial" && hasFailedSource(job);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -135,8 +135,6 @@ export function ResultsHeader({
   );
 }
 
-function hasRetryableFailedSource(job: JobResponse): boolean {
-  return job.sources.some(
-    (source) => source.status === "failed" && source.retryable,
-  );
+function hasFailedSource(job: JobResponse): boolean {
+  return job.sources.some((source) => source.status === "failed");
 }

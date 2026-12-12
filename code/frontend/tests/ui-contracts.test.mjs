@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import React from "react";
@@ -817,8 +818,12 @@ test("topic representative papers omit missing-author copy", async () => {
 });
 
 test("URL job state takes priority and restores the selected analysis", async () => {
-  const { analysisViewFromUrl, jobIdFromUrl, resolveInitialJobId } =
-    await loadModule("/src/lib/urlState.ts");
+  const {
+    analysisViewFromUrl,
+    jobIdFromUrl,
+    resolveInitialJobId,
+    workspaceUrl,
+  } = await loadModule("/src/lib/urlState.ts");
   const urlJobId = "c".repeat(32);
   const storedJobId = "d".repeat(32);
   const location = `https://example.test/?job=${urlJobId}&view=trends`;
@@ -831,6 +836,27 @@ test("URL job state takes priority and restores the selected analysis", async ()
     storedJobId,
   );
   assert.equal(jobIdFromUrl("https://example.test/?job=invalid"), null);
+
+  const shared = new URL(
+    workspaceUrl(location, urlJobId, "citations"),
+  );
+  assert.equal(shared.searchParams.get("job"), urlJobId);
+  assert.equal(shared.searchParams.get("view"), "citations");
+});
+
+test("workspace result loading does not overwrite the URL-selected view", async () => {
+  const source = await readFile(
+    new URL(
+      "../src/features/workspace/WorkspacePage.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  assert.doesNotMatch(
+    source,
+    /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,240}if\s*\(resultJobId\)[\s\S]{0,120}onViewChange\(\s*"overview"\s*\)/,
+  );
 });
 
 test("visible trend and source CSV data stay identical to rendered inputs", async () => {
@@ -979,7 +1005,7 @@ test("advanced settings expose low-quality opt-in and default it off", async () 
   assert.match(markup, /name="includeLowQuality"/);
 });
 
-test("retry failed button is only visible for a partial retryable job", async () => {
+test("retry failed button is visible for any partial failed source", async () => {
   const { ResultsHeader } = await loadModule(
     "/src/features/results/ResultsHeader.tsx",
   );
@@ -1050,7 +1076,7 @@ test("retry failed button is only visible for a partial retryable job", async ()
       },
     }),
   );
-  assert.doesNotMatch(nonRetryableMarkup, /重试失败来源/);
+  assert.match(nonRetryableMarkup, /重试失败来源/);
 });
 
 test("all required analysis views expose current-data CSV downloads", async () => {
