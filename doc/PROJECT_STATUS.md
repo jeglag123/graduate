@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-Batch 1-26 的开发、代码审计、全量测试、单端口生产运行和浏览器响应式验收已完成。Batch 26 将正式入口收敛为 FastAPI 8000，并修复 1024/1160/1280 中等宽度下的结果导航与来源健康布局。
+Batch 1-27 的开发、代码审计、全量测试、单端口生产运行、浏览器响应式验收和真实四源小样本验收已完成。Batch 27 增加 OpenAlex 礼貌池、稳定 User-Agent、来源错峰、限流分层和来源配置状态。
 
 ## 已完成
 
@@ -19,35 +19,37 @@ Batch 1-26 的开发、代码审计、全量测试、单端口生产运行和浏
 9. 确定性 d3-force 网络、Recharts 图表、键盘/ARIA 和 40px 触控目标；
 10. 六类视图 ID、任务状态、工作区错误、论文元数据/集合和网络布局拆分；
 11. 1440×900、1280×800、1160×800、1024×768、768×1024、390×844 六视图矩阵与 36 项布局检查；
-12. 前端 47 项契约、后端 626 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
-13. 假 fetcher 验收端口与 `runtime=acceptance` 身份硬隔离，正式入口精确校验 `batch-26/production`；
+12. 前端 49 项契约、后端 634 项测试、TypeScript、生产构建、compileall、pyflakes 和 diff 检查；
+13. 假 fetcher 验收端口与 `runtime=acceptance` 身份硬隔离，正式入口精确校验 `batch-27/production`；
 14. `/api/capabilities.sources` 返回四源实际执行器，429 统一为 `rate_limited`；
 15. `doc/CODE_AUDIT.md` 与完整删除项/legacy 保留/后续建议记录。
 16. FastAPI 8000 同时服务 React 构建产物与 `/api`，根路径、SPA 深链和静态资源均通过 200 检查；
 17. `start.ps1` 默认自动构建过期前端并只启动单端口生产服务，Vite 5173 改为显式 `-Dev`；
 18. 部分来源完成、上游限流和终态检索失败使用互斥状态文案。
+19. OpenAlex `OPENALEX_MAILTO`/稳定 User-Agent、S2 Key 状态、匿名 20 条建议和 429 抖动重试；
+20. 四源 250ms 错峰启动、部分成功 `partial`、全限流任务级 `rate_limited`、来源健康配置提示。
 
 ## 当前交付状态
 
-- 前端包版本：`0.26.0`
-- FastAPI 健康版本：`batch-26`
+- 前端包版本：`0.27.0`
+- FastAPI 健康版本：`batch-27`
 - React 生产构建输出：`code/web/static/dist/`，构建产物不提交
 - 浏览器验收入口：`frontend/scripts/batch23-acceptance.mjs`
 - 假 fetcher 服务：`scripts/batch23_acceptance_server.py`
-- 真实检索报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269df-250b-75f1-8edb-d312e18a26a6\batch25-live\live-search-report.json`
+- 真实检索报告：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\live-search-report.json`
 - 唯一正式入口：`http://127.0.0.1:8000`
-- Batch 26 单端口证据：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\`
+- Batch 27 真实检索证据：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\`
 - 工作树在文档收尾提交后保持干净，尚未 `git push`
 
 ## 真实联网状态
 
-Batch 25 真实浏览器检索已通过 Vite 代理调用正式后端：Crossref 与 arXiv 各成功 5 条，OpenAlex 与 Semantic Scholar 返回 429 `rate_limited`，任务 `partial` 且页面保持可用。
+Batch 27 通过正式单端口 8000 检索 `software testing`：Crossref、OpenAlex、arXiv 各成功 5 条；Semantic Scholar 返回 429 `rate_limited`；任务 `partial`，14 篇去重论文，页面显示部分完成、上游限流和重试失败来源。
 
-Batch 23 的失败恢复和候选结果合并证据仍来自注入假 fetcher、本地 fixture 和浏览器/API 自动化；Batch 25 的联网证据只对应上述小样本。
+Python 默认系统代理路径导致 OpenAlex 返回 `429 Retry-After=40902`；设置 `NO_PROXY` 后 OpenAlex 返回 200。S2 直连与代理路径均返回 429，且没有 `Retry-After`。没有伪报全源成功。
 
 ## 已知限制
 
-1. 真实 API 的大样本分页、断网和字段漂移仍需继续复验；当前四个来源均已通过正式执行器路径。
+1. 真实 API 的大样本分页、断网和字段漂移仍需继续复验；Batch 27 小样本已通过正式执行器路径。
 2. 任务执行器是单进程线程池，多实例部署需要共享队列和跨进程锁。
 3. 请求中的 Semantic Scholar Key 不落盘；服务重启后的手工重试需继续通过 `S2_API_KEY` 提供。
 4. Streamlit 与 Plotly 仍作为 legacy 入口保留，尚未下线依赖和旧测试。
@@ -57,7 +59,7 @@ Batch 23 的失败恢复和候选结果合并证据仍来自注入假 fetcher、
 ## 下一步
 
 1. 在更多研究方向和更大样本上复验真实四源分页、限流和字段漂移；
-2. 如需交付前复审，由总调度员另行决定，不在 Batch 26 自动创建 Reviewer；
+2. 如需交付前复审，由总调度员另行决定，不在 Batch 27 自动创建 Reviewer；
 3. 提交后由总调度员决定何时执行 `git push`。
 
 ## 交接入口

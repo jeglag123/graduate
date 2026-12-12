@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any, Mapping
@@ -473,8 +474,17 @@ def safe_exception_message(
     secret: str | None = None,
 ) -> str:
     message = str(exc).strip() or exc.__class__.__name__
-    if secret:
-        message = message.replace(secret, "[已隐藏]")
+    sensitive_values = {
+        value.strip()
+        for value in (
+            secret,
+            os.environ.get("S2_API_KEY"),
+            os.environ.get("OPENALEX_MAILTO"),
+        )
+        if isinstance(value, str) and value.strip()
+    }
+    for value in sorted(sensitive_values, key=len, reverse=True):
+        message = message.replace(value, "[已隐藏]")
     return message
 
 

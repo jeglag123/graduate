@@ -72,6 +72,7 @@ export interface HealthResponse {
 }
 
 export interface CapabilitiesResponse {
+  openalex_mailto_configured: boolean;
   semantic_scholar_key_configured: boolean;
   recommended_limit: number;
   anonymous_rate_limit_notice: string;

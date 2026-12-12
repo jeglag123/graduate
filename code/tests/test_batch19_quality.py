@@ -397,6 +397,7 @@ def test_capabilities_reports_semantic_scholar_key_state_without_secret(
         assert anonymous_payload["recommended_limit"] == 20
         assert anonymous_payload["anonymous_rate_limit_notice"]
         assert set(anonymous_payload) == {
+            "openalex_mailto_configured",
             "semantic_scholar_key_configured",
             "recommended_limit",
             "anonymous_rate_limit_notice",

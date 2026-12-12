@@ -226,6 +226,7 @@ class HealthResponse(BaseModel):
 class CapabilitiesResponse(BaseModel):
     """Public runtime capabilities without credentials."""
 
+    openalex_mailto_configured: bool
     semantic_scholar_key_configured: bool
     recommended_limit: int
     anonymous_rate_limit_notice: str

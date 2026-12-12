@@ -51,6 +51,24 @@ export function jobFailureError(job: JobResponse): WorkspaceErrorState {
       ],
     };
   }
+  const rateLimitedSources = job.sources.filter(
+    (source) => source.error_code === "rate_limited",
+  );
+  if (
+    latest?.code === "rate_limited" ||
+    (
+      rateLimitedSources.length > 0 &&
+      rateLimitedSources.length === job.sources.length
+    )
+  ) {
+    return {
+      title: "上游限流",
+      message:
+        "上游限流，稍后重试。若持续发生，请配置来源凭据或减少每源返回数量。",
+      code: "rate_limited",
+      canRetry: true,
+    };
+  }
   if (job.status === "cancelled") {
     return {
       title: "任务已取消",

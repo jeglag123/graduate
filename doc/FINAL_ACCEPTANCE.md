@@ -1,5 +1,88 @@
 # 最终验收记录
 
+## Batch 27 上游限流可靠性、来源配置与真实小样本验收
+
+**验收日期：** 2026-12-12
+
+**基线：** `736b541`
+
+**API / 前端版本：** `batch-27` / `0.27.0`
+
+### 配置与可靠性
+
+- OpenAlex 使用稳定 `Wenmai-Research-Atlas/0.27` User-Agent；设置服务端 `OPENALEX_MAILTO` 后请求包含 `mailto`。
+- `/api/capabilities` 返回 `openalex_mailto_configured` 与 `semantic_scholar_key_configured`，未泄露邮箱或 Key。
+- 任务错误脱敏覆盖 `OPENALEX_MAILTO`、`S2_API_KEY` 和请求密钥。
+- 四源默认按 250ms 错峰启动；最终 429 统一为 `rate_limited`、`retryable=true`。
+- 部分成功保持 `partial`；全部来源限流时任务级错误为 `rate_limited`，页面标题为“上游限流”。
+
+### 真实网络探测
+
+| 路径 | 来源 | 结果 |
+|---|---|---|
+| Python 默认系统代理 `127.0.0.1:7890` | OpenAlex | `429 Retry-After=40902` |
+| `NO_PROXY` 直连 | OpenAlex | `200` |
+| 直连/代理 | Semantic Scholar | `429`，无 `Retry-After` |
+| 直连 | Crossref | `200`，`x-api-pool=public-array` |
+| 直连 | arXiv | `200` |
+
+### 正式 Web 实操
+
+- 通过 `code\start.ps1 -SkipInstall` 启动正式 8000 单端口，`/api/health = batch-27/production`。
+- 入口：`http://127.0.0.1:8000`；查询：`software testing`，2021–2026，每源 5 条，关闭引用元数据。
+- 任务 `7afc63d554654dafbaac78bcec4534fa`：
+
+| 来源 | 状态 | 抓取 | 耗时 | 错误码 |
+|---|---|---:|---:|---|
+| Crossref | success | 5 | 1.177 ms | null |
+| OpenAlex | success | 5 | 2,447.376 ms | null |
+| Semantic Scholar | failed | 0 | 1,795.505 ms | `rate_limited` |
+| arXiv | success | 5 | 0.896 ms | null |
+
+- 任务 `partial`，去重后 14 篇，重复率 6.7%。
+- 浏览器自动检查：
+  - `partial_completion_visible=true`
+  - `rate_limit_copy_visible=true`
+  - `retry_failed_visible=true`
+  - 页面不出现整页“检索失败”
+- 来源健康显示“上游限流”徽标、OpenAlex mailto 已配置、S2 Key 未配置和匿名每源 20 条建议。
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\
+```
+
+包含 `live-search-report.json` 和 `software-testing-2021-2026.png`。截图 206,564 bytes。
+
+### 自动化验证
+
+```text
+python -m pytest
+634 passed, 1 warning
+
+npm test
+49 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+git diff --check
+exit 0
+```
+
+**审查边界：** 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 28 交接
+
+下一阶段聚焦“新兴方向与相关论文推荐”：用趋势增长、关键词图中心性、引用覆盖和代表论文生成可解释方向卡片，区分热度、增长与引用证据不足，并支持从方向筛选相关论文。S2 429 真实证据必须继续保留；若配置 Key，再做匿名/认证模式对照。
+
 ## Batch 26 单端口生产运行与分辨率 UI 修复
 
 **验收日期：** 2026-12-12

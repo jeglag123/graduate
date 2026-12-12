@@ -21,6 +21,7 @@ from web.job_models import (
     DEFAULT_JOB_TIMEOUT_SECONDS,
     RESTRICTED_NETWORK_CODE,
     RESTRICTED_NETWORK_MESSAGE,
+    RATE_LIMITED_CODE,
     SOURCE_ACTIVE_STATUSES,
     TERMINAL_STATUSES,
     JobCancelledError,
@@ -462,21 +463,36 @@ class JobManager:
                 if source.status in {"success", "empty"}
             ]
             if failed and not successful:
-                error_code = (
-                    RESTRICTED_NETWORK_CODE
-                    if any(
-                        source.error_code == RESTRICTED_NETWORK_CODE
-                        for source in record.sources
+                rate_limited = [
+                    source
+                    for source in result.source_results
+                    if source.error_code == RATE_LIMITED_CODE
+                ]
+                if any(
+                    source.error_code == RESTRICTED_NETWORK_CODE
+                    for source in record.sources
+                ):
+                    error_code = RESTRICTED_NETWORK_CODE
+                    message = RESTRICTED_NETWORK_MESSAGE
+                elif len(rate_limited) == len(failed):
+                    error_code = RATE_LIMITED_CODE
+                    message = (
+                        "所有数据来源均触发上游限流，"
+                        "请稍后重试或配置来源凭据后重新检索。"
                     )
-                    else "job_failed"
-                )
+                else:
+                    error_code = "job_failed"
+                    message = (
+                        "全部数据来源请求失败，未生成分析结果"
+                        + (
+                            f"；其中 {len(rate_limited)} 个来源受到上游限流"
+                            if rate_limited
+                            else ""
+                        )
+                    )
                 self._fail_job_locked(
                     record,
-                    (
-                        RESTRICTED_NETWORK_MESSAGE
-                        if error_code == RESTRICTED_NETWORK_CODE
-                        else "全部数据来源请求失败，未生成分析结果"
-                    ),
+                    message,
                     error_code,
                 )
                 return

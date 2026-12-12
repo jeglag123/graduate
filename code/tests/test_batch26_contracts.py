@@ -44,8 +44,8 @@ def test_fastapi_serves_production_spa_root_deep_link_and_assets(tmp_path):
         manager.shutdown()
 
 
-def test_production_health_is_batch26():
-    assert API_VERSION == "batch-26"
+def test_production_health_is_batch27():
+    assert API_VERSION == "batch-27"
 
 
 def test_start_script_defaults_to_one_port_and_keeps_vite_for_dev_only():
@@ -61,9 +61,9 @@ def test_start_script_defaults_to_one_port_and_keeps_vite_for_dev_only():
     assert "Test-WenmaiBackendHealth" in script
 
 
-def test_frontend_version_is_batch26():
+def test_frontend_version_is_batch27():
     package = (CODE_DIR / "frontend" / "package.json").read_text(
         encoding="utf-8"
     )
 
-    assert '"version": "0.26.0"' in package
+    assert '"version": "0.27.0"' in package

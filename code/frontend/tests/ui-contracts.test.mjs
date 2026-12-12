@@ -1503,6 +1503,48 @@ test("source health translates structured API rate limits", async () => {
   );
 
   assert.match(markup, /上游限流，稍后可重试/);
+  assert.match(markup, />上游限流<\/span>/);
+});
+
+test("source health shows compact OpenAlex and Semantic Scholar configuration state", async () => {
+  const { SourceHealth } = await loadModule(
+    "/src/features/search/SourceHealth.tsx",
+  );
+  const baseCapabilities = {
+    semantic_scholar_key_configured: false,
+    openalex_mailto_configured: false,
+    recommended_limit: 20,
+    anonymous_rate_limit_notice: "anonymous limit",
+    sources: ["openalex", "semantic_scholar"],
+  };
+  const missingMarkup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: ["openalex", "semantic_scholar"],
+      progress: [],
+      capabilities: baseCapabilities,
+    }),
+  );
+
+  assert.match(missingMarkup, /来源配置/);
+  assert.match(missingMarkup, /OpenAlex mailto 未配置/);
+  assert.match(missingMarkup, /S2 Key 未配置/);
+  assert.match(missingMarkup, /建议匿名查询每源 20 条/);
+
+  const configuredMarkup = render(
+    React.createElement(SourceHealth, {
+      selectedSources: ["openalex", "semantic_scholar"],
+      progress: [],
+      capabilities: {
+        ...baseCapabilities,
+        semantic_scholar_key_configured: true,
+        openalex_mailto_configured: true,
+        recommended_limit: 100,
+      },
+    }),
+  );
+
+  assert.match(configuredMarkup, /OpenAlex mailto 已配置/);
+  assert.match(configuredMarkup, /S2 Key 已配置/);
 });
 
 test("result view tabs stay in one horizontally scrollable row", async () => {
@@ -1661,4 +1703,54 @@ test("terminal job failure still owns retrieval failure copy", async () => {
   });
 
   assert.equal(error.title, "检索失败");
+});
+
+test("all-source rate limiting is not presented as a generic retrieval failure", async () => {
+  const { jobFailureError } = await loadModule(
+    "/src/lib/workspaceErrors.ts",
+  );
+  const error = jobFailureError({
+    job_id: "f".repeat(32),
+    status: "failed",
+    sources: [
+      {
+        source: "openalex",
+        status: "failed",
+        fetched_count: 0,
+        quality_retained_count: 0,
+        deduplicated_count: 0,
+        filtered_count: 0,
+        filter_reasons: {},
+        elapsed_seconds: 1,
+        elapsed_ms: 1000,
+        retryable: true,
+        error: "rate limit persisted",
+        error_code: "rate_limited",
+      },
+      {
+        source: "semantic_scholar",
+        status: "failed",
+        fetched_count: 0,
+        quality_retained_count: 0,
+        deduplicated_count: 0,
+        filtered_count: 0,
+        filter_reasons: {},
+        elapsed_seconds: 1,
+        elapsed_ms: 1000,
+        retryable: true,
+        error: "rate limit persisted",
+        error_code: "rate_limited",
+      },
+    ],
+    errors: [
+      {
+        code: "rate_limited",
+        message: "所有来源均触发上游限流",
+      },
+    ],
+  });
+
+  assert.equal(error.title, "上游限流");
+  assert.doesNotMatch(error.title, /检索失败/);
+  assert.match(error.message, /稍后重试/);
 });

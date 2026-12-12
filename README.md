@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-26 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
+Batch 1-27 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
 
 - 四源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -30,9 +30,13 @@ Batch 1-26 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.
 - 失败来源在任务进度和结果 JSON 中统一保留 `error_code`；
 - 假 fetcher 验收服务硬禁用 8000/5173，默认使用 8043；占用检测、`runtime=acceptance` 身份和浏览器目标守卫共同阻止其冒充正式后端；
 - `/api/health` 区分 `production/acceptance`，`/api/capabilities` 返回实际注册的四源执行器且不泄露 Key；
+- OpenAlex 支持服务端 `OPENALEX_MAILTO` 礼貌池和稳定 User-Agent；能力接口只返回是否配置，不返回邮箱；
+- Semantic Scholar 匿名模式建议每源 20 条；429 优先遵循 `Retry-After`，否则用抖动退避自动重试一次；
+- 四源启动按 250ms 错峰，避免同一时刻争抢限流额度；最终 429 来源统一保留 `rate_limited` 与 `retryable=true`；
 - 429 限流统一返回 `error_code=rate_limited` 与可重试状态，前端显示中文恢复提示；
 - `start.ps1` 默认生产模式，自动发现缺失或过期的前端构建并健康检查；正式入口只有 `http://127.0.0.1:8000`；
 - 六视图 Tab 在所有宽度保持单行，窄屏使用容器内横向滚动；来源健康使用容器查询折叠，不裁切名称与状态；
+- 来源健康用“上游限流”徽标替代笼统失败，并紧凑显示 OpenAlex mailto 与 S2 Key 配置状态；
 - 部分来源完成使用独立文案，`rate_limited` 显示“上游限流，稍后可重试”，只有无可用结果的终态失败显示“检索失败”；
 - 1024×768、1160×800、1280×800、1440×900、768×1024、390×844 已完成六视图与布局矩阵，记录见 `doc/FINAL_ACCEPTANCE.md`。
 
@@ -100,14 +104,21 @@ cd ..
 
 ```powershell
 cd code
+$env:OPENALEX_MAILTO = "your-contact@example.com"
+# 可选：配置后使用 Semantic Scholar 认证额度
+$env:S2_API_KEY = "..."
+# 当前 Windows 系统代理路径可能触发 OpenAlex 429；按需绕过学术 API 代理
+$env:NO_PROXY = "api.openalex.org,api.crossref.org,api.semanticscholar.org,export.arxiv.org"
 .\start.ps1 -SkipInstall
 ```
+
+配置值只从服务端环境读取，不写入日志、公开 API 响应或前端。不要把真实邮箱或 Key 提交到仓库。
 
 脚本行为：
 
 - 检查 `frontend/src`、Vite/TypeScript 配置与锁文件是否比 `web/static/dist/index.html` 更新；
 - 构建缺失或过期时自动执行 `npm run build`；
-- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-26/production`；
+- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-27/production`；
 - 根路径、SPA 深链和 `/assets/*` 都由 FastAPI 返回，未知 `/api/*` 仍返回 JSON 404；
 - 最终唯一入口：`http://127.0.0.1:8000`。
 
@@ -144,15 +155,21 @@ cd code
 
 ## 真实联网状态
 
-2026-12-12 通过 5173 浏览器入口实际检索 `software testing`（2021-2026，每源 5 条），任务为 `partial`：
+2026-12-12 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 5 条），任务 `7afc63d554654dafbaac78bcec4534fa` 为 `partial`：
 
 - Crossref：成功 5 条；
+- OpenAlex：成功 5 条，耗时约 2.45 秒；
+- Semantic Scholar：429，`error_code=rate_limited`，`retryable=true`；
 - arXiv：成功 5 条；
-- OpenAlex：429，`error_code=rate_limited`；
-- Semantic Scholar：429，`error_code=rate_limited`；
-- 去重后 10 篇，页面保持可用，没有出现“缺少数据源执行器”。
+- 去重后 14 篇，页面显示“部分来源完成”“上游限流”和“重试失败来源”。
 
-限流仍显示结构化、可重试错误；若遇到系统级网络限制，后端继续归一化为 `network_restricted`，不会展示底层套接字堆栈。
+根因验证：当前 Python 自动继承系统代理 `127.0.0.1:7890` 时，OpenAlex 返回 `429 Retry-After=40902`；设置 `NO_PROXY` 绕过该代理后 OpenAlex 返回 200。Semantic Scholar 在直连和代理路径均返回 429，且没有 `Retry-After`，系统按抖动退避自动重试一次后仍保留结构化限流状态。没有伪报四源全部成功。
+
+真实浏览器证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\
+```
 
 ## 验证
 
@@ -171,19 +188,19 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 47 passed、TypeScript 检查通过、生产构建通过、完整 pytest `626 passed`、编译通过。
+当前验证结果：`npm test` 49 passed、TypeScript 检查通过、生产构建通过、完整 pytest `634 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.26.0`，FastAPI 健康版本 `batch-26`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.27.0`，FastAPI 健康版本 `batch-27`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 单端口生产验收：
 
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch26
+npm run acceptance:batch27
 ```
 
-证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a269fc-ac4a-7342-9187-dece343dd801\batch26\`。
+证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27\`。
 
 真实浏览器检索可复验：
 

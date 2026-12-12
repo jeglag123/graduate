@@ -160,8 +160,20 @@ export function SourceHealth({
                   </div>
                 </div>
                 <StatusBadge
-                  label={sourceStatusLabel(source.status)}
-                  tone={sourceStatusTone(source.status)}
+                  label={
+                    source.error_code === "rate_limited"
+                      ? "上游限流"
+                      : source.error_code === "network_restricted"
+                        ? "网络受限"
+                        : sourceStatusLabel(source.status)
+                  }
+                  tone={
+                    source.error_code === "rate_limited"
+                      ? "warning"
+                      : source.error_code === "network_restricted"
+                        ? "danger"
+                        : sourceStatusTone(source.status)
+                  }
                   className="source-health-status self-start"
                 />
               </li>
@@ -181,12 +193,28 @@ export function SourceHealth({
         </Suspense>
       ) : null}
       {capabilities &&
-      capabilities.semantic_scholar_key_configured === false &&
-      selectedSources.includes("semantic_scholar") ? (
-        <p className="mt-3 border-t border-line pt-3 text-[10px] leading-4 text-ink-faint">
-          Semantic Scholar 未配置 Key。公共额度可能限流，建议每源{" "}
-          {capabilities.recommended_limit} 条；429 会自动重试一次。
-        </p>
+      (selectedSources.includes("openalex") ||
+        selectedSources.includes("semantic_scholar")) ? (
+        <div
+          className="mt-3 space-y-1 border-t border-line pt-3 text-[10px] leading-4 text-ink-faint"
+          aria-label="来源配置"
+        >
+          {selectedSources.includes("openalex") ? (
+            <p>
+              {capabilities.openalex_mailto_configured
+                ? "OpenAlex mailto 已配置，使用礼貌池请求。"
+                : "OpenAlex mailto 未配置；建议服务端设置 OPENALEX_MAILTO。"}
+            </p>
+          ) : null}
+          {selectedSources.includes("semantic_scholar") ? (
+            <p>
+              {capabilities.semantic_scholar_key_configured
+                ? "S2 Key 已配置，使用认证额度。"
+                : "S2 Key 未配置；建议匿名查询每源 " +
+                  `${capabilities.recommended_limit} 条，429 会自动重试一次。`}
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

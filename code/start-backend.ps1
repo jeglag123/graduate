@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $codeRoot = $PSScriptRoot
-$apiVersion = "batch-26"
+$apiVersion = "batch-27"
 . (Join-Path $codeRoot "scripts\health.ps1")
 
 function Show-NetworkGuidance {

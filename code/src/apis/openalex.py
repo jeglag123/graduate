@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from typing import Any
@@ -32,6 +33,11 @@ DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_RETRY_DELAY_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 60.0
+OPENALEX_USER_AGENT = (
+    "Wenmai-Research-Atlas/0.27 "
+    "(academic literature analysis; "
+    "+https://github.com/jeglag123/graduate)"
+)
 
 
 def fetch_openalex_papers(
@@ -68,6 +74,7 @@ def fetch_openalex_papers(
 
     if session is None:
         with requests.Session() as active_session:
+            _prepare_session(active_session)
             return _fetch_pages(
                 active_session,
                 topic,
@@ -84,6 +91,7 @@ def fetch_openalex_papers(
                 stop_requested,
             )
 
+    _prepare_session(session)
     return _fetch_pages(
         session,
         topic,
@@ -183,11 +191,43 @@ def _page_params(
     per_page: int,
     cursor: str,
 ) -> dict[str, Any]:
-    return {
+    params: dict[str, Any] = {
         "search": topic.strip(),
         "filter": f"publication_year:{start_year}-{end_year}",
         "per-page": per_page,
         "cursor": cursor,
+    }
+    mailto = _openalex_mailto()
+    if mailto is not None:
+        params["mailto"] = mailto
+    return params
+
+
+def _openalex_mailto() -> str | None:
+    mailto = os.environ.get("OPENALEX_MAILTO", "").strip()
+    return mailto or None
+
+
+def _request_headers() -> dict[str, str]:
+    return {"User-Agent": OPENALEX_USER_AGENT}
+
+
+def _prepare_session(session: Any) -> None:
+    """Attach a stable identifying header when the session supports it."""
+    headers = getattr(session, "headers", None)
+    if headers is not None and hasattr(headers, "update"):
+        headers.update(_request_headers())
+
+
+def openalex_mailto_configured() -> bool:
+    """Return whether the server has a polite-pool contact configured."""
+    return _openalex_mailto() is not None
+
+
+def openalex_capabilities() -> dict[str, bool]:
+    """Return public polite-pool status without exposing the contact."""
+    return {
+        "openalex_mailto_configured": openalex_mailto_configured(),
     }
 
 
@@ -269,6 +309,10 @@ def _fetch_json_with_retries(
                 sleep,
             )
             continue
+        except requests.exceptions.RequestException as exc:
+            raise ApiRequestError(
+                "OpenAlex request failed before a response was received"
+            ) from exc
 
         status_code = response.status_code
         if status_code == 429:

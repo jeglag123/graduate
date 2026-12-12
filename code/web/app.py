@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from src.apis.openalex import openalex_capabilities
 from src.apis.semantic_scholar import semantic_scholar_capabilities
 from web.jobs import (
     JobManager,
@@ -27,7 +28,7 @@ from web.schemas import (
 from web.serializers import serialize_job
 
 
-API_VERSION = "batch-26"
+API_VERSION = "batch-27"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "dist"
 
 
@@ -104,6 +105,7 @@ def create_app(
         runner = app.state.job_manager.runner
         sources = getattr(runner, "source_names", [])
         return {
+            **openalex_capabilities(),
             **semantic_scholar_capabilities(),
             "sources": list(sources) if isinstance(sources, list) else [],
         }

@@ -44,6 +44,7 @@
 | 24 | 最终审查问题修复与重新验收 | DONE | 本批提交 | `npm test` → 39 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 609 passed；`python -m compileall src web app.py` → exit 0；FastAPI/Vite 双入口各 46 项检查、40 次截图断言通过 |
 | 25 | 运行入口隔离与正式后端恢复 | DONE | 本批提交 | `npm test` → 43 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 622 passed；真实浏览器四源小样本任务 `partial`；`compileall`、`git diff --check` → exit 0 |
 | 26 | 单端口生产运行与分辨率 UI 修复 | DONE | 本批提交 | `npm test` → 47 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 626 passed；单端口六档视口 × 六视图矩阵通过；`compileall`、`git diff --check` → exit 0 |
+| 27 | 上游限流可靠性、来源配置与真实小样本验收 | DONE | 本批提交 | `npm test` → 49 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 634 passed；正式 8000 真实四源小样本 `partial`；`compileall`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1760,6 +1761,87 @@ exit 0
 - Vite：`http://127.0.0.1:5173`，PID 47444；
 - `/api/health`：`ok / wenmai-api / batch-25 / production`；
 - `/api/capabilities.sources`：四源完整。
+
+**审查记录：**
+
+按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 27：上游限流可靠性、来源配置与真实小样本验收
+
+**状态：** DONE
+
+**完成时间：** 2026-12-12
+
+**基线：** `736b541`
+
+**实现：**
+
+- OpenAlex 请求增加稳定 `Wenmai-Research-Atlas/0.27` User-Agent，并在服务端存在 `OPENALEX_MAILTO` 时加入礼貌池 `mailto` 参数。
+- `/api/capabilities` 新增 `openalex_mailto_configured`；S2 继续返回 `semantic_scholar_key_configured`、匿名推荐 20 条和限流说明，公开响应不包含邮箱或 Key。
+- 任务错误脱敏同时处理请求密钥、`S2_API_KEY` 和 `OPENALEX_MAILTO`，避免上游 URL/异常文本泄露配置。
+- `PipelineRunner` 默认按 250ms 错峰启动来源，四源最多增加约 0.75 秒，并在启动前继续检查绝对 deadline 和取消信号。
+- 聚合器最终 429 写入 `error_code=rate_limited`；来源级 `retryable=true`；部分成功保持 `partial`。
+- 全部来源均限流时任务级错误码为 `rate_limited`，前端错误标题为“上游限流”，不再显示整页“检索失败”。
+- 来源健康将限流来源徽标显示为“上游限流”，并紧凑显示 OpenAlex mailto、S2 Key 配置状态和匿名 20 条建议。
+- 正式 live-search 脚本改为默认调用 `http://127.0.0.1:8000`，保存能力配置、逐源响应、浏览器文案检查和截图。
+- API/前端版本更新为 `batch-27` / `0.27.0`，验收假服务版本更新为 `batch-27-acceptance`。
+
+**TDD 记录：**
+
+- 先新增 `tests/test_batch27_contracts.py`，观察到 4 项失败：OpenAlex 无 `mailto`、无 `openalex_mailto_configured`、聚合器 429 无 `error_code`、`PipelineRunner` 不接受错峰参数。
+- 再新增错误脱敏与全限流任务级契约，分别观察到邮箱原样进入错误文本、全限流错误仍为 `job_failed`。
+- 最后新增 OpenAlex 普通传输异常契约，观察到带 `mailto` 的连接错误原样穿透；适配器改为返回不含 URL 的结构化错误。
+- 前端先新增 3 项失败契约，分别观察到限流徽标仍为“失败”、缺少 OpenAlex/S2 配置状态、全限流错误标题仍为“检索失败”；实现后转绿。
+
+**真实网络与浏览器：**
+
+- 正式入口 `http://127.0.0.1:8000`，`/api/health = batch-27/production`，只监听 8000。
+- 系统代理探测：Python 默认使用系统代理 `127.0.0.1:7890`；该路径 OpenAlex 返回 `429 Retry-After=40902`，S2 返回 429 且无 `Retry-After`。
+- 设置 `NO_PROXY` 绕过学术 API 代理后，OpenAlex、Crossref、arXiv 直连返回 200；S2 仍返回 429。
+- 正式浏览器任务 `7afc63d554654dafbaac78bcec4534fa`，查询 `software testing`，2021–2026，每源 5 条，关闭引用元数据：
+  - Crossref：成功 5 条，约 1.18 ms；
+  - OpenAlex：成功 5 条，约 2,447 ms；
+  - Semantic Scholar：429，`error_code=rate_limited`，`retryable=true`，约 1,796 ms；
+  - arXiv：成功 5 条，约 0.90 ms；
+  - 任务 `partial`，去重后 14 篇，重复率 6.7%。
+- 浏览器检查：`partial_completion_visible=true`、`rate_limit_copy_visible=true`、`retry_failed_visible=true`；页面没有“检索失败”。
+- 证据目录：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\12\01a26a2e-68cb-7110-8bc3-9d7c02d4c878\batch27-live\
+```
+
+**验证：**
+
+```text
+cd code
+python -m pytest
+634 passed, 1 warning
+
+python -m compileall src web app.py
+exit 0
+
+cd frontend
+npm test
+49 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+cd ../..
+git diff --check
+exit 0
+```
+
+**Batch 28 交接：**
+
+- 下一阶段优先做“新兴方向与相关论文推荐”的真实小样本闭环：以趋势增长、关键词图中心性、引用覆盖和代表论文为证据，输出可解释的新兴方向卡片。
+- 推荐卡片应明确区分“关键词热度”“增长信号”“引用证据不足”，并允许从方向直接筛选相关论文。
+- 真实样本建议继续保留 S2 429 证据；若获得 `S2_API_KEY`，比较匿名与认证模式下同一查询的来源覆盖、延迟和推荐稳定性。
+- 当前推荐仍为启发式趋势线索，不声称自动发现研究空白；大规模方向和人工相关性评估留到后续验收。
 
 **审查记录：**
 

@@ -6,6 +6,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from inspect import Parameter, signature
 import json
 from pathlib import Path
+import time
 from time import perf_counter
 from typing import Any, Callable, Mapping
 
@@ -43,6 +44,7 @@ DEFAULT_FETCHERS = {
 DEFAULT_DEMO_FIXTURE_DIR = (
     Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 )
+SOURCE_START_INTERVAL_SECONDS = 0.25
 
 
 class PipelineRunner:
@@ -53,8 +55,20 @@ class PipelineRunner:
         *,
         fetchers: Mapping[str, Callable[..., list[Paper]]] | None = None,
         demo_fixture_dir: Path | str | None = None,
+        source_start_interval_seconds: float = SOURCE_START_INTERVAL_SECONDS,
     ) -> None:
+        if (
+            isinstance(source_start_interval_seconds, bool)
+            or not isinstance(source_start_interval_seconds, (int, float))
+            or source_start_interval_seconds < 0
+        ):
+            raise ValidationError(
+                "source_start_interval_seconds must be a non-negative number"
+            )
         self.fetchers = dict(DEFAULT_FETCHERS if fetchers is None else fetchers)
+        self.source_start_interval_seconds = float(
+            source_start_interval_seconds
+        )
         self.demo_fixture_dir = (
             Path(demo_fixture_dir)
             if demo_fixture_dir is not None
@@ -154,38 +168,83 @@ class PipelineRunner:
             thread_name_prefix="web-source",
         )
         futures: dict[Future[list[Paper]], str] = {}
+        pending_futures: set[Future[list[Paper]]] = set()
         source_started_at: dict[str, float] = {}
         completed = 0
         statuses: list[SourceFetchResult] = []
         papers: list[Paper] = []
+        next_source_index = 0
+        schedule_started = perf_counter()
         try:
-            for source in context.sources:
-                context.checkpoint()
-                context.source_started(source)
-                fetcher = self.fetchers[source]
-                remaining = max(0.01, context.remaining_seconds)
-                future = executor.submit(
-                    _invoke_fetcher,
-                    fetcher,
-                    source,
-                    context,
-                    remaining,
-                )
-                futures[future] = source
-                source_started_at[source] = perf_counter()
+            while (
+                next_source_index < len(context.sources)
+                or pending_futures
+            ):
+                now = perf_counter()
+                while (
+                    next_source_index < len(context.sources)
+                    and now - schedule_started
+                    >= (
+                        next_source_index
+                        * self.source_start_interval_seconds
+                    )
+                ):
+                    context.checkpoint()
+                    source = context.sources[next_source_index]
+                    context.source_started(source)
+                    remaining = max(0.01, context.remaining_seconds)
+                    future = executor.submit(
+                        _invoke_fetcher,
+                        self.fetchers[source],
+                        source,
+                        context,
+                        remaining,
+                    )
+                    futures[future] = source
+                    pending_futures.add(future)
+                    source_started_at[source] = perf_counter()
+                    next_source_index += 1
+                    now = perf_counter()
 
-            pending = set(futures)
-            while pending:
+                if not pending_futures:
+                    delay = (
+                        next_source_index
+                        * self.source_start_interval_seconds
+                        - (perf_counter() - schedule_started)
+                    )
+                    if delay > 0:
+                        time.sleep(min(delay, context.remaining_seconds))
+                    continue
+
                 remaining = context.remaining_seconds
                 if remaining <= 0:
                     raise JobTimedOutError("任务超过总超时预算")
+                if next_source_index < len(context.sources):
+                    next_due = (
+                        schedule_started
+                        + (
+                            next_source_index
+                            * self.source_start_interval_seconds
+                        )
+                    )
+                    wait_timeout = min(
+                        remaining,
+                        max(0.0, next_due - perf_counter()),
+                    )
+                else:
+                    wait_timeout = remaining
+                if wait_timeout <= 0:
+                    continue
                 done, pending = wait(
-                    pending,
-                    timeout=remaining,
+                    pending_futures,
+                    timeout=wait_timeout,
                     return_when=FIRST_COMPLETED,
                 )
                 if not done:
-                    raise JobTimedOutError("任务超过总超时预算")
+                    if context.remaining_seconds <= 0:
+                        raise JobTimedOutError("任务超过总超时预算")
+                    continue
+                pending_futures = set(pending)
                 for future in done:
                     source = futures[future]
                     elapsed_ms = _elapsed_ms(source_started_at[source])

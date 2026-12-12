@@ -24,8 +24,8 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a269fc-ac4a-7342-9187-dece343dd801",
-    "batch26",
+    "01a26a2e-68cb-7110-8bc3-9d7c02d4c878",
+    "batch27",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -60,7 +60,7 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-26",
+    version: "batch-27",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
@@ -168,12 +168,12 @@ async function main() {
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch26-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch27-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 26 single-port acceptance passed: ` +
+      `Batch 27 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }

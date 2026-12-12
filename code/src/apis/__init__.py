@@ -11,7 +11,11 @@ from .aggregator import (
 )
 from .arxiv import fetch_arxiv_papers
 from .crossref import fetch_crossref_papers
-from .openalex import fetch_openalex_papers
+from .openalex import (
+    fetch_openalex_papers,
+    openalex_capabilities,
+    openalex_mailto_configured,
+)
 from .semantic_scholar import (
     fetch_semantic_scholar_papers,
     semantic_scholar_capabilities,
@@ -29,6 +33,8 @@ __all__ = [
     "fetch_arxiv_papers",
     "fetch_crossref_papers",
     "fetch_openalex_papers",
+    "openalex_capabilities",
+    "openalex_mailto_configured",
     "fetch_semantic_scholar_papers",
     "semantic_scholar_capabilities",
     "semantic_scholar_key_configured",

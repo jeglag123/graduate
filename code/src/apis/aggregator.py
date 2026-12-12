@@ -24,7 +24,7 @@ from src.processing import (
     deduplicate_papers,
     empty_quality_report,
 )
-from src.utils.errors import AcademicPlatformError, ValidationError
+from src.utils.errors import AcademicPlatformError, RateLimitError, ValidationError
 
 
 SourceFetcher = Callable[..., list[Paper]]
@@ -419,6 +419,11 @@ def _fetch_one_source(
             error_message=message,
             elapsed_ms=_elapsed_ms(started),
             retryable=bool(getattr(exc, "retryable", False)),
+            error_code=(
+                "rate_limited"
+                if isinstance(exc, RateLimitError)
+                else None
+            ),
         )
 
     status = "success" if fetched_count else "empty"

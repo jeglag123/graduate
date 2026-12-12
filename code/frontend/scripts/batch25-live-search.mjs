@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 
 
 const BASE_URL = (
-  process.env.WENMAI_LIVE_URL ?? "http://127.0.0.1:5173"
+  process.env.WENMAI_LIVE_URL ?? "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
 const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
@@ -19,8 +19,8 @@ const OUTPUT_DIR =
     "2026",
     "12",
     "12",
-    "01a269df-250b-75f1-8edb-d312e18a26a6",
-    "batch25-live",
+    "01a26a2e-68cb-7110-8bc3-9d7c02d4c878",
+    "batch27-live",
   );
 const SOURCES = [
   "crossref",
@@ -41,11 +41,19 @@ async function main() {
   const health = await fetchJson("/api/health");
   assert.equal(health.status, "ok");
   assert.equal(health.service, "wenmai-api");
-  assert.equal(health.version, "batch-26");
+  assert.equal(health.version, "batch-27");
   assert.equal(health.runtime, "production");
 
   const capabilities = await fetchJson("/api/capabilities");
   assert.deepEqual(capabilities.sources, SOURCES);
+  assert.equal(
+    typeof capabilities.openalex_mailto_configured,
+    "boolean",
+  );
+  assert.equal(
+    typeof capabilities.semantic_scholar_key_configured,
+    "boolean",
+  );
 
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({
@@ -122,6 +130,22 @@ async function main() {
       });
     }
     assert.doesNotMatch(await page.locator("body").innerText(), /缺少数据源执行器/);
+    const pageTextAfterSearch = await page.locator("body").innerText();
+    if (job.status === "partial") {
+      assert.match(pageTextAfterSearch, /部分来源完成/);
+      assert.match(pageTextAfterSearch, /上游限流/);
+      assert.match(pageTextAfterSearch, /重试失败来源/);
+      assert.equal(
+        await page.getByText("检索失败", { exact: true }).count(),
+        0,
+      );
+    }
+    if (capabilities.openalex_mailto_configured) {
+      assert.match(pageTextAfterSearch, /OpenAlex mailto 已配置/);
+    }
+    if (!capabilities.semantic_scholar_key_configured) {
+      assert.match(pageTextAfterSearch, /S2 Key 未配置/);
+    }
 
     const report = {
       base_url: BASE_URL,
@@ -138,6 +162,24 @@ async function main() {
       })),
       paper_count: result?.papers?.length ?? 0,
       capabilities,
+      source_configuration: {
+        openalex_mailto_configured:
+          capabilities.openalex_mailto_configured,
+        semantic_scholar_key_configured:
+          capabilities.semantic_scholar_key_configured,
+      },
+      browser_checks: {
+        partial_completion_visible:
+          job.status !== "partial" ||
+          /部分来源完成/.test(pageTextAfterSearch),
+        rate_limit_copy_visible:
+          !job.sources.some(
+            (source) => source.error_code === "rate_limited",
+          ) || /上游限流/.test(pageTextAfterSearch),
+        retry_failed_visible:
+          job.status !== "partial" ||
+          /重试失败来源/.test(pageTextAfterSearch),
+      },
     };
     await page.screenshot({
       path: path.join(OUTPUT_DIR, "software-testing-2021-2026.png"),
