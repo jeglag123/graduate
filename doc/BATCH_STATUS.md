@@ -35,6 +35,11 @@
 | 16 | React 工作台与设计系统 | DONE | `993a81c` + 状态收尾提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 551 passed；`python -m compileall src web app.py` → exit 0 |
 | 17 | Recharts 分析视图与导出 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 553 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 | 18 | 全链路验收与最终交付 | DONE | 本批次提交 | `npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 555 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
+| 19 | 数据质量、作者补全与来源可靠性 | PENDING | - | - |
+| 20 | 图表与交互网络图升级 | PENDING | - | - |
+| 21 | 论文、作者与元数据呈现 | PENDING | - | - |
+| 22 | 失败重试与实用功能拓展 | PENDING | - | - |
+| 23 | 集成、性能与最终交付 | PENDING | - | - |
 | Final Repair | 最终统一修复与回归 | DONE | 本修复提交 | `npm test` → 9 passed；`npm run typecheck` → exit 0；`npm run build` → exit 0；`python -m pytest` → 567 passed；`python -m compileall src web app.py` → exit 0；`git diff --check` → exit 0 |
 
 ## 执行日志
