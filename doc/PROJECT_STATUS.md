@@ -67,7 +67,27 @@
 - `/api/health`、`/api/capabilities`、SPA 深链和静态资源契约保留。
 - 三源之外没有恢复 Semantic Scholar。
 
-## A9 最终 Web 验收
+## A9 三轮独立最终 E2E
+
+2026-12-14 在正式 `http://127.0.0.1:8000` 连续完成三轮独立 Microsoft Edge Web E2E。每轮使用全新浏览器上下文、独立本地存储、独立 demo 和独立真实三源任务；三轮全部通过，未发现产品缺陷，未出现未预期 console error 或 page error。
+
+| 轮次 | 开始时间 | 真实任务 | 状态 / 公开论文 | demo 任务 | 最近查询任务 | 截图 |
+|---|---|---|---|---|---|---:|
+| Run 1 | 20:11:16 +08:00 | `88a5185501de4115a9e9deaed02bc318` | completed / 48 | `13347f20ce9c459ab624455fc6ee48f9` | `a5bafce4fdac4326a76405754ad39d0b` | 151 |
+| Run 2 | 20:19:34 +08:00 | `7181f143f5494efe92c3cbb373de50a7` | completed / 48 | `e78d881620ee4157ad7a1f065036fab7` | `0c289f8b2004486cb44f25df5e089f02` | 151 |
+| Run 3 | 20:29:07 +08:00 | `0a61bcb2cebf4ffb95b80f5c62d2905d` | completed / 48 | `a11c8aafde3c45bc9ec7506e3a7c8787` | `004dae1f9d924c99baf6892f1a64601c` | 151 |
+
+三轮真实检索条件均为 `software testing`、2021–2026、三源各 20 条；三次 Crossref、OpenAlex、arXiv 均为 success。每轮覆盖入口、表单校验、六视图、来源健康四态、论文筛选与导出、详情/GB/T、待办 v2、报告分享、最近查询、五档必测视口、8043 异常恢复和静态 404；8043 在每轮后关闭，正式服务始终仅监听 8000。
+
+证据根目录：
+
+```text
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run1\
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run2\
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run3\
+```
+
+## A9 最终 Web 验收（专项基线）
 
 正式 8000 六档矩阵使用 demo 任务 `c83d26c163e44adbb36921e120860d2a`：
 
@@ -117,14 +137,14 @@ Reviewer A 的 Important 是过滤 tooltip 固定悬停第一行导致假阳性�
 
 | 门禁 | 结果 | 耗时 |
 |---|---|---:|
-| `python -m pytest` | 597 passed，1 个既有 Starlette/httpx 警告 | 31.90 s |
-| `npm test` | 105 passed，0 failed | 1.96 s |
-| `npm run typecheck` | exit 0 | 0.59 s |
-| `npm run build` | exit 0，2929 modules，构建后无额外跟踪文件 | 1.25 s |
-| `python -m compileall src web app.py` | exit 0 | 0.06 s |
-| `python -m pyflakes src web app.py` | exit 0 | 0.50 s |
-| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 0.28 s |
-| `git diff --check` | exit 0，仅 LF/CRLF 提示 | 0.08 s |
+| `python -m pytest` | 597 passed，1 个既有 Starlette/httpx 警告 | 30.15 s |
+| `npm test` | 105 passed，0 failed | 1.57 s |
+| `npm run typecheck` | exit 0 | 0.72 s |
+| `npm run build` | exit 0，2929 modules，构建后无额外跟踪文件 | 1.35 s |
+| `python -m compileall src web app.py` | exit 0 | 1.00 s（与 pyflakes/vulture 合并命令） |
+| `python -m pyflakes src web app.py` | exit 0 | 1.00 s（与 compileall/vulture 合并命令） |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 1.00 s（与 compileall/pyflakes 合并命令） |
+| `git diff --check` | exit 0 | 0.15 s |
 | Markdown 相对链接与活动当前路径 | 失效 0 | — |
 | 生产 Web-only 禁用项 | 匹配 0 | — |
 | health / capabilities / SPA / 端口 | 8000 production，三源，SPA fallback 200，5173/8043 关闭 | — |
@@ -133,6 +153,7 @@ Reviewer A 的 Important 是过滤 tooltip 固定悬停第一行导致假阳性�
 
 - 外部学术 API 受网络策略、限流、超时和字段漂移影响；部分失败是合法终态。
 - 真实任务号受本地结果保留策略影响，答辩前需准备仍可读取的 completed/partial 任务。
+- 当前持久化真实样本没有自引用边；自环展示由隔离 route fixture 验证，不声称本轮上游返回了自环。
 - 任务执行器是单进程线程池，多进程部署需要共享队列和跨进程锁。
 - 公开结果有论文、关键词、引用、作者、期刊和图窗口限制；完整数据以报告导出为准。
 - 方向待办只存在当前浏览器 `localStorage`，不跨设备同步。
@@ -166,7 +187,7 @@ B01 继续暂停。只有以下条件全部满足后，才可由用户明确批�
 
 ## A9 交接块
 
-**完成项：** 基线已冻结；活动文档收敛为 10 份；六档 Web 矩阵、来源健康四态、A4 回归、一次性双 Reviewer、全部评审修复、完整回归、链接/路径、安全、端口和 diff 收口均完成。A9 以 `docs: finalize A9 web-only documentation` 本地提交并只 push 一次；最终 SHA 由交付回报记录。
+**完成项：** 基线已冻结；活动文档收敛为 10 份；三轮独立最终 E2E 连续通过，每轮 151 张截图且 console/page error 为 0；六档 Web 矩阵、来源健康四态、A2/A4 回归、异常恢复、一次性双 Reviewer、全部评审修复、完整回归、链接/路径、安全、端口和 diff 收口均完成。三轮未发现产品缺陷，不新增代码修复；最终证据文档本地提交并 push，最终 SHA 由交付回报记录。
 
 **未完成项：** 本批产品、文档和验证项无未完成。B01 未启动。
 

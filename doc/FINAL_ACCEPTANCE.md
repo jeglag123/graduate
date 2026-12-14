@@ -1,7 +1,7 @@
 # 最终验收记录
 
 **当前产品基线：** Batch 32 + A2 方向待办 v2 + A3 质量修复 + A4 引用与窄窗口工作流 + A7 总验收修复 + A8 Web-only 与来源健康
-**当前验收批次：** A9 文档收敛与最终 Web 验收（执行中）
+**当前验收批次：** A9 文档收敛与最终 Web 验收（完成）
 **更新时间：** 2026-12-14
 
 本文件只保留当前 Web-only 最终验收事实、固定入口、有效任务号、浏览器矩阵、证据入口和限制。A6-A8 详细过程见 [A6-A8 归档](archive/history/FINAL_ACCEPTANCE_A6_A8.md)，Batch 18-31 历史见 [批次验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
@@ -91,6 +91,43 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 ## 6. A9 最终验证
 
+### 三轮独立浏览器 E2E（最终结论）
+
+2026-12-14 使用 Microsoft Edge 从全新浏览器上下文、独立本地存储和独立任务，连续完成三轮完整 Web E2E。三轮全部通过，无未预期 console error、page error 或产品缺陷，阶段 A 最终 Web 验收判定通过。
+
+| 轮次 | 开始时间 | demo 任务 | 真实三源任务 | 真实结果 | 最近查询任务 | 截图 | 结论 |
+|---|---|---|---|---|---|---:|---|
+| Run 1 | 20:11:16 +08:00 | `13347f20ce9c459ab624455fc6ee48f9` | `88a5185501de4115a9e9deaed02bc318` | completed，48 篇 | `a5bafce4fdac4326a76405754ad39d0b` | 151 | 通过 |
+| Run 2 | 20:19:34 +08:00 | `e78d881620ee4157ad7a1f065036fab7` | `7181f143f5494efe92c3cbb373de50a7` | completed，48 篇 | `0c289f8b2004486cb44f25df5e089f02` | 151 | 通过 |
+| Run 3 | 20:29:07 +08:00 | `a11c8aafde3c45bc9ec7506e3a7c8787` | `0a61bcb2cebf4ffb95b80f5c62d2905d` | completed，48 篇 | `004dae1f9d924c99baf6892f1a64601c` | 151 | 通过 |
+
+每轮真实检索均使用 `software testing`、2021–2026、Crossref/OpenAlex/arXiv 各 20 条；三次均为三源 success，没有把缓存或离线 fixture 写成在线成功。
+
+每轮共同覆盖：
+
+- 首页、刷新、SPA 深链、导航、API 状态、API 文档、最近查询、新建检索、tooltip、skip link 与键盘焦点。
+- 空主题、年份边界与倒序、三源全选/全不选、每源 1–1000 边界、总超时、强制刷新和低质量记录高级设置。
+- 六视图交互、趋势 tooltip 与年度表、关键词节点详情与分页、引用节点/边/表格、选题证据展开、代表论文、加入待办、方向筛选和范围清除。
+- 论文搜索、年份/来源/被引/完整度筛选、四种排序、单篇选择、本页全选、清空、BibTeX 内容与唯一 citekey、DOI 与 arXiv 字段、详情抽屉、外部 DOI、GB/T 复制、Escape 和焦点恢复。
+- 待办 v2 的去重、刷新持久化、三态切换、搜索、两种排序、Markdown 导出、5 秒撤销、清空确认、空态路由、失效任务降级、方向键/Enter/Escape、焦点循环、背景 inert 和滚动锁。
+- 趋势、关键词、引用、选题和来源健康当前数据 CSV，以及 Markdown/CSV 报告下载内容抽查；分享链接在新标签恢复 job/view/direction。
+- `1440x900`、`1160x800`、`1024x768`、`768x1024`、`390x844` 响应式检查；既有矩阵同时覆盖 `1280x800`、`935x900`。横向溢出、文字裁切、控件重叠、小于 40px 触控目标和 sticky 遮挡均为 0。
+- 8043 隔离异常覆盖 network_restricted、单源 429、全源限流、空结果、超时、取消和静态 404；全源限流显示“上游限流”，未显示通用“检索失败”。每轮结束后关闭 8043，仅保留 8000。
+
+每轮浏览器脚本记录的控制台错误均为 0。当前持久化真实结果没有自引用边，因此自环仅在每轮用克隆真实结果的隔离 route fixture 验证可见 SVG、图例和表格“引用自身（自环）”；该注入在报告中明确标为合成 UI 用例，不冒充上游结果。
+
+三轮证据：
+
+```text
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run1\
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run2\
+C:\Users\JJ\Documents\Codex\2026-12-14\api-14\outputs\wenmai-final-e2e\run3\
+```
+
+每轮目录中的 `round-summary.json` 是轮次汇总入口；`matrix/`、`source-health/`、`a4/`、`todos/`、`live/`、`gap/`、`acceptance-retry/` 和 `error-paths/` 分别保存脚本报告与截图。
+
+以下为 A9 文档收敛阶段的既有单轮专项记录，保留用于追溯；最终结论以上述连续三轮 E2E 为准。
+
 正式 8000 六档矩阵使用 demo 任务：
 
 ```text
@@ -150,14 +187,14 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a2740f-f5e1-7c23-8d39-7a6631ccff8
 
 | 命令或检查 | 结果 | 耗时 |
 |---|---|---:|
-| `python -m pytest` | 597 passed，1 个既有 Starlette/httpx 警告 | 31.90 s |
-| `npm test` | 105 passed，0 failed | 1.96 s |
-| `npm run typecheck` | exit 0 | 0.59 s |
-| `npm run build` | exit 0，2929 modules | 1.25 s |
-| `python -m compileall src web app.py` | exit 0 | 0.06 s |
-| `python -m pyflakes src web app.py` | exit 0 | 0.50 s |
-| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 0.28 s |
-| `git diff --check` | exit 0，仅 LF/CRLF 提示 | 0.08 s |
+| `python -m pytest` | 597 passed，1 个既有 Starlette/httpx 警告 | 30.15 s |
+| `npm test` | 105 passed，0 failed | 1.57 s |
+| `npm run typecheck` | exit 0 | 0.72 s |
+| `npm run build` | exit 0，2929 modules | 1.35 s |
+| `python -m compileall src web app.py` | exit 0 | 1.00 s（与 pyflakes/vulture 合并命令） |
+| `python -m pyflakes src web app.py` | exit 0 | 1.00 s（与 compileall/vulture 合并命令） |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 1.00 s（与 compileall/pyflakes 合并命令） |
+| `git diff --check` | exit 0 | 0.15 s |
 | Markdown 相对链接与活动当前路径 | 失效 0 | — |
 | 活跃 Markdown | 10 份；README 148 行；DOC_INDEX 51 行 | — |
 | 生产 Web-only 禁用项 | `-Lan`、QR、诊断入口、移动导航匹配 0 | — |
