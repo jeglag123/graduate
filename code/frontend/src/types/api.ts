@@ -165,6 +165,7 @@ export interface PaperMetadataCompleteness {
 export interface Paper {
   paper_id: string;
   doi: string | null;
+  arxiv_id?: string | null;
   title: string;
   year: number | null;
   venue: string | null;

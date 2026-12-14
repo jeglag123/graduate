@@ -177,6 +177,7 @@ export function ResultsWorkspace({
           ) : null}
           {activeView === "papers" ? (
             <PapersView
+              jobId={result.job_id}
               papers={result.papers}
               authors={result.authors}
               venues={result.venues}

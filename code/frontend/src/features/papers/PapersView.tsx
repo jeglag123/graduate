@@ -4,13 +4,8 @@ import {
   useMemo,
   useState,
 } from "react";
-import {
-  FileSearch,
-  RotateCcw,
-  Search,
-} from "lucide-react";
+import { Search } from "lucide-react";
 
-import { PaginationFooter } from "../../components/ui/PaginationFooter";
 import { useVisibleItems } from "../../hooks/useVisibleItems";
 import { filterAndSortPapers } from "../../lib/paperCollection";
 import { pageSlice } from "../../lib/pagination";
@@ -33,15 +28,17 @@ import {
   PaperFilters,
   type PaperFilterState,
 } from "./PaperFilters";
-import { PaperListItem } from "./PaperListItem";
 import { PaperResultToolbar } from "./PaperResultToolbar";
+import { PaperResultsList } from "./PaperResultsList";
 import { PaperSelectionBanners } from "./PaperSelectionBanners";
 import {
   PaperRankings,
   type PaperRankingSelection,
 } from "./PaperRankings";
+import { EmptyPaperState } from "./EmptyPaperState";
 
 interface PapersViewProps {
+  jobId?: string;
   papers: Paper[];
   authors: Author[];
   venues: Venue[];
@@ -70,6 +67,7 @@ const EMPTY_GRAPH: GraphTable = {
 };
 
 export function PapersView({
+  jobId = "current-result",
   papers,
   authors,
   venues,
@@ -202,6 +200,7 @@ export function PapersView({
       scope?.directionId ?? "",
       selectedRanking?.rank.id ?? "",
     ].join("|"),
+    { autoLoadOnMobile: true },
   );
   const visiblePapers = pageSlice(filtered, pagination.visibleCount);
   const hasActiveFilters =
@@ -299,56 +298,26 @@ export function PapersView({
       />
 
       {filtered.length === 0 ? (
-        <div className="px-5 py-12 text-center sm:px-6">
-          <FileSearch
-            size={25}
-            strokeWidth={1.6}
-            className="mx-auto text-ink-faint"
-            aria-hidden="true"
-          />
-          <p className="mt-3 text-sm font-medium text-ink">
-            {papers.length === 0 ? "当前结果没有论文" : "没有匹配的论文"}
-          </p>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
-            {papers.length === 0
-              ? "可以扩大年份范围或提高每源返回上限后重新检索。"
-              : "调整年份、来源、引用数或完整度条件后重试。"}
-          </p>
-          {papers.length > 0 && hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-4 inline-flex min-h-10 items-center gap-1 rounded-[7px] border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-            >
-              <RotateCcw size={13} strokeWidth={1.9} aria-hidden="true" />
-              清除筛选
-            </button>
-          ) : null}
-        </div>
+        <EmptyPaperState
+          papers={papers}
+          hasActiveFilters={hasActiveFilters}
+          onReset={resetFilters}
+        />
       ) : (
-        <>
-          <ol className="divide-y divide-line">
-            {visiblePapers.map((paper, index) => {
-              return (
-                <PaperListItem
-                  key={paper.paper_id}
-                  paper={paper}
-                  index={index}
-                  relevance={relevanceByPaper.get(paper.paper_id)}
-                  onSelectPaper={onSelectPaper}
-                />
-              );
-            })}
-          </ol>
-          <PaginationFooter
-            visibleCount={pagination.visibleCount}
-            totalCount={filtered.length}
-            pageSize={pageSize}
-            onShowMore={pagination.showMore}
-            pageSizeOptions={[20, 50, 100]}
-            onPageSizeChange={setPageSize}
-          />
-        </>
+        <PaperResultsList
+          jobId={jobId}
+          papers={papers}
+          visiblePapers={visiblePapers}
+          totalCount={filtered.length}
+          pageSize={pageSize}
+          visibleCount={pagination.visibleCount}
+          onShowMore={pagination.showMore}
+          onPageSizeChange={setPageSize}
+          relevanceByPaper={relevanceByPaper}
+          autoLoad={pagination.autoLoad}
+          sentinelRef={pagination.sentinelRef}
+          onSelectPaper={onSelectPaper}
+        />
       )}
     </section>
   );

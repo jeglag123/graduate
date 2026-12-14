@@ -33,6 +33,7 @@ export interface WorkspaceController {
   isResultLoading: boolean;
   recoveryJobId: string | null;
   submitSearch: (payload: SearchRequestPayload) => Promise<JobResponse | null>;
+  refreshResult: () => Promise<void>;
   retryFailedSources: () => Promise<JobResponse | null>;
   startDemo: () => Promise<JobResponse | null>;
   startNewSearch: () => Promise<void>;
@@ -343,6 +344,30 @@ export function useWorkspace(): WorkspaceController {
     [],
   );
 
+  const refreshResult = useCallback(async () => {
+    const jobId = activeJobId.current;
+    if (!jobId) {
+      throw new Error("no active result to refresh");
+    }
+    const token = sessionToken.current;
+    const next = await api.getResult(jobId);
+    if (
+      token !== sessionToken.current ||
+      activeJobId.current !== jobId
+    ) {
+      throw new Error("result refresh was superseded");
+    }
+    if (
+      !next ||
+      next.job_id !== jobId ||
+      !Array.isArray(next.papers)
+    ) {
+      throw new Error("result refresh returned an invalid payload");
+    }
+    setResult(next);
+    setError(null);
+  }, []);
+
   const submitSearch = useCallback(
     (payload: SearchRequestPayload) =>
       startJob(() => api.createSearch(payload)),
@@ -487,6 +512,7 @@ export function useWorkspace(): WorkspaceController {
     isResultLoading: isResultLoading || isRestoringJob,
     recoveryJobId,
     submitSearch,
+    refreshResult,
     retryFailedSources,
     startDemo,
     startNewSearch,

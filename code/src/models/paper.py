@@ -11,6 +11,7 @@ class Paper:
 
     paper_id: str
     doi: str | None
+    arxiv_id: str | None
     title: str
     year: int | None
     venue: str | None
@@ -42,9 +43,11 @@ class Paper:
         source_records: list[dict[str, Any]] | None = None,
         metadata_completeness: dict[str, bool] | None = None,
         quality_flags: list[str] | None = None,
+        arxiv_id: str | None = None,
     ) -> None:
         self.paper_id = paper_id
         self.doi = doi
+        self.arxiv_id = arxiv_id
         self.title = title
         self.year = year
         self.venue = venue
@@ -111,4 +114,5 @@ class Paper:
             source_records=data.get("source_records", []),
             metadata_completeness=data.get("metadata_completeness"),
             quality_flags=data.get("quality_flags", []),
+            arxiv_id=data.get("arxiv_id"),
         )

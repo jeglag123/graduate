@@ -383,6 +383,7 @@ def _merge_group(group: list[Paper]) -> Paper:
     merged = Paper(
         paper_id=representative.paper_id,
         doi=normalized_dois[0] if normalized_dois else None,
+        arxiv_id=_first_non_none(paper.arxiv_id for paper in group),
         title=representative.title,
         year=_first_non_none(paper.year for paper in group),
         venue=_first_non_empty(paper.venue for paper in group),

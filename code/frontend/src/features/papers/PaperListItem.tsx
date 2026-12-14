@@ -13,6 +13,8 @@ interface PaperListItemProps {
   paper: Paper;
   index: number;
   relevance?: RankedDirectionPaper;
+  selected: boolean;
+  onToggleSelection: (paper: Paper) => void;
   onSelectPaper: (paper: Paper) => void;
 }
 
@@ -20,15 +22,34 @@ export function PaperListItem({
   paper,
   index,
   relevance,
+  selected,
+  onToggleSelection,
   onSelectPaper,
 }: PaperListItemProps) {
   const context = paperCitationContext(paper);
   return (
-    <li>
+    <li
+      className={[
+        "flex items-stretch transition-colors",
+        selected ? "bg-accent-soft/45" : "bg-surface",
+      ].join(" ")}
+    >
+      <label
+        className="grid min-h-10 w-10 shrink-0 cursor-pointer place-items-center border-r border-line/70 hover:bg-surface-strong focus-within:ring-2 focus-within:ring-inset focus-within:ring-accent/45"
+        title={`选择论文：${paper.title}`}
+      >
+        <span className="sr-only">选择论文：{paper.title}</span>
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={() => onToggleSelection(paper)}
+          className="h-4 w-4 accent-accent"
+        />
+      </label>
       <button
         type="button"
         onClick={() => onSelectPaper(paper)}
-        className="group grid w-full gap-3 px-5 py-4 text-left transition-colors duration-150 hover:bg-surface-strong/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
+        className="group grid min-w-0 flex-1 gap-3 px-3 py-4 text-left transition-colors duration-150 hover:bg-surface-strong/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-4"
       >
         <span className="min-w-0">
           <span className="flex items-start gap-2.5">

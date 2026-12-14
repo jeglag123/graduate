@@ -146,6 +146,7 @@ def test_parses_atom_fields_into_unified_paper(tmp_path):
     assert papers[0] == Paper(
         paper_id="arxiv:2401.00001",
         doi=None,
+        arxiv_id="2401.00001",
         title="Reliable Microservices",
         year=2024,
         venue=None,

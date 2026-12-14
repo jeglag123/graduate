@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "../../components/ui/Button";
+import { PullToRefresh } from "../../components/ui/PullToRefresh";
 import { WorkspaceErrorPanel } from "../../components/feedback/WorkspaceErrorPanel";
 import type { WorkspaceController } from "../../hooks/useWorkspace";
 import { useCapabilities } from "../../hooks/useCapabilities";
@@ -181,18 +182,20 @@ export function WorkspacePage({
         !workspace.isResultLoading &&
         workspace.result &&
         workspace.job ? (
-          <ResultsWorkspace
-            key={workspace.result.job_id}
-            result={workspace.result}
-            job={workspace.job}
-            activeView={activeView}
-            onViewChange={onViewChange}
-            onNewSearch={handleNewSearch}
-            onRetryFailed={workspace.retryFailedSources}
-            directionTodos={directionTodos}
-            onAddDirectionTodo={onAddDirectionTodo}
-            onRemoveDirectionTodo={onRemoveDirectionTodo}
-          />
+          <PullToRefresh onRefresh={workspace.refreshResult}>
+            <ResultsWorkspace
+              key={workspace.result.job_id}
+              result={workspace.result}
+              job={workspace.job}
+              activeView={activeView}
+              onViewChange={onViewChange}
+              onNewSearch={handleNewSearch}
+              onRetryFailed={workspace.retryFailedSources}
+              directionTodos={directionTodos}
+              onAddDirectionTodo={onAddDirectionTodo}
+              onRemoveDirectionTodo={onRemoveDirectionTodo}
+            />
+          </PullToRefresh>
         ) : null}
 
         {!jobIsActive &&

@@ -17,6 +17,7 @@
 - FastAPI JSON API、后台任务、逐源进度、取消、超时、结果恢复和报告下载；
 - React + TypeScript + Vite + Tailwind CSS + Recharts 科研工作台；
 - 离线 demo、最近查询、六类分析视图、论文详情抽屉和 Markdown/CSV 导出；
+- 论文支持选择导出 BibTeX、详情复制 GB/T 7714 引用；移动端支持触底自动加载、无 observer 手动降级和触摸下拉刷新；
 - 受限网络结构化错误 `network_restricted`，前端提供普通 PowerShell 与离线 demo 恢复路径；
 - `web.jobs` 公共导入兼容，内部拆分为任务模型、持久化、执行器和生命周期编排；
 - ASGI lifespan 启动恢复、孤儿结果清理、30 天/100 条终态任务保留上限；

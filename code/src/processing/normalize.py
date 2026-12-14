@@ -31,6 +31,7 @@ def normalize_paper(raw: dict[str, Any], source: str) -> Paper:
     raw_copy = deepcopy(raw)
 
     doi = _extract_doi(raw)
+    arxiv_id = _extract_arxiv_id(raw, normalized_source, doi)
     title = _extract_title(raw, normalized_source)
     year = _extract_year(raw, normalized_source)
     authors = _extract_authors(raw, normalized_source)
@@ -47,6 +48,7 @@ def normalize_paper(raw: dict[str, Any], source: str) -> Paper:
             authors,
         ),
         doi=doi,
+        arxiv_id=arxiv_id,
         title=title,
         year=year,
         venue=venue,
@@ -134,6 +136,35 @@ def _clean_doi(value: str | None) -> str | None:
 
     cleaned = cleaned.casefold()
     return cleaned or None
+
+
+def _extract_arxiv_id(
+    raw: dict[str, Any],
+    source: str,
+    doi: str | None,
+) -> str | None:
+    candidates: list[Any] = [raw.get("arxiv_id")]
+    if source == "arxiv":
+        candidates.append(raw.get("id"))
+
+    for container_key in ("externalIds", "external_ids", "ids"):
+        container = raw.get(container_key)
+        if not isinstance(container, dict):
+            continue
+        candidates.extend(
+            container.get(key)
+            for key in ("ArXiv", "arxiv", "ARXIV")
+        )
+
+    for candidate in candidates:
+        value = _first_text(candidate)
+        identifier = _arxiv_identifier(value)
+        if identifier is not None:
+            return identifier
+
+    if doi and doi.startswith("10.48550/arxiv."):
+        return _arxiv_identifier(doi.removeprefix("10.48550/arxiv."))
+    return None
 
 
 def _extract_title(raw: dict[str, Any], source: str) -> str:

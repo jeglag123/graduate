@@ -883,6 +883,7 @@ def serialize_paper(paper: Paper) -> dict[str, Any]:
     return {
         "paper_id": paper.paper_id,
         "doi": paper.doi,
+        "arxiv_id": paper.arxiv_id,
         "title": paper.title,
         "year": paper.year,
         "venue": paper.venue,

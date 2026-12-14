@@ -200,6 +200,31 @@
 - 部分完成结果仍允许导出；报告保留成功、空结果、失败来源，并明确标注“分析完整性：部分”。
 - 报告包含生成时间、查询、缓存口径、来源覆盖、分析状态、选题线索和论文附录。
 
+### 论文批量选择与 BibTeX
+
+- 论文行左侧使用独立原生 checkbox，整块 40px 标签区域作为触控目标；勾选不得触发详情抽屉。
+- 论文工具条提供“本页可见”全选/取消、“已选择 N 篇”和“清空选择”。部分选择时全选框为 indeterminate。
+- “导出 BibTeX”在没有选择时禁用，`aria-describedby` 连接中文说明；选择与当前 `job_id` 绑定，切换任务或重新检索立即失效。
+- citekey 使用可读前缀加稳定身份哈希，只接受 ASCII 字母、数字、下划线和连字符；同一批导出内再次去重。
+- BibTeX 只输出真实存在的作者、题名、年份、venue、DOI 与 arXiv 字段，不生成 volume、number、pages、publisher 占位。
+- 所有字段折叠控制字符并转义 TeX 特殊字符；闭合花括号、换行和 `@` 文本不能构成额外 entry。
+
+### GB/T 7714 单篇复制
+
+- 论文详情提供“复制引用”，不要求用户手工选择文本。
+- 单篇复制固定使用 `[1]`，界面同时说明“当前顺序编码序号，不影响正文编号”。
+- 期刊、会议、预印本、DOI-only 和缺失 venue 使用 `[J]`、`[C]`、`[EB/OL]`、`[J/OL]`、`[Z]` 降级；缺少卷期页或出版社时省略。
+- Clipboard API 失败或不可用时回退到临时 textarea + `execCommand("copy")`；成功和失败均写入中文 `aria-live` 状态，不抢焦点。
+
+### 移动端加载与刷新
+
+- 768px 以下论文列表使用 `IntersectionObserver` 触底加载；首页仍显示共享“当前显示 X / 共 Y”，不另建状态库。
+- 浏览器不支持 observer 时回退为原有“加载更多”按钮；桌面始终保留按钮和 20/50/100 页大小控制。
+- 下拉刷新仅在粗指针/触摸设备、页面滚动位于顶部且单指纵向下拉时启动；阈值 64px，使用阻尼距离和 48px 状态条反馈。
+- 状态条通过 `aria-live="polite"` 报读“下拉刷新 / 松开刷新 / 正在刷新 / 已刷新 / 刷新失败”，不移动焦点。
+- 刷新失败必须保留当前论文、筛选和滚动内容；刷新请求进行中锁住第二次触发。刷新只读取当前 job 已保存结果，不伪装成重新检索。
+- 390px 下选择控件、导出按钮和加载控件不小于 40px；详情抽屉、方向待办与页面级横向滚动不得互相冲突。
+
 ## 状态设计
 
 | 状态 | 主要反馈 | 恢复路径 |
@@ -384,6 +409,17 @@
 8. 正式 8000 三源真实样本：`software testing`，2021–2026，每源 20 条；三源各成功 20 条，去重 48 篇，论文首屏 20/48、关键词 30/200、核心论文 6/48，方向 6 个、相关论文 30 条。
 9. 版本更新为 `batch-31` / `0.31.0`；保留正式 8000 单端口，不启动 5173/8043。
 
+## A4 引用导出与移动端工作流实现状态
+
+1. `PaperResultsList` 管理当前 job 的选择状态，提供单篇、本页可见、清空和导出；`paperSelection.ts` 的纯函数保证 job 不匹配时返回空选择。
+2. `bibtex.ts` 使用 DOI、arXiv ID 或作者/年份/题名生成可读前缀，附加 FNV-1a 身份哈希；字段级转义覆盖换行、花括号和常用 TeX 特殊字符。
+3. 后端统一 Paper 增加 `arxiv_id`，归一化从真实 arXiv ID/外部标识提取，去重合并、重试快照和公开序列化保留该字段；旧记录缺失时为 `null`。
+4. `gbtCitation.ts` 生成 `[1]` 单篇顺序编码引用；`CopyCitationButton` 使用 `clipboard.ts` 的 Clipboard API + textarea 双路径。
+5. `useVisibleItems` 扩展 observer 模式；`PaginationFooter` 仅在移动 observer 可用时隐藏手动按钮，其余环境保留原按钮。
+6. `PullToRefresh` 使用原生非 passive `touchmove`、64px 阈值、重复请求 ref 锁和 48px 状态条；损坏刷新载荷不会覆盖旧 result。
+7. A4 专项在 1440×900 与 390×844 通过，移动 20→29 篇、无 observer 手动 20→29、失败刷新保留 29 篇、重复请求被阻止；console error 0。
+8. 既有 60 项六档视口矩阵重跑通过，59 张截图，页面横向溢出、小于 40px 控件和控制台错误均为 0。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
@@ -397,8 +433,11 @@
 - `code/frontend/src/features/topics/LegacyTopicList.tsx`：旧任务仅有 `suggestions` 时的兼容展示。
 - `code/frontend/src/features/papers/PaperFilters.tsx`、`PaperRankings.tsx`、`PaperMetadataBadge.tsx`：论文筛选、当前结果排行和紧凑完整度状态。
 - `code/frontend/src/components/ui/PaginationFooter.tsx`、`hooks/useVisibleItems.ts`、`lib/pagination.ts`：共享首屏数量、加载更多和当前显示/总数。
-- `code/frontend/src/features/papers/PaperListItem.tsx`、`PaperResultToolbar.tsx`、`PaperSelectionBanners.tsx`：论文行、计数工具条和方向/排行范围提示。
-- `code/frontend/src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：论文详情内容和五项完整度清单。
+- `code/frontend/src/features/papers/PaperResultsList.tsx`、`PaperSelectionToolbar.tsx`、`PaperListItem.tsx`：论文选择、批量 BibTeX、列表和共享分页。
+- `code/frontend/src/features/papers/PaperResultToolbar.tsx`、`PaperSelectionBanners.tsx`、`EmptyPaperState.tsx`：计数工具条、方向/排行范围提示和空态。
+- `code/frontend/src/features/papers/PaperDetailContent.tsx`、`CopyCitationButton.tsx`、`PaperMetadataCompleteness.tsx`：论文详情、GB/T 单篇复制和五项完整度清单。
+- `code/frontend/src/components/ui/PullToRefresh.tsx`、`lib/pullToRefresh.ts`：触摸下拉阈值、视觉反馈、ARIA live 与重复请求锁。
+- `code/frontend/src/lib/bibtex.ts`、`gbtCitation.ts`、`clipboard.ts`、`paperSelection.ts`：导出、引用、剪贴板回退和 job 隔离纯逻辑。
 - `code/frontend/src/features/todos/DirectionTodoPanel.tsx`：待办面板壳、筛选/排序、撤销时序、焦点循环、背景锁和导出入口。
 - `code/frontend/src/features/todos/DirectionTodoItem.tsx`、`DirectionTodoAvailabilityNotice.tsx`：待办项、状态切换、关键词复制、失效/离线反馈和键盘激活。
 - `code/frontend/src/features/todos/DirectionTodoToolbar.tsx`、`DirectionTodoClearAction.tsx`、`DirectionTodoUndoBar.tsx`、`DirectionTodoEmptyState.tsx`：搜索排序、清空确认、五秒撤销和空态入口。

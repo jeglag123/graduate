@@ -15,3 +15,15 @@ export function nextVisibleCount(
 export function pageSlice<T>(items: readonly T[], visible: number): T[] {
   return items.slice(0, Math.max(0, Math.trunc(visible)));
 }
+
+export function autoLoadMode({
+  isMobile,
+  intersectionObserverAvailable,
+}: {
+  isMobile: boolean;
+  intersectionObserverAvailable: boolean;
+}): "observer" | "manual" {
+  return isMobile && intersectionObserverAvailable
+    ? "observer"
+    : "manual";
+}

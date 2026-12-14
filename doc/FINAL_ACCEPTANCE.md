@@ -1,14 +1,14 @@
 # 最终验收记录
 
-**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复
+**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流
 
-**当前文档批次：** A3 缺陷排查与质量验收
+**当前文档批次：** A4 引用导出与移动端工作流
 
 **更新日期：** 2026-12-14
 
 ## 1. 适用范围
 
-本文件只保留当前产品最终验收事实、固定入口、有效任务号、真实检索、浏览器矩阵、异常路径和证据边界。A3 已逐项核对本文件原有验收矩阵与实际实现；早期 Batch 18-31 过程见 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
+本文件只保留当前产品最终验收事实、固定入口、有效任务号、真实检索、浏览器矩阵、异常路径和证据边界。A4 已补充批量 BibTeX、GB/T 7714 复制和移动端触控工作流；早期 Batch 18-31 过程见 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
 
 ## 2. 固定入口与身份
 
@@ -92,7 +92,42 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 本批未发现其他需要修改生产代码的 A3 缺陷。验收脚本自身的草稿选择器和遮罩识别误报已修正，不属于产品缺陷。
 
-## 5. 六档视口 × 六视图与扩展面板
+## 5. A4 引用导出与移动端工作流
+
+A4 专项使用 A3 既有 `partial` 结果 `e101af87d25f488bb564e64e5cf41da0`，公开论文 29 篇。该任务只验证当前已保存结果的导出、复制和移动端读取，不代表新的三源检索。
+
+| 检查 | 实测结果 |
+|---|---|
+| 桌面选择与 BibTeX | `1440x900` 全选本页 20 篇，下载 `wenmai-selected-e101af87d25f488bb564e64e5cf41da0.bib`；20 条 entry、20 个唯一合法 citekey，5544 bytes |
+| 选择边界 | 空选择按钮禁用；清空与键盘 Space 通过；选择状态与 job 绑定 |
+| BibTeX 字段 | 只写真实作者、题名、年份、venue、DOI、arXiv；无 publisher/volume/number/pages 伪字段；花括号、换行和 TeX 特殊字符转义 |
+| GB/T 7714 | 详情复制文本以 `[1]` 开头，期刊事例为 IEEE Transactions on Software Engineering, 2024 与真实 DOI；成功状态由 `aria-live` 提示 |
+| 剪贴板降级 | Clipboard API 成功、权限失败后回退、回退命令拒绝失败三条契约通过 |
+| 移动触底加载 | `390x844` 首屏 20 篇，`IntersectionObserver` 触底后 29 篇 |
+| 无 observer 降级 | 删除 `IntersectionObserver` 后“加载更多 20 条”仍可见，点击后 20 → 29 篇 |
+| 下拉刷新 | 损坏响应失败后 29 篇旧数据保留并提示失败；成功刷新显示“结果已刷新”；刷新中重复下拉未产生双请求 |
+| 布局与可访问性 | 页面 `scrollWidth=390`，相关可见触控目标无小于 40px；详情抽屉和方向待办均为 390px，互不冲突 |
+| 浏览器错误 | A4 专项 console error 0；既有 60 项响应式矩阵重跑，59 张截图，console error 0 |
+
+A4 证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945fd\a4\
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945fd\a4-regression\
+```
+
+A4 专项报告为 `a4-acceptance-report.json`，包含 4 张截图；响应式回归报告为 `batch32-single-port-report.json`，包含 59 张截图。
+
+验收命令：
+
+```powershell
+cd "F:\vscode code\毕业设计\云端api选题\code\frontend"
+$env:WENMAI_HEADLESS = "true"
+$env:WENMAI_A4_JOB_ID = "<至少 21 篇公开论文的既有结果任务号>"
+npm run acceptance:a4
+```
+
+## 6. 六档视口 × 六视图与扩展面板
 
 生产 8000 离线 demo 任务：`32f92561f4cc4918926e4c2b79b2130b`
 
@@ -124,7 +159,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 `390×844` 的高级设置、六视图、详情抽屉和待办面板均为 `scrollWidth=documentElement.clientWidth=390`，无页面级横向滚动。
 
-## 6. 异常与边界路径
+## 7. 异常与边界路径
 
 隔离 8043 假 fetcher 报告：`a3-error-paths-report.json`
 
@@ -145,7 +180,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 下载失败重试、轮询失败恢复、分享 URL 恢复、结果恢复失败重试和 409 重试冲突均在 40 张截图矩阵内通过。
 - 旧空 `result.sources` 回退任务来源由后端与前端契约覆盖。
 
-## 7. 浏览器与真实数据证据
+## 8. 浏览器与真实数据证据
 
 A3 生产扩展矩阵：
 
@@ -199,20 +234,20 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f0903
 - 假 fetcher 回归：40 张截图、46 项检查通过。
 - A2 待办任务 `45fd731f0a2e42d7aa235e40280415f6`：10 组检查、3 张截图、非预期 console error 0；另有 2 条故意失效 job 的预期 404 资源日志。
 
-## 8. 自动化改后基线
+## 9. 自动化改后基线
 
-2026-12-14 在 A3 工作树上执行：
+2026-12-14 在 A4 工作树上执行：
 
 | 命令 | 结果 | 耗时 |
 |---|---|---:|
-| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.70 s |
-| `npm test` | 80 passed，0 failed | 1.73 s |
-| `npm run typecheck` | exit 0 | 0.60 s |
-| `npm run build` | exit 0，2915 modules；构建后无额外跟踪文件 | 1.15 s |
-| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 | 0.12 s |
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 | 26.39 s |
+| `npm test` | 90 passed，0 failed | 1.58 s |
+| `npm run typecheck` | exit 0 | 0.49 s |
+| `npm run build` | exit 0，2925 modules；构建后无额外跟踪文件 | 1.03 s |
+| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 | 0.11 s |
 | `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
 
-## 9. 验证边界
+## 10. 验证边界
 
 - 真实检索首次 arXiv 受到 429，限流事实已保留；完整成功依赖一次失败来源重试和父任务快照合并。
 - 8043 异常路径由主题触发的假 fetcher 产生，用于验证错误分类和 UI，不代表真实上游当次状态。
@@ -220,3 +255,6 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f0903
 - 任务执行器仍是单进程线程池；多进程部署需要共享队列和跨进程锁。
 - 结果公开窗口仍限制论文、关键词、引用、作者、期刊和图规模，完整数据由报告导出承担。
 - A2 待办只在当前浏览器保存；故意失效任务会产生预期 404 资源日志，不计为 console error。
+- A4 下拉刷新只重新读取当前 job 已保存的公开结果，不重新调用学术 API；需要更新上游数据时应重试失败来源或新建检索。
+- GB/T 7714 输出只使用统一 Paper 模型已有字段；缺少卷、期、页码、出版社时不生成占位或推测值。会议类型由 venue 文本识别，属于字段降级规则。
+- BibTeX 选择不写入持久化存储，离开论文视图或切换 job 后不保证恢复；导出只在当前结果集内进行。

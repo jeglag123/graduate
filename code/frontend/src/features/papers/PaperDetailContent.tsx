@@ -8,6 +8,7 @@ import {
   sourceSummary,
 } from "../../lib/paperMetadata";
 import type { Paper } from "../../types/api";
+import { CopyCitationButton } from "./CopyCitationButton";
 import { PaperMetadataCompleteness } from "./PaperMetadataCompleteness";
 import { PaperQualityFlags } from "./PaperMetadataBadge";
 
@@ -16,6 +17,7 @@ export function PaperDetailContent({ paper }: { paper: Paper }) {
     <div className="space-y-6 px-5 py-5 sm:px-6">
       <PaperMetadataCompleteness paper={paper} />
       <PaperQualityFlags paper={paper} />
+      <CopyCitationButton paper={paper} />
 
       <dl className="grid gap-x-5 gap-y-4 border-t border-line pt-5 text-xs sm:grid-cols-2">
         <Detail

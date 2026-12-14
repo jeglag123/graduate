@@ -116,6 +116,7 @@ legacy 路径不是主产品验收入口。整体下线时应同时移除入口�
 | `frontend/scripts/a3-error-paths.mjs` | 8043 断网、429、全限流、空结果、超时、取消和静态 404 |
 | `frontend/scripts/a3-live-success.mjs` | 已存在真实 completed 任务的完整成功、分页、待办和分享复核 |
 | `frontend/scripts/a2-todo-acceptance.mjs` | 正式 8000 方向待办 schema v2、状态、筛选、撤销、失效、移动和焦点验收 |
+| `frontend/scripts/a4-acceptance.mjs` | BibTeX、GB/T 剪贴板、移动 observer、下拉刷新失败保留和降级验收 |
 | `frontend/tests/ui-contracts.test.mjs` | 纯函数、SSR 和交互契约 |
 
 ### 保留的大文件边界
@@ -132,6 +133,7 @@ legacy 路径不是主产品验收入口。整体下线时应同时移除入口�
 |---|---|---|
 | `paper_id` | string | 系统内稳定标识 |
 | `doi` | string / null | 规范 DOI，小写保存 |
+| `arxiv_id` | string / null | 从真实 arXiv 标识提取的 versionless ID；旧记录缺失时为 null |
 | `title` | string | 题名 |
 | `year` | integer / null | 无法可靠解析时为 null，不写 0 |
 | `venue` | string / null | 期刊或会议 |
@@ -299,7 +301,33 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - 旧结果恢复时先应用同一公开窗口，再从任务来源回退空 `result.sources`。
 - 失败来源重试只保存分析所需快照，不持久化完整 `raw` 和 `source_records`。
 
-## 9. 测试与验收
+## 9. A4 导出、引用与移动端契约
+
+### BibTeX
+
+- 论文视图维护当前 job 的显式选择，支持单篇、当前已加载“本页可见”和清空；job 不匹配时选择集合视为空。
+- 空选择禁用导出并关联中文说明；下载文件名固定为 `wenmai-selected-<job_id>.bib`。
+- citekey 由真实 DOI、arXiv ID 或作者/年份/题名生成可读前缀，再附加 8 位身份哈希；最终只保留 ASCII 字母、数字、`_`、`-` 并在批内去重。
+- `@article`/`@misc` 只写真实存在的 `author`、`title`、`year`、`journal`/`howpublished`、`doi`、`eprint`、`archivePrefix`；不写卷期页和出版社。
+- 字段折叠换行和制表符，并转义反斜杠、花括号、`% & # _ $ ^ ~`，防止闭合字段或注入第二 entry。
+
+### GB/T 7714-2015
+
+- 详情“复制引用”调用 `formatGBTCitation(paper)`，单篇固定 `[1]`，并显示“不影响正文编号”。
+- 类型降级为 `J`、`C`、`EB/OL`、`J/OL`、`Z`；作者超过三人保留前三人和“等”；不生成缺失的卷期页、出版社。
+- `clipboard.ts` 先尝试 `navigator.clipboard.writeText`，失败或无 API 时使用隐藏 textarea 与 `document.execCommand("copy")`；两者都失败才显示错误。
+- 成功使用 `role=status`，失败使用 `role=alert`，均提供中文和 `aria-live`。
+
+### 移动端
+
+- `useVisibleItems(..., { autoLoadOnMobile: true })` 在宽度不超过 767px 且 `IntersectionObserver` 存在时观察分页 sentinel 并追加下一页。
+- observer 不可用、桌面或非论文列表继续显示原“加载更多”；页大小仍为 20/50/100。
+- `PullToRefresh` 只在触摸设备、`window.scrollY <= 1`、单指纵向下拉时启动；64px 阈值后松手请求当前结果。
+- 下拉视觉状态和 ARIA live 覆盖下拉、松开、刷新中、成功和失败；刷新进行中由 ref 锁阻止重复请求。
+- `WorkspaceController.refreshResult` 不进入 blocking skeleton，也不先清空 result；响应必须匹配当前 job 且包含 papers，否则抛给本地失败提示并保留旧数据。
+- 刷新只读取 `GET /api/jobs/{job_id}/result`，不触发上游学术 API 重检。
+
+## 10. 测试与验收
 
 完整命令：
 
@@ -317,14 +345,14 @@ cd ../..
 git diff --check
 ```
 
-A3 在 2026-12-14 的现场结果：
+A4 在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 80 passed |
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 |
+| `npm test` | 90 passed |
 | `npm run typecheck` | exit 0 |
-| `npm run build` | exit 0，2915 modules，构建后无额外跟踪改动 |
+| `npm run build` | exit 0，2925 modules，构建后无额外跟踪改动 |
 | `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 |
 | `git diff --check` | exit 0 |
 
@@ -333,7 +361,8 @@ A3 在 2026-12-14 的现场结果：
 - `tests/test_*contracts.py`、`test_final_repair.py` 和 `test_start_scripts.py` 约束跨模块行为与运行入口；
 - `tests/test_pipeline.py`、`test_deduplicate.py`、`test_graph.py`、`test_trends.py`、`test_topic_suggestion.py` 覆盖数据和处理算法；
 - `tests/test_frontend_build.py` 约束前端构建契约和 TSX 文件规模；
-- `frontend/tests/ui-contracts.test.mjs` 覆盖视图、状态、恢复、CSV、可访问性、分页、方向相关度、移动品牌 40px 触控目标，以及待办 v1→v2 迁移、损坏回退、状态、搜索、排序、失效、撤销和 Markdown；
+- `frontend/tests/ui-contracts.test.mjs` 覆盖既有视图、状态、恢复、CSV、可访问性、分页、方向相关度和待办；
+- `frontend/tests/a4-contracts.test.mjs` 覆盖选择/job 隔离、citekey、DOI/arXiv 字段、缺失字段、转义、GB/T 降级、剪贴板成功与失败、observer 模式和下拉阈值；
 - fake fetcher 验收必须使用隔离端口和 `runtime=acceptance`。
 
 浏览器验收：
@@ -380,12 +409,19 @@ npm run acceptance:a2-todos
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
+$env:WENMAI_A4_JOB_ID='<至少 21 篇公开论文的既有结果任务号>'
+npm run acceptance:a4
+```
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
 npm run acceptance:live-search
 ```
 
 当前证据、任务号、六视口矩阵和边界见 [最终验收记录](../doc/FINAL_ACCEPTANCE.md)。
 
-## 10. 已知限制
+## 11. 已知限制
 
 - 外部学术 API 受网络策略、限流、超时和字段漂移影响；结构化失败不等同于功能测试失败。
 - 单个来源触发绝对 deadline 时只把该来源标为 `timed_out`；已进入操作系统的 HTTP 请求仍可能运行到自身超时。
@@ -395,4 +431,8 @@ npm run acceptance:live-search
 - 构建产物不提交；FastAPI 只有在 `npm run build` 后才服务生产 SPA。
 - 方向待办只保存在当前浏览器 `localStorage` 的 schema v2 信封中；v1 会自动迁移，损坏数据回退为空列表且不写服务端。
 - 待办面板打开时会对每个唯一 job 读取一次结果接口来判定失效；跨大量历史任务时应评估更轻量的服务端可用性接口。
+- BibTeX 选择只在当前论文视图和当前 job 内有效，不写入 localStorage；离开视图后需要重新选择。
+- 下拉刷新只读取当前任务已保存的公开结果，不重新请求活动学术来源；需要更新上游数据时应新建检索或重试失败来源。
+- 统一 Paper 当前没有卷、期、页码和出版社字段，GB/T 7714 不生成这些缺失项；会议类型根据 venue 文本和 arXiv 标识降级判断。
+- 剪贴板回退依赖浏览器 `execCommand("copy")`；现代浏览器和权限失败路径已覆盖，但完全禁用复制能力的嵌入环境仍会显示失败状态。
 - 历史计划和长批次过程只用于追溯，不能作为当前任务或状态源。对应归档入口见 [文档索引](../doc/DOC_INDEX.md)。

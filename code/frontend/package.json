@@ -16,6 +16,7 @@
     "acceptance:a3-errors": "node scripts/a3-error-paths.mjs",
     "acceptance:a3-live-success": "node scripts/a3-live-success.mjs",
     "acceptance:a2-todos": "node scripts/a2-todo-acceptance.mjs",
+    "acceptance:a4": "node scripts/a4-acceptance.mjs",
     "acceptance:live-search": "node scripts/batch25-live-search.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/ensure-dist-gitkeep.mjs",
