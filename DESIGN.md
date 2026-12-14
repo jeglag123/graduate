@@ -140,10 +140,14 @@
 
 - 论文清单默认显示 20 条，提供“加载更多 20 条”和每页 20/50/100 选择；关键词表默认显示 30 条；引用关系表默认显示 12 条；核心论文默认显示 6 条。
 - 所有受控列表使用共享 `useVisibleItems` 与 `PaginationFooter`，始终显示“当前显示 X / 共 Y”，不得静默截断。
-- 方向卡片提供“加入待办/已加入”切换；待办以 `jobId + directionId` 去重，保存类型、标题、关键词、代表论文、论文范围、加入时间和来源查询。
-- “待办”入口同时出现在桌面侧栏和顶部操作区，面板在桌面为右侧抽屉、移动端为底部面板；支持移除、清空、打开原分析、跳转论文范围。
-- 待办只写入浏览器 `localStorage`，刷新后恢复；不依赖账号，不发送到服务端。
-- 待办面板使用 `role="dialog"`、Escape 关闭、焦点循环、背景 `inert` 和关闭后焦点恢复；390px 面板宽度与页面滚动宽度不得溢出。
+- 方向卡片提供“加入待办/已加入”切换；待办以 `jobId + directionId` 去重，保存类型、标题、关键词、代表论文、论文范围、加入时间、来源查询和阅读状态。
+- 待办持久化使用 `{ version: 2, todos: [...] }` 信封；旧 `v1` 数组自动迁移，损坏或非法结构回退为空列表并显示中文提示，不能白屏。
+- 待办状态固定为“待读 / 在读 / 已完成”；面板支持关键词搜索、按加入时间/状态排序和 Markdown 导出。
+- “待办”入口同时出现在桌面侧栏和顶部操作区，面板在桌面为右侧抽屉、移动端为底部面板；支持单条删除后 5 秒撤销，清空必须在面板内二次确认。
+- 打开面板时校验唯一 job 的结果是否仍可用；job 不存在或结果已过期时显示“原分析已失效”，禁用原分析和论文范围入口，只保留复制关键词。网络校验失败显示可重试的中文提示，不清空列表。
+- 待办只写入浏览器 `localStorage`，刷新后恢复；不依赖账号，不发送待办内容到服务端。
+- 面板列表使用方向键切换事项，Enter 激活当前事项；空态提供“前往方向页”，无搜索结果提供“清除搜索”。
+- 待办面板使用 `role="dialog"`、Escape 关闭、焦点循环、背景 `inert`、背景滚动锁和关闭后焦点恢复；移动端底部面板处理安全区，390px 面板宽度与页面滚动宽度不得溢出。
 
 ### 结果视图导航
 
@@ -358,6 +362,16 @@
 5. 引用表候选边差使用结果引用图真实边数；`.gitkeep` 由 Git HEAD blob 精确恢复，构建后不产生占位文件脏状态。
 6. 版本更新为 `batch-32` / `0.32.0`；活动来源仍固定为 Crossref、OpenAlex、arXiv，5173/8043 不进入正式交付链路。
 
+## A2 方向待办实现状态
+
+1. `lib/directionTodos.ts` 升级为 schema v2 信封；读取 `wenmai.direction-todos.v2`，自动迁移 `wenmai.direction-todos.v1` 数组并保留事项，迁移后清理旧键。损坏 JSON、未知版本、错误结构或非法事项整体回退为空列表并返回中文提示。
+2. 待办状态为 `unread / reading / completed`，界面显示“待读 / 在读 / 已完成”；状态切换立即持久化，v1 事项迁移时默认“待读”。
+3. 面板增加标题/主题/关键词/代表论文搜索、加入时间/状态稳定排序、当前显示/总数和 Markdown 导出。状态排序顺序固定为待读、在读、已完成，同状态内按加入时间倒序。
+4. 单条移除立即持久化并显示 5 秒撤销栏；清空使用面板内二次确认。失效 job 和缺失结果按“原分析已失效”处理，隐藏 DOI、原分析和论文范围入口；网络错误按“暂时无法校验”处理并提供重新校验。
+5. 待办项可用方向键循环移动焦点，Enter 对有效事项打开论文范围、对失效事项复制关键词；空态“前往方向页”在当前结果存在时切换到选题视图，无结果时返回检索区。
+6. 桌面抽屉与移动底部面板均锁定背景滚动并设置 `#root` inert；移动面板包含安全区底部内边距。关闭后优先恢复仍可见的原触发元素，原元素被视口切换隐藏时回退到当前可见待办入口。
+7. A2 前端契约从 69 项增加到 79 项；专项 Playwright 验收覆盖打开、搜索、状态、排序、键盘、删除撤销、Markdown、刷新、离线回退、失效卡、清空、空态跳转、390×844 布局和焦点恢复。正式 8000 既有 36 项矩阵继续通过。
+
 ## Batch 31 实现状态
 
 1. 新增共享 `lib/pagination.ts`、`hooks/useVisibleItems.ts` 和 `ui/PaginationFooter.tsx`；论文默认 20 条并支持 20/50/100，关键词默认 30 条，引用表默认 12 条，核心论文默认 6 条，均显示当前显示/总数和加载更多。
@@ -385,7 +399,9 @@
 - `code/frontend/src/components/ui/PaginationFooter.tsx`、`hooks/useVisibleItems.ts`、`lib/pagination.ts`：共享首屏数量、加载更多和当前显示/总数。
 - `code/frontend/src/features/papers/PaperListItem.tsx`、`PaperResultToolbar.tsx`、`PaperSelectionBanners.tsx`：论文行、计数工具条和方向/排行范围提示。
 - `code/frontend/src/features/papers/PaperDetailContent.tsx`、`PaperMetadataCompleteness.tsx`：论文详情内容和五项完整度清单。
-- `code/frontend/src/features/todos/DirectionTodoPanel.tsx`：本地待办持久化面板和原分析/论文范围入口。
+- `code/frontend/src/features/todos/DirectionTodoPanel.tsx`：待办面板壳、筛选/排序、撤销时序、焦点循环、背景锁和导出入口。
+- `code/frontend/src/features/todos/DirectionTodoItem.tsx`、`DirectionTodoAvailabilityNotice.tsx`：待办项、状态切换、关键词复制、失效/离线反馈和键盘激活。
+- `code/frontend/src/features/todos/DirectionTodoToolbar.tsx`、`DirectionTodoClearAction.tsx`、`DirectionTodoUndoBar.tsx`、`DirectionTodoEmptyState.tsx`：搜索排序、清空确认、五秒撤销和空态入口。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
@@ -393,7 +409,10 @@
 - `code/frontend/src/lib/paperCollection.ts`：论文搜索、筛选、稳定排序和当前结果作者/期刊排行。
 - `code/frontend/src/lib/analysisViewIds.ts`：六类视图 ID、类型和 URL 守卫。
 - `code/frontend/src/lib/directionScope.ts`：方向到论文范围的稳定 ID、关键词和论文 ID 集合。
-- `code/frontend/src/lib/directionTodos.ts`：待办字段、校验、去重与 localStorage。
+- `code/frontend/src/lib/directionTodos.ts`：v1→v2 迁移、严格校验、去重、状态、搜索、排序、Markdown 和撤销窗口。
+- `code/frontend/src/lib/directionTodoAvailability.ts`：失效 job/结果与暂时无法校验的分类和中文标签。
+- `code/frontend/src/hooks/useDirectionTodoAvailability.ts`：按唯一 job 校验结果可用性并支持重试。
+- `code/frontend/src/hooks/useDirectionTodos.ts`：待办读取、加入、移除、恢复、状态和清空持久化。
 - `code/frontend/src/lib/directionRelevance.ts`：方向相关度公式、理由、去重和稳定排序。
 - `code/frontend/src/lib/jobState.ts`：任务/来源状态判断。
 - `code/frontend/src/lib/workspaceErrors.ts`：API 与任务失败恢复状态。

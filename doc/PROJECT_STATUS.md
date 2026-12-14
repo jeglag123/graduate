@@ -4,11 +4,43 @@
 
 **当前阶段：** 阶段 A - 项目收尾
 
-**当前批次：** A1 文档整合、归档、链接修复和状态收口
+**当前批次：** A2 方向待办 schema v2、状态与交互重构
 
-**基线提交：** `2e2e475 docs: create A0 document index`
+**基线提交：** `d595e6e docs: consolidate A1 documentation set`
 
-**当前产品基线：** Batch 32，代码提交 `dde8c2d fix: close Batch 32 final review findings`
+**当前产品基线：** Batch 32 + A2 方向待办升级；后端 API 基线仍为 `dde8c2d fix: close Batch 32 final review findings`
+
+## 0. A2 当前任务与改前基线
+
+A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和可访问性，不改变方向推荐、相关论文排序、检索、报告导出等 A2 外功能。
+
+2026-12-14 在干净工作树 `d595e6e` 上执行，分支为 `main...origin/main [ahead 10]`：
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 28.25 s |
+| `npm test` | 69 passed，0 failed | 1.80 s |
+| `npm run typecheck` | exit 0 | 0.65 s |
+| `npm run build` | exit 0，2907 modules；构建后无额外跟踪改动 | 1.23 s |
+| `python -m compileall src web app.py` | exit 0 | 0.12 s |
+| `git diff --check` | exit 0，仅有 `.gitkeep` 既有 LF/CRLF 提示 | 0.09 s |
+
+### A2 改后验证
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.74 s |
+| `npm test` | 79 passed，0 failed | 1.70 s |
+| `npm run typecheck` | exit 0 | 0.57 s |
+| `npm run build` | exit 0，2915 modules；构建后无额外跟踪改动 | 1.14 s |
+| `python -m compileall src web app.py` | exit 0 | 0.11 s |
+| `git diff --check` | exit 0，仅 LF/CRLF 提示 | 0.09 s |
+
+正式 `http://127.0.0.1:8000` demo 验收：
+
+- A2 专项任务 `08c81e431e1840e085ea2e06819696ce`：10 组检查通过，3 张截图；搜索、状态、两种排序、键盘切换/Enter、删除撤销、Markdown、刷新恢复、离线回退、失效卡、清空确认、空态跳转、移动安全区、背景滚动锁、焦点循环和焦点恢复全部通过。
+- A2 专项 390×844：`pageScrollWidth=390`，面板范围 `0–390px`，页面 console error 0；仅记录 2 条由故意失效 job `ffffffffffffffffffffffffffffffff` 触发的预期 404 资源日志。
+- 既有 Batch 32 单端口回归任务 `bc44408538184f838064bb86143f7a53`：六档视口 × 六视图 36 项通过，7 张截图，console error 0。
 
 ## 1. A1 基线
 
@@ -48,7 +80,7 @@
 
 - React + FastAPI 单端口工作台是正式交付入口：`http://127.0.0.1:8000`。
 - 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
-- A1 没有重跑外部 API 或浏览器矩阵，产品证据仍来自 Batch 32 既有记录。
+- A2 没有扩大真实 API 验收范围；正式 8000 demo 专项和既有 36 项浏览器矩阵已重跑，真实三源历史结果继续作为当前外部数据证据。
 - 当前验收任务号、真实三源结果、六视口矩阵、截图证据和边界只写在 [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md)。
 - 正式入口、代码模块、实体/API/数据流契约和测试命令见 [code/README.md](../code/README.md)。
 
@@ -107,11 +139,19 @@
 
 正式入口、环境变量、代码模块、API、数据契约、测试和验收命令统一见 [code/README.md](../code/README.md)。
 
-## 8. 下一批
+## 8. A2 执行状态
 
-**A2**
+**状态：** 完成；本批已创建单次本地提交，未 push。
 
-A2 尚未启动。任务范围、允许目录和验收判据以调度员下发的 A2 任务卡为准；A1 不提前实施 A2，不创建 `thesis/`，不写论文正文。
+A2 已完成 schema v2 与 v1 自动迁移、损坏/非法结构安全回退提示、`jobId + directionId` 去重、待读/在读/已完成状态、加入时间/状态排序、关键词搜索、Markdown 导出、五秒撤销、清空二次确认、失效任务判定与复制关键词降级、方向键/Enter、空态方向入口、移动安全区、背景滚动锁、焦点循环和焦点恢复。
+
+实现没有引入新状态库，没有修改方向推荐、相关论文排序、检索和报告导出。新增浏览器入口：
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS = "true"
+npm run acceptance:a2-todos
+```
 
 ## 9. A1 交接块
 
@@ -122,3 +162,13 @@ A2 尚未启动。任务范围、允许目录和验收判据以调度员下发�
 **风险：** 归档文档的路径引用、未来 `thesis/` 路径和当前活动链接必须在同一个扫描器中区分；不能为了零断链创建 `thesis/` 或恢复已删除的断点文件。
 
 **下一批前提：** A1 本地提交和提交后干净状态确认完成，且未 push；再由调度员启动 A2。
+
+## 10. A2 交接块
+
+**完成项：** 待办持久化升级为带 `version: 2` 的信封结构；v1 数组自动迁移并保留事项；损坏数据回退为空列表且给出中文提示；状态、搜索、两种排序、Markdown 导出、五秒撤销、清空确认、失效卡、离线校验回退、键盘操作、空态入口、移动安全区和焦点/滚动行为均完成并有自动化证据；正式 8000 demo 专项与既有 36 项浏览器矩阵通过；本批以 `feat: upgrade direction todos to schema v2` 完成单次本地提交，不 push。
+
+**未完成项：** 本批无；A2 不承担最终统一 Reviewer，A7 后由调度员安排。
+
+**风险：** 待办仍按设计只存在当前浏览器；失效校验会在面板打开时对每个唯一 job 读取一次结果接口，未来若增加大量跨任务待办应评估更轻量的可用性接口；A2 专项中的失效 404 属于预期浏览器资源日志，其他 console/page error 仍为零。
+
+**下一批前提：** A2 本地提交和提交后干净工作树确认完成，且未 push；调度员再启动 A3。

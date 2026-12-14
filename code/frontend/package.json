@@ -12,6 +12,7 @@
     "acceptance:batch30": "node scripts/batch26-single-port-acceptance.mjs",
     "acceptance:batch31": "node scripts/batch26-single-port-acceptance.mjs",
     "acceptance:batch32": "node scripts/batch26-single-port-acceptance.mjs",
+    "acceptance:a2-todos": "node scripts/a2-todo-acceptance.mjs",
     "acceptance:live-search": "node scripts/batch25-live-search.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/ensure-dist-gitkeep.mjs",

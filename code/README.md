@@ -113,6 +113,7 @@ legacy 路径不是主产品验收入口。整体下线时应同时移除入口�
 | `frontend/scripts/batch23-acceptance.mjs` | 失败、重试、恢复和 CSV 浏览器契约 |
 | `frontend/scripts/batch26-single-port-acceptance.mjs` | 正式 8000 六视图与六视口矩阵 |
 | `frontend/scripts/batch25-live-search.mjs` | 真实三源浏览器证据 |
+| `frontend/scripts/a2-todo-acceptance.mjs` | 正式 8000 方向待办 schema v2、状态、筛选、撤销、失效、移动和焦点验收 |
 | `frontend/tests/ui-contracts.test.mjs` | 纯函数、SSR 和交互契约 |
 
 ### 保留的大文件边界
@@ -314,14 +315,14 @@ cd ../..
 git diff --check
 ```
 
-A1 在 2026-12-14 的现场结果：
+A2 在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
 | `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 69 passed |
+| `npm test` | 79 passed |
 | `npm run typecheck` | exit 0 |
-| `npm run build` | exit 0，构建后无额外跟踪改动 |
+| `npm run build` | exit 0，2915 modules，构建后无额外跟踪改动 |
 | `python -m compileall src web app.py` | exit 0 |
 | `git diff --check` | exit 0 |
 
@@ -330,7 +331,7 @@ A1 在 2026-12-14 的现场结果：
 - `tests/test_*contracts.py`、`test_final_repair.py` 和 `test_start_scripts.py` 约束跨模块行为与运行入口；
 - `tests/test_pipeline.py`、`test_deduplicate.py`、`test_graph.py`、`test_trends.py`、`test_topic_suggestion.py` 覆盖数据和处理算法；
 - `tests/test_frontend_build.py` 约束前端构建契约和 TSX 文件规模；
-- `frontend/tests/ui-contracts.test.mjs` 覆盖视图、状态、恢复、CSV、可访问性、分页、待办和方向相关度；
+- `frontend/tests/ui-contracts.test.mjs` 覆盖视图、状态、恢复、CSV、可访问性、分页、方向相关度，以及待办 v1→v2 迁移、损坏回退、状态、搜索、排序、失效、撤销和 Markdown；
 - fake fetcher 验收必须使用隔离端口和 `runtime=acceptance`。
 
 浏览器验收：
@@ -339,6 +340,12 @@ A1 在 2026-12-14 的现场结果：
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
 npm run acceptance:batch32
+```
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+npm run acceptance:a2-todos
 ```
 
 ```powershell
@@ -357,4 +364,6 @@ npm run acceptance:live-search
 - `Author.aliases` 尚未做跨来源别名归并；同名或证据不足时只建立疑似关系。
 - 真实小样本的引用图可能只有少量边；加载更多和图边上限主要由契约夹具覆盖。
 - 构建产物不提交；FastAPI 只有在 `npm run build` 后才服务生产 SPA。
+- 方向待办只保存在当前浏览器 `localStorage` 的 schema v2 信封中；v1 会自动迁移，损坏数据回退为空列表且不写服务端。
+- 待办面板打开时会对每个唯一 job 读取一次结果接口来判定失效；跨大量历史任务时应评估更轻量的服务端可用性接口。
 - 历史计划和长批次过程只用于追溯，不能作为当前任务或状态源。对应归档入口见 [文档索引](../doc/DOC_INDEX.md)。

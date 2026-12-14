@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { DirectionTodoPanel } from "./features/todos/DirectionTodoPanel";
 import { WorkspacePage } from "./features/workspace/WorkspacePage";
+import { useDirectionTodoAvailability } from "./hooks/useDirectionTodoAvailability";
 import { useDirectionTodos } from "./hooks/useDirectionTodos";
 import { useServiceHealth } from "./hooks/useServiceHealth";
 import { useWorkspace } from "./hooks/useWorkspace";
@@ -19,6 +20,10 @@ export default function App() {
   const workspace = useWorkspace();
   const directionTodos = useDirectionTodos();
   const [todoPanelOpen, setTodoPanelOpen] = useState(false);
+  const todoAvailability = useDirectionTodoAvailability(
+    directionTodos.todos.map((todo) => todo.jobId),
+    todoPanelOpen,
+  );
   const [activeView, setActiveView] = useState<AnalysisViewId>(() =>
     typeof window === "undefined"
       ? "overview"
@@ -28,6 +33,22 @@ export default function App() {
     () => setTodoPanelOpen(false),
     [],
   );
+  const goToDirections = useCallback(() => {
+    setTodoPanelOpen(false);
+    if (workspace.result) {
+      setActiveView("topics");
+      window.setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 0);
+      return;
+    }
+    window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      document
+        .querySelector<HTMLInputElement>('input[name="topic"]')
+        ?.focus();
+    }, 0);
+  }, [workspace.result]);
 
   useEffect(() => {
     if (
@@ -87,9 +108,15 @@ export default function App() {
       {todoPanelOpen ? (
         <DirectionTodoPanel
           todos={directionTodos.todos}
+          availabilityByJobId={todoAvailability.availabilityByJobId}
+          storageNotice={directionTodos.storageNotice}
           onClose={closeTodoPanel}
           onRemove={directionTodos.removeTodo}
+          onRestore={directionTodos.restoreTodo}
           onClear={directionTodos.clearTodos}
+          onStatusChange={directionTodos.changeStatus}
+          onGoToDirections={goToDirections}
+          onRetryAvailability={todoAvailability.retry}
         />
       ) : null}
     </>

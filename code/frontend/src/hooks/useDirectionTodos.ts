@@ -2,17 +2,20 @@ import { useCallback, useState } from "react";
 
 import {
   clearDirectionTodos,
-  loadDirectionTodos,
+  loadDirectionTodosState,
   removeDirectionTodo,
+  restoreDirectionTodo,
   saveDirectionTodos,
+  setDirectionTodoStatus,
   upsertDirectionTodo,
   type DirectionTodo,
+  type DirectionTodoStatus,
 } from "../lib/directionTodos";
 
 export function useDirectionTodos() {
-  const [todos, setTodos] = useState<DirectionTodo[]>(() =>
-    loadDirectionTodos(),
-  );
+  const [initial] = useState(loadDirectionTodosState);
+  const [todos, setTodos] = useState<DirectionTodo[]>(initial.todos);
+  const [storageNotice, setStorageNotice] = useState(initial.notice);
 
   const addTodo = useCallback((todo: DirectionTodo) => {
     setTodos((current) => {
@@ -20,6 +23,7 @@ export function useDirectionTodos() {
       saveDirectionTodos(next);
       return next;
     });
+    setStorageNotice(null);
   }, []);
 
   const removeTodo = useCallback((id: string) => {
@@ -30,15 +34,38 @@ export function useDirectionTodos() {
     });
   }, []);
 
+  const restoreTodo = useCallback((todo: DirectionTodo) => {
+    setTodos((current) => {
+      const next = restoreDirectionTodo(current, todo);
+      saveDirectionTodos(next);
+      return next;
+    });
+  }, []);
+
+  const changeStatus = useCallback(
+    (id: string, status: DirectionTodoStatus) => {
+      setTodos((current) => {
+        const next = setDirectionTodoStatus(current, id, status);
+        saveDirectionTodos(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const clearTodos = useCallback(() => {
     clearDirectionTodos();
     setTodos([]);
+    setStorageNotice(null);
   }, []);
 
   return {
     todos,
+    storageNotice,
     addTodo,
     removeTodo,
+    restoreTodo,
+    changeStatus,
     clearTodos,
   };
 }

@@ -271,9 +271,13 @@ async function verifyDirectionDiscovery(page, jobId) {
   const anchoredDirectionId = await page.evaluate(
     () => {
       const raw = window.localStorage.getItem(
-        "wenmai.direction-todos.v1",
+        "wenmai.direction-todos.v2",
       );
-      const todos = raw ? JSON.parse(raw) : [];
+      const state = raw ? JSON.parse(raw) : {};
+      const todos =
+        state?.version === 2 && Array.isArray(state.todos)
+          ? state.todos
+          : [];
       return Array.isArray(todos)
         ? todos[0]?.directionId ?? null
         : null;

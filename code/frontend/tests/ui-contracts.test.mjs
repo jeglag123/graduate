@@ -197,6 +197,36 @@ function directionFixture(overrides = {}) {
   };
 }
 
+function legacyDirectionTodo(overrides = {}) {
+  const jobId = "a".repeat(32);
+  const direction = directionFixture();
+  return {
+    id: `${jobId}:${direction.direction_id}`,
+    jobId,
+    directionId: direction.direction_id,
+    title: direction.title,
+    directionType: direction.direction_type,
+    keywords: ["alpha", "beta"],
+    representativePapers: [
+      {
+        paperId: "paper-1",
+        title: "Representative reliability study",
+        doi: "10.1000/representative",
+        year: 2024,
+        source: ["crossref"],
+      },
+    ],
+    paperIds: ["paper-1"],
+    addedAt: "2026-12-13T08:30:00.000Z",
+    query: {
+      topic: "reliability",
+      startYear: 2023,
+      endYear: 2024,
+    },
+    ...overrides,
+  };
+}
+
 test("citation table labels graph source as citing paper", async () => {
   const { CitationTable } = await loadModule(
     "/src/features/citations/CitationsView.tsx",
@@ -2188,6 +2218,349 @@ test("direction todos persist, deduplicate, remove, and clear", async () => {
   assert.deepEqual(loadDirectionTodos(), []);
 
   delete globalThis.window;
+});
+
+test("direction todos migrate schema v1 to v2 without losing items", async () => {
+  const values = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+  };
+
+  const {
+    DIRECTION_TODO_LEGACY_STORAGE_KEY,
+    DIRECTION_TODO_STORAGE_KEY,
+    loadDirectionTodosState,
+  } = await loadModule("/src/lib/directionTodos.ts");
+  const legacy = legacyDirectionTodo();
+  values.set(
+    DIRECTION_TODO_LEGACY_STORAGE_KEY,
+    JSON.stringify([legacy]),
+  );
+
+  const result = loadDirectionTodosState();
+
+  assert.equal(result.todos.length, 1);
+  assert.equal(result.todos[0].title, legacy.title);
+  assert.equal(result.todos[0].status, "unread");
+  assert.equal(result.notice?.code, "migrated");
+  assert.match(result.notice?.message ?? "", /已.*迁移|已.*升级/);
+  const persisted = JSON.parse(values.get(DIRECTION_TODO_STORAGE_KEY));
+  assert.equal(persisted.version, 2);
+  assert.deepEqual(persisted.todos, result.todos);
+  assert.equal(values.has(DIRECTION_TODO_LEGACY_STORAGE_KEY), false);
+
+  delete globalThis.window;
+});
+
+test("direction todo storage rejects corrupt and invalid v2 payloads", async () => {
+  const values = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+  };
+  const {
+    DIRECTION_TODO_STORAGE_KEY,
+    loadDirectionTodosState,
+  } = await loadModule("/src/lib/directionTodos.ts");
+  const payloads = [
+    "{broken-json",
+    JSON.stringify({ version: 99, todos: [legacyDirectionTodo()] }),
+    JSON.stringify({ version: 2, todos: "not-an-array" }),
+    JSON.stringify({
+      version: 2,
+      todos: [{ ...legacyDirectionTodo(), status: "unknown" }],
+    }),
+    JSON.stringify({
+      version: 2,
+      todos: [
+        {
+          ...legacyDirectionTodo(),
+          status: "unread",
+          keywords: "not-an-array",
+        },
+      ],
+    }),
+  ];
+
+  for (const payload of payloads) {
+    values.set(DIRECTION_TODO_STORAGE_KEY, payload);
+    const result = loadDirectionTodosState();
+    assert.deepEqual(result.todos, []);
+    assert.equal(result.notice?.code, "invalid_data");
+    assert.match(result.notice?.message ?? "", /安全回退|空列表/);
+  }
+
+  delete globalThis.window;
+});
+
+test("direction todo status changes persist in schema v2", async () => {
+  const values = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+  };
+  const {
+    loadDirectionTodos,
+    saveDirectionTodos,
+    setDirectionTodoStatus,
+  } = await loadModule("/src/lib/directionTodos.ts");
+  const todo = { ...legacyDirectionTodo(), status: "unread" };
+  const changed = setDirectionTodoStatus(
+    [todo],
+    todo.id,
+    "reading",
+  );
+
+  assert.equal(changed[0].status, "reading");
+  saveDirectionTodos(changed);
+  assert.equal(loadDirectionTodos()[0].status, "reading");
+
+  delete globalThis.window;
+});
+
+test("direction todo search covers titles, topics, keywords, and papers", async () => {
+  const { filterDirectionTodos } = await loadModule(
+    "/src/lib/directionTodos.ts",
+  );
+  const first = {
+    ...legacyDirectionTodo(),
+    status: "unread",
+  };
+  const second = {
+    ...legacyDirectionTodo({
+      id: `${"b".repeat(32)}:bridging:observability`,
+      jobId: "b".repeat(32),
+      directionId: "bridging:observability",
+      title: "Observability 与 tracing",
+      directionType: "bridging",
+      keywords: ["observability", "tracing"],
+      query: {
+        topic: "software testing",
+        startYear: 2022,
+        endYear: 2026,
+      },
+      representativePapers: [
+        {
+          paperId: "paper-observability",
+          title: "Observability tracing study",
+          doi: null,
+          year: 2025,
+          source: ["openalex"],
+        },
+      ],
+    }),
+    status: "reading",
+  };
+
+  assert.deepEqual(
+    filterDirectionTodos([first, second], "observability").map(
+      (todo) => todo.id,
+    ),
+    [second.id],
+  );
+  assert.deepEqual(
+    filterDirectionTodos([first, second], "software testing").map(
+      (todo) => todo.id,
+    ),
+    [second.id],
+  );
+  assert.deepEqual(
+    filterDirectionTodos([first, second], "representative").map(
+      (todo) => todo.id,
+    ),
+    [first.id],
+  );
+  assert.equal(filterDirectionTodos([first, second], "   ").length, 2);
+});
+
+test("direction todos sort by added time and status deterministically", async () => {
+  const { sortDirectionTodos } = await loadModule(
+    "/src/lib/directionTodos.ts",
+  );
+  const oldest = {
+    ...legacyDirectionTodo({
+      id: `${"a".repeat(32)}:oldest`,
+      directionId: "oldest",
+      addedAt: "2026-12-11T08:00:00.000Z",
+    }),
+    status: "completed",
+  };
+  const newest = {
+    ...legacyDirectionTodo({
+      id: `${"a".repeat(32)}:newest`,
+      directionId: "newest",
+      addedAt: "2026-12-13T08:00:00.000Z",
+    }),
+    status: "reading",
+  };
+  const middle = {
+    ...legacyDirectionTodo({
+      id: `${"a".repeat(32)}:middle`,
+      directionId: "middle",
+      addedAt: "2026-12-12T08:00:00.000Z",
+    }),
+    status: "unread",
+  };
+
+  assert.deepEqual(
+    sortDirectionTodos([oldest, newest, middle], "added").map(
+      (todo) => todo.directionId,
+    ),
+    ["newest", "middle", "oldest"],
+  );
+  assert.deepEqual(
+    sortDirectionTodos([middle, oldest, newest], "status").map(
+      (todo) => todo.directionId,
+    ),
+    ["middle", "newest", "oldest"],
+  );
+});
+
+test("direction todo availability distinguishes expired jobs from network errors", async () => {
+  const {
+    directionTodoAvailabilityForError,
+    directionTodoAvailabilityLabel,
+  } = await loadModule("/src/lib/directionTodoAvailability.ts");
+
+  assert.equal(
+    directionTodoAvailabilityForError({
+      status: 404,
+      code: "job_not_found",
+    }),
+    "invalid",
+  );
+  assert.equal(
+    directionTodoAvailabilityForError({
+      status: 409,
+      code: "result_unavailable",
+    }),
+    "invalid",
+  );
+  assert.equal(
+    directionTodoAvailabilityForError({
+      status: 0,
+      code: "network_error",
+    }),
+    "unverified",
+  );
+  assert.equal(
+    directionTodoAvailabilityLabel("invalid"),
+    "原分析已失效",
+  );
+});
+
+test("direction todo delete has a five-second undo window", async () => {
+  const {
+    DIRECTION_TODO_UNDO_WINDOW_MS,
+    canUndoDirectionTodo,
+    createDirectionTodoUndo,
+    restoreDirectionTodo,
+  } = await loadModule("/src/lib/directionTodos.ts");
+  const todo = {
+    ...legacyDirectionTodo(),
+    status: "reading",
+  };
+  const undo = createDirectionTodoUndo(todo, 1_000);
+  const remaining = [...restoreDirectionTodo([], todo)];
+
+  assert.equal(DIRECTION_TODO_UNDO_WINDOW_MS, 5_000);
+  assert.equal(canUndoDirectionTodo(undo, 5_999), true);
+  assert.equal(canUndoDirectionTodo(undo, 6_000), false);
+  assert.deepEqual(remaining, [todo]);
+});
+
+test("direction todos export Markdown with status, query, keywords, and papers", async () => {
+  const { directionTodosToMarkdown } = await loadModule(
+    "/src/lib/directionTodos.ts",
+  );
+  const todo = {
+    ...legacyDirectionTodo(),
+    status: "completed",
+  };
+  const markdown = directionTodosToMarkdown(
+    [todo],
+    "2026-12-14T10:00:00.000Z",
+  );
+
+  assert.match(markdown, /^# 方向待办/m);
+  assert.match(markdown, /- 状态：已完成/);
+  assert.match(markdown, /来源查询：reliability · 2023–2024/);
+  assert.match(markdown, /关键词：alpha、beta/);
+  assert.match(markdown, /Representative reliability study/);
+});
+
+test("direction todo panel exposes search, status, sorting, export, and invalid fallback", async () => {
+  const { DirectionTodoPanel } = await loadModule(
+    "/src/features/todos/DirectionTodoPanel.tsx",
+  );
+  const todo = {
+    ...legacyDirectionTodo(),
+    status: "unread",
+  };
+  const markup = render(
+    React.createElement(DirectionTodoPanel, {
+      todos: [todo],
+      availabilityByJobId: {
+        [todo.jobId]: "invalid",
+      },
+      storageNotice: {
+        code: "invalid_data",
+        message: "待办数据格式异常，已安全回退为空列表。",
+      },
+      currentUrl: "https://example.test/?job=stale&view=overview",
+      onClose: () => {},
+      onRemove: () => {},
+      onRestore: () => {},
+      onClear: () => {},
+      onStatusChange: () => {},
+      onGoToDirections: () => {},
+      onRetryAvailability: () => {},
+    }),
+  );
+
+  assert.match(markup, /搜索待办/);
+  assert.match(markup, /加入时间/);
+  assert.match(markup, />状态</);
+  assert.match(markup, /导出 Markdown/);
+  assert.match(markup, /待办数据格式异常/);
+  assert.match(markup, /原分析已失效/);
+  assert.match(markup, /复制关键词/);
+  assert.doesNotMatch(markup, /打开原分析/);
+  assert.doesNotMatch(markup, /查看论文范围/);
+  assert.match(markup, /role="list"/);
+  assert.match(markup, /tabindex="0"/);
+});
+
+test("empty direction todo panel routes users to the directions view", async () => {
+  const { DirectionTodoPanel } = await loadModule(
+    "/src/features/todos/DirectionTodoPanel.tsx",
+  );
+  const markup = render(
+    React.createElement(DirectionTodoPanel, {
+      todos: [],
+      availabilityByJobId: {},
+      currentUrl: "https://example.test/",
+      onClose: () => {},
+      onRemove: () => {},
+      onRestore: () => {},
+      onClear: () => {},
+      onStatusChange: () => {},
+      onGoToDirections: () => {},
+      onRetryAvailability: () => {},
+    }),
+  );
+
+  assert.match(markup, /前往方向页/);
 });
 
 test("direction relevance ranks scoped papers and removes duplicate DOIs", async () => {
