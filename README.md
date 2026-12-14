@@ -1,245 +1,140 @@
 # 文脉 / Research Atlas
 
-基于多源学术 API 的文献趋势分析与选题辅助平台。系统从 Crossref、OpenAlex 和 arXiv 获取论文，统一去重和分析，并用可追溯证据展示来源状态、年度趋势、关键词、引用关系、核心论文与候选选题线索。
+[用户手册](doc/USER_GUIDE.md) · [5 分钟演示脚本](doc/DEMO_SCRIPT.md) · [项目当前状态](doc/PROJECT_STATUS.md)
 
-## 当前状态
+文脉把分散在 Crossref、OpenAlex 和 arXiv 的学术记录整理成一条可核查的研究脉络，帮助本科生和研究生快速判断一个方向是否活跃、由哪些关键词和论文支撑、下一步值得读什么。
 
-当前阶段、批次和验证数字以 [项目当前状态](doc/PROJECT_STATUS.md) 为准。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
+它解决的不是“替人直接写论文”，而是检索之后最难核查的那一步：把多源论文统一、去重、分析，并让趋势、引用和候选方向都能回到真实来源与代表论文。
 
-- 三源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
-- 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
-- 新兴、交叉和基础三类方向推荐，附带趋势/中心性/引用证据、代表论文和相关论文理由；
-- 相关论文按方向关键词、图邻接、引用支持、年份和元数据完整度稳定排序，排除代表论文与重复 DOI；
-- 方向卡片可展开证据与论文，并可一键收敛到论文视图的当前方向范围；
-- 论文默认显示 20 条并支持每页 20/50/100、关键词默认 30 条、引用边默认 12 条、核心论文默认 6 条；所有受控列表显示“当前显示 X / 共 Y”并提供加载更多；
-- 方向卡片支持加入浏览器本地待办，保存 `jobId`、方向、类型、关键词、代表论文、加入时间和来源查询；待办面板支持刷新恢复、去重、移除、清空、打开原分析与跳转论文范围；
-- 从方向进入论文范围时默认按“与当前方向相关度”稳定排序，展示匹配关键词、匹配理由和 0–1 相对分数；无方向范围时该排序禁用并说明原因；
-- FastAPI JSON API、后台任务、逐源进度、取消、超时、结果恢复和报告下载；
-- React + TypeScript + Vite + Tailwind CSS + Recharts 科研工作台；
-- 离线 demo、最近查询、六类分析视图、论文详情抽屉和 Markdown/CSV 导出；
-- 论文支持选择导出 BibTeX、详情复制 GB/T 7714 引用；移动端支持触底自动加载、无 observer 手动降级和触摸下拉刷新；
-- 受限网络结构化错误 `network_restricted`，前端提供普通 PowerShell 与离线 demo 恢复路径；
-- `web.jobs` 公共导入兼容，内部拆分为任务模型、持久化、执行器和生命周期编排；
-- ASGI lifespan 启动恢复、孤儿结果清理、30 天/100 条终态任务保留上限；
-- 刷新后恢复活跃任务，新建检索前取消旧任务，最近查询可恢复任务结果；
-- 单一 canonical `graphs` 结果字段，论文默认最多 500 条、关键词默认最多 200 条；citations/authors/venues/graphs 只引用已返回论文，并返回独立上限与完整总数；
-- `fetched_count`、`quality_retained_count`、`deduplicated_count` 在任务、结果、概览和 CSV 中统一口径；
-- 强制刷新、可配置总超时和质量门开关；
-- 论文作者为空时省略作者行，详情只提示一次；列表显示紧凑元数据完整度；
-- 论文清单支持年份、来源、最低被引、完整度筛选和稳定排序，并提供当前结果内的作者/期刊排行；
-- 部分来源失败时可只重试失败来源，并合并父任务已成功结果；完整快照缺失时明确返回 409，不退化为公开 500 篇结果；
-- 重试完成后来源健康、来源 CSV 和结果摘要都使用合并后的全部来源，并明确标注“本次仅重试 X”；
-- `job/view` 分享链接可恢复任务和当前分析视图，图表与来源支持当前可见数据 CSV；
-- 高级设置可显式包含低质量记录，默认仍由质量门过滤；开启后显示后端 `quality_flags`；
-- 作者疑似链接使用候选桶与协作式 deadline/cancel，2,000/5,000 作者实测约 0.022/0.059 秒；同名未确定身份聚合为待核验组；
-- 三源共享绝对 deadline，分页、重试和退避前统一检查；轮询、结果加载、分享恢复和下载失败分别重试；
-- 单个来源触发绝对 deadline 时只把该来源标为 `timed_out`，已成功来源仍生成部分结果并可独立重试；
-- 前后端 CSV 对公式起始字符做安全处理，390px SVG 网络节点具有至少 40×40px 透明命中区；
-- 六类视图 ID、任务状态判断和工作区错误映射均只有一个前端入口；
-- 失败来源在任务进度和结果 JSON 中统一保留 `error_code`；
-- 假 fetcher 验收服务硬禁用 8000/5173，默认使用 8043；占用检测、`runtime=acceptance` 身份和浏览器目标守卫共同阻止其冒充正式后端；
-- `/api/health` 区分 `production/acceptance`；正式启动只复用 `runtime` 属性存在且严格等于 `production`、版本完全匹配的服务；
-- `/api/capabilities` 只返回 Crossref、OpenAlex、arXiv 三个实际注册执行器；
-- OpenAlex 支持服务端 `OPENALEX_MAILTO` 礼貌池和稳定 User-Agent；能力接口只返回是否配置，不返回邮箱；
-- 三源启动按 250ms 错峰，避免同一时刻争抢限流额度；429 来源统一保留 `rate_limited` 与 `retryable=true`；
-- 429 限流统一返回 `error_code=rate_limited` 与可重试状态，前端显示中文恢复提示；
-- `start.ps1` 默认生产模式，自动发现缺失或过期的前端构建并健康检查；正式入口只有 `http://127.0.0.1:8000`；
-- 六视图 Tab 在所有宽度保持单行，窄屏使用容器内横向滚动；来源健康使用容器查询折叠，不裁切名称与状态；
-- 来源健康显式显示三源状态，并紧凑提示 OpenAlex mailto 配置；
-- Semantic Scholar 已从活动检索移除；旧任务中的该来源只显示为“已停用来源（历史记录）”，不会重新请求或出现在失败来源重试中；
-- 部分来源完成使用独立文案，`rate_limited` 显示“上游限流，稍后可重试”，只有无可用结果的终态失败显示“检索失败”；
-- 公开结果前 500 篇窗口会重算 venue `paper_count` 与平均被引；代表论文全部被截断的方向卡片会移除并重建 readiness；
-- 方向引用证据只统计代表论文之间的引用边；缺失 `/assets/*` 返回 404，不再回退成 200 HTML；
-- 失败来源重试快照不再持久化完整 `raw`/`source_records`，保留分析所需字段并避免磁盘膨胀；
-- 1024×768、1160×800、1280×800、1440×900、768×1024、390×844 已完成六视图与布局矩阵，记录见 `doc/FINAL_ACCEPTANCE.md`。
+## 核心能力
+
+- 三源并行检索、统一论文模型、质量门、保守去重和来源追踪。
+- 年度趋势、新兴关键词、关键词共现、引用网络与核心论文。
+- 新兴、交叉、基础三类方向线索，附证据、代表论文和相关论文理由。
+- 方向进入论文范围、可解释相关度排序、浏览器本地待办 v2。
+- 论文筛选与详情、批量 BibTeX、单篇 GB/T 7714-2015 引用复制。
+- Markdown/CSV 报告、各分析视图 CSV、带当前视图的分享链接。
+- 移动端触底加载、无 observer 手动降级和触摸下拉刷新。
+- 离线 demo；断网时仍可完成主要功能演示。
+
+## 六个分析视图
+
+| 视图 | 适合回答的问题 |
+|---|---|
+| 概览 | 当前结果有多少论文、来源是否健康、核心论文是什么？ |
+| 趋势 | 年度产出如何变化，哪些窗口数据不足？ |
+| 关键词 | 哪些词在增长，共现关系和中心性如何？ |
+| 引用 | 当前样本内有哪些可核查的引用边和未匹配记录？ |
+| 选题 | 哪些方向具有新兴、交叉或基础证据，相关论文是什么？ |
+| 论文 | 如何筛选、阅读、勾选导出和复制标准引用？ |
 
 ## 技术架构
 
 ```text
-React 工作台
-    │  /api
-    ▼
-FastAPI + 后台任务
-    │
-    ▼
-三源 Adapter → 归一化 → 去重 → 分析 → JSON / Markdown / CSV
+React + TypeScript 工作台
+          │  /api
+          ▼
+FastAPI + 后台任务 + 单端口静态服务
+          │
+          ▼
+Crossref / OpenAlex / arXiv
+          │
+          ▼
+统一模型 → 质量门 → 去重 → 分析 → JSON / Markdown / CSV
 ```
 
-- Python 3.11+
-- FastAPI + Uvicorn
-- React 19 + TypeScript
-- Vite 8 + Tailwind CSS 4
-- Recharts 3
-- lucide-react
+- 前端：React、TypeScript、Vite、Tailwind CSS、Recharts。
+- 后端：Python、FastAPI、Uvicorn、后台任务和本地结果持久化。
+- 数据：Crossref、OpenAlex、arXiv 三个活动来源；Semantic Scholar 不参与新检索。
+- 交付：`http://127.0.0.1:8000` 同时服务 React 构建产物和 `/api`，不需要另开前端端口。
 
-## 目录
+## 三步启动
 
-```text
-云端api选题/
-├── AGENT.md
-├── PRODUCT.md
-├── DESIGN.md
-├── README.md
-├── doc/
-│   ├── PROJECT_STATUS.md
-│   ├── FINAL_ACCEPTANCE.md
-│   ├── DEVELOPMENT_WORKFLOW.md
-│   ├── DOC_INDEX.md
-│   ├── CHANGELOG.md
-│   ├── SKILL_EXECUTION_GUIDE.md
-│   └── archive/
-└── code/
-    ├── start.ps1
-    ├── start-backend.ps1
-    ├── app.py
-    ├── requirements.txt
-    ├── frontend/
-    ├── web/
-    │   ├── job_models.py
-    │   ├── job_store.py
-    │   ├── job_runner.py
-    │   └── jobs.py
-    ├── src/
-    └── tests/
-```
+### 1. 准备环境
 
-## 快速启动
+安装 Python 3.11+、Node.js 22+ 和 npm。PowerShell 是推荐终端。
 
-首次安装：
+### 2. 安装依赖
 
 ```powershell
-cd code
+cd "F:\vscode code\毕业设计\云端api选题\code"
 python -m pip install -r requirements.txt
 cd frontend
 npm ci
 cd ..
 ```
 
-正式运行（默认单端口生产模式）：
+### 3. 启动并打开
 
 ```powershell
-cd code
+cd "F:\vscode code\毕业设计\云端api选题\code"
 $env:OPENALEX_MAILTO = "your-contact@example.com"
-# 当前 Windows 系统代理路径可能触发 OpenAlex 429；按需绕过学术 API 代理
 $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 .\start.ps1 -SkipInstall
 ```
 
-配置值只从服务端环境读取，不写入日志、公开 API 响应或前端。不要把真实邮箱或 Key 提交到仓库。
+浏览器打开 <http://127.0.0.1:8000>。健康检查可访问 <http://127.0.0.1:8000/api/health>。
 
-脚本行为：
-
-- 检查 `frontend/src`、Vite/TypeScript 配置与锁文件是否比 `web/static/dist/index.html` 更新；
-- 构建缺失或过期时自动执行 `npm run build`；
-- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-32/production`；
-- 根路径、SPA 深链和 `/assets/*` 都由 FastAPI 返回，未知 `/api/*` 仍返回 JSON 404；
-- 最终唯一入口：`http://127.0.0.1:8000`。
-
-开发模式（非最终入口）：
-
-```powershell
-cd code
-.\start.ps1 -Dev -SkipInstall
-```
-
-- Vite：`http://127.0.0.1:5173`，仅供本地热更新；
-- 最终入口仍以构建后的 `http://127.0.0.1:8000` 为准；
-- `-StopBackendOnExit` 只用于 `-Dev`，控制开发会话退出时是否停止后端。
-
-只启动后端：
-
-```powershell
-cd code
-.\start-backend.ps1
-```
-
-兼容旧命令；默认脚本已等同于生产构建并服务：
-
-```powershell
-cd code
-.\start.ps1 -ServeBuilt -Build
-```
-
-最终只打开 `http://127.0.0.1:8000`。
+`OPENALEX_MAILTO` 可选。若系统代理导致学术 API 受限，可先保留 `NO_PROXY`；不要把真实邮箱或密钥提交到仓库。
 
 ## 离线演示
 
-工作台中的“打开离线演示”调用 `POST /api/demo`，使用仓库内 fixture 完成去重、趋势、图谱、选题和报告生成，不访问外部学术 API。断网、答辩彩排和接口回归都可用。
+在首页右侧点击“打开离线演示”。系统使用仓库内 fixture 完成任务、去重、趋势、图谱、方向推荐和报告生成，不访问外部学术 API。
 
-## 真实联网状态
+离线任务会显示“离线演示数据”标识。它适合断网、答辩彩排和界面回归，但不能替代真实三源检索证据。
 
-2026-12-13 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 20 条），任务 `31d22e832be6446b850123879f72b7fe` 为 `completed`：
+## 手机与内网访问
 
-- Crossref：成功 20 条；
-- OpenAlex：成功 20 条；
-- arXiv：成功 20 条；
-- 60 条记录去重后 48 篇，三源均成功；
-- 论文清单首屏显示 20/48，点击“加载更多 20 条”和切换到每页 50 条均通过；
-- 关键词共 200 条，默认显示 30，点击“加载更多 30 条”通过；
-- 核心论文默认显示 6/48；真实引用图为 5 个节点、3 条边，因此本轮真实样本未触发引用表 12 条以上的加载更多，组件与 18 条边夹具契约已覆盖；
-- 真实样本生成 6 个方向，覆盖 `emerging`、`bridging`、`foundational`，相关论文 30 条；
-- 方向进入论文后默认选中“与当前方向相关度”，页面显示匹配关键词、匹配理由和 `0.xx` 相对分数；390px 无横向溢出。
+界面已按 `390×844` 等移动视口验收，手机可使用触底加载和下拉刷新。
 
-验证设置 `NO_PROXY` 绕过系统代理后，Crossref、OpenAlex 和 arXiv 均返回 200。响应、来源健康、图表和页面正文均不再出现 Semantic Scholar 行或对应 429；OpenAlex mailto 仍保留为可选礼貌池配置。
-
-真实浏览器证据：
-
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32-live\
-```
-
-## 验证
+正式 `start.ps1` 默认只监听 `127.0.0.1`，因此同一局域网内的手机不能直接访问。若必须在可信内网临时演示，可先构建前端，再由同一台电脑显式监听全部网卡：
 
 ```powershell
-cd code/frontend
-npm ci
-npm test
-npm run typecheck
+cd "F:\vscode code\毕业设计\云端api选题\code\frontend"
 npm run build
-
 cd ..
-python -m pytest
-python -m compileall src web app.py
-
-cd ..
-git diff --check
+python -m uvicorn web.app:app --host 0.0.0.0 --port 8000
 ```
 
-当前验证结果：`npm test` 69 passed、TypeScript 检查通过、生产构建通过、完整 pytest `577 passed`、编译通过。
+随后用 `ipconfig` 查本机 IPv4，在手机打开 `http://<本机IPv4>:8000`，并按需允许 Windows 防火墙 TCP 8000 入站。项目没有账号和权限系统，只应在可信局域网短时使用。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.32.0`，FastAPI 健康版本 `batch-32`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+## 常见问题
 
-单端口生产验收：
+### 为什么结果显示“部分来源完成”？
 
-```powershell
-cd code/frontend
-$env:WENMAI_HEADLESS='true'
-npm run acceptance:batch32
-```
+成功来源会继续生成可用结果，失败来源保留结构化错误。打开来源健康查看原因；限流或瞬时失败可点击“重试失败来源”，系统只重试失败来源。
 
-证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32\`。
+### 为什么某个来源是 0 条？
 
-真实浏览器检索可复验：
+可能是空结果、质量门过滤、限流、超时或网络策略限制。不要把它统一理解为“没有论文”，应查看来源状态、过滤计数和错误码。
 
-```powershell
-cd code/frontend
-$env:WENMAI_HEADLESS='true'
-npm run acceptance:live-search
-```
+### 断网还能演示吗？
 
-## 文档
+可以。点击“打开离线演示”，六视图、方向、论文详情、导出与移动端交互仍可展示；真实 API 状态需在联网环境复核。
 
-- [项目当前状态](doc/PROJECT_STATUS.md)
-- [最终验收记录](doc/FINAL_ACCEPTANCE.md)
-- [文档索引](doc/DOC_INDEX.md)
-- [开发工作流](doc/DEVELOPMENT_WORKFLOW.md)
-- [文档结构变更](doc/CHANGELOG.md)
-- [技能执行指南](doc/SKILL_EXECUTION_GUIDE.md)
-- [Batch 1-32 执行历史](doc/archive/history/BATCH_STATUS.md)
-- [Batch 18-31 最终验收历史](doc/archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)
-- [历史代码审计](doc/archive/audit/CODE_AUDIT.md)
-- [产品定义](PRODUCT.md)
-- [设计系统](DESIGN.md)
-- [代码与 API 说明](code/README.md)
+### 待办保存在哪里？
+
+方向待办只保存在当前浏览器 `localStorage`，不上传服务器。更换浏览器、设备或清理站点数据后不会自动同步。
+
+### 为什么 GB/T 引用缺少卷、期或页码？
+
+系统只输出统一论文模型中真实存在的字段。上游没有提供卷、期、页码或出版社时，不会推测或补造。
+
+### 为什么手机打不开电脑上的页面？
+
+默认服务只绑定本机回环地址。请先确认电脑和手机在同一可信网络，再按“手机与内网访问”临时监听 `0.0.0.0`，并检查防火墙与端口占用。
+
+## 文档导航
+
+| 文档 | 用途 |
+|---|---|
+| [用户手册](doc/USER_GUIDE.md) | 从启动到六视图、导出、待办、移动端与排错的逐步操作 |
+| [5 分钟演示脚本](doc/DEMO_SCRIPT.md) | 答辩现场的时间、点击路径和可见结果 |
+| [项目当前状态](doc/PROJECT_STATUS.md) | 当前阶段、批次、测试和交接事实 |
+| [最终验收记录](doc/FINAL_ACCEPTANCE.md) | 任务号、证据目录、视口矩阵和验收边界 |
+| [代码与 API 说明](code/README.md) | 模块、接口、数据契约和运行入口 |
+| [设计系统](DESIGN.md) | 视觉、交互和可访问性规范 |
+| [产品定义](PRODUCT.md) | 用户、价值、成功标准和明确非目标 |
+| [文档索引](doc/DOC_INDEX.md) | 活动文档、职责和归档入口 |
 
 仓库：<https://github.com/jeglag123/graduate>

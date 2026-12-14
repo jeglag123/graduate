@@ -4,13 +4,46 @@
 
 **当前阶段：** 阶段 A - 项目收尾
 
-**当前批次：** A4 引用导出与移动端工作流（完成）
+**当前批次：** A5 介绍与使用说明（完成）
 
-**基线提交：** `7e1ed4c test: complete A3 quality and browser audit`
+**基线提交：** `9576732 feat: add A4 citation and mobile workflows`
 
 **当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流；API/前端版本仍为 `batch-32` / `0.32.0`，活动来源不变。
 
-## 0. A4 当前任务与改前基线
+## 0. A5 当前任务与改前基线
+
+A5 只完成对外介绍、用户操作手册、5 分钟答辩演示脚本和相应文档索引/验收记录；不修改产品功能、不新增 UI、不启动 A6、不创建论文。
+
+2026-12-14 在干净工作树 `9576732` 上执行，分支为 `main...origin/main [ahead 13]`：
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 | 26.82 s |
+| `npm test` | 90 passed，0 failed | 1.59 s |
+| `npm run typecheck` | exit 0 | 0.52 s |
+| `npm run build` | exit 0，2925 modules；构建后无额外跟踪改动 | 1.09 s |
+| `python -m compileall src web app.py` | exit 0 | 0.17 s |
+| `git diff --check` | exit 0，仅既有 `.gitkeep` LF/CRLF 提示 | 0.13 s |
+
+### A5 改后验证
+
+| 命令或检查 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 | 27.80 s |
+| `npm test` | 90 passed，0 failed | 2.05 s |
+| `npm run typecheck` | exit 0 | 0.62 s |
+| `npm run build` | exit 0，2925 modules；构建后无额外跟踪文件 | 1.20 s |
+| `python -m compileall src web app.py` | exit 0 | 0.11 s |
+| `git diff --check` | exit 0，仅文本 LF/CRLF 提示 | 0.12 s |
+| README 行数 | 97 行，满足 ≤200 | — |
+| 活动 Markdown 本地链接 | 81 条，失效 0 | — |
+| 用户手册图片 | 15 处引用，缺失 0；14 个固定 PNG 资产哈希唯一 | — |
+| 用户手册章节 | 12 个编号章节全部至少 1 张截图 | — |
+| 演示脚本 | 12 个时间片合计 300 秒 | — |
+
+本批只修改文档与截图资产，没有修改产品代码、测试契约、archive 或论文目录。
+
+## 1. A4 任务与改前基线
 
 A4 只完成结果页批量导出 BibTeX、论文详情复制 GB/T 7714 引用，以及移动端触底加载与下拉刷新。桌面分页、方向论文范围、相关度排序、活动三源和 A2 待办业务保持不变。
 
@@ -69,7 +102,7 @@ A4 证据：
 - `C:\Users\JJ\.codex\visualizations\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945fd\a4\a4-acceptance-report.json`
 - `...\a4-regression\batch32-single-port-report.json`
 
-## 1. A3 当前任务与改前基线
+## 2. A3 当前任务与改前基线
 
 A3 只执行最终验收矩阵、真实三源检索、六档视口浏览器审计和异常路径实测；只修复本批实测且可复现的缺陷，不启动 A4，不恢复 Semantic Scholar。
 
@@ -104,7 +137,7 @@ A3 主要证据：
 - 8043 异常专项通过 `network_restricted`、单源 429 与成功重试、全源限流、空结果、超时、取消和静态资源 404，7 张截图，console error 0。
 - A2 待办任务 `45fd731f0a2e42d7aa235e40280415f6` 继续通过；仅有故意失效 job 触发的 2 条预期 404 资源日志。
 
-## 2. A2 任务与改前基线
+## 3. A2 任务与改前基线
 
 A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和可访问性，不改变方向推荐、相关论文排序、检索、报告导出等 A2 外功能。
 
@@ -136,7 +169,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 - A2 专项 390×844：`pageScrollWidth=390`，面板范围 `0–390px`，页面 console error 0；仅记录 2 条由故意失效 job `ffffffffffffffffffffffffffffffff` 触发的预期 404 资源日志。
 - 既有 Batch 32 单端口回归任务 `bc44408538184f838064bb86143f7a53`：六档视口 × 六视图 36 项通过，7 张截图，console error 0。
 
-## 3. A1 基线
+## 4. A1 基线
 
 在干净工作树 `2e2e475` 上执行。分支为 `main...origin/main [ahead 9]`。
 
@@ -151,7 +184,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 基线构建后 `git status --short --branch` 仅有 `## main...origin/main [ahead 9]`。
 
-## 4. A1 改后验证
+## 5. A1 改后验证
 
 | 检查项 | 改后结果 | 结论 |
 |---|---|---|
@@ -170,7 +203,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 | `RESUME_CHECKPOINT.md` | 已删除 | 事实映射完整 |
 | 内容级事实校验 | 7 份逐字未变，5 份仅路径替换；13 个任务号、66 个提交 token、7 个论文章节全部存活 | 失败 0 |
 
-## 5. 当前交付状态
+## 6. 当前交付状态
 
 - React + FastAPI 单端口工作台是正式交付入口：`http://127.0.0.1:8000`。
 - 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
@@ -179,7 +212,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 - 当前验收任务号、真实三源结果、六视口矩阵、截图证据和边界只写在 [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md)。
 - 正式入口、代码模块、实体/API/数据流契约和测试命令见 [code/README.md](../code/README.md)。
 
-## 6. A1 事实迁移映射
+## 7. A1 事实迁移映射
 
 | 原文件 | 新位置或处理 | 独有事实的幸存落点 |
 |---|---|---|
@@ -200,7 +233,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 归档正文保持原内容。除移动产生的路径修正和 `FINAL_ACCEPTANCE` 拆分说明外，不改写历史结论。
 
-## 7. 事实冲突与处理
+## 8. 事实冲突与处理
 
 | 冲突或漂移 | 权威来源 | A1 处理 |
 |---|---|---|
@@ -212,7 +245,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 | `CODE_AUDIT.md` 含多个历史测试数字和旧四源表述 | 当前源码和 A1 测试 | 只迁移长期有效的模块边界；历史数字随归档保留 |
 | 2026-12-11 复审写四源和 457 tests | 历史基线 | 明确归档为历史，不作为当前三源运行事实 |
 
-## 8. 文档状态源职责
+## 9. 文档状态源职责
 
 - 项目规则：根 `AGENT.md`
 - 阶段 A 当前状态：本文件
@@ -224,7 +257,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 - 历史批次和早期验收：`doc/archive/history/`
 - 阶段 B 论文状态：`thesis/plan/STATE.md`，由 B0 创建
 
-## 9. 恢复顺序
+## 10. 恢复顺序
 
 1. 运行 `git status --short --branch` 和 `git log -5 --oneline --decorate`，确认 A4 本地提交存在且工作树干净。
 2. 读取根 `AGENT.md`、本文件、`doc/DOC_INDEX.md` 和调度员下发的当前任务卡。
@@ -234,7 +267,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 正式入口、环境变量、代码模块、API、数据契约、测试和验收命令统一见 [code/README.md](../code/README.md)。
 
-## 10. A2 执行状态
+## 11. A2 执行状态
 
 **状态：** 完成；本批已创建单次本地提交，未 push。
 
@@ -248,7 +281,7 @@ $env:WENMAI_HEADLESS = "true"
 npm run acceptance:a2-todos
 ```
 
-## 11. A1 交接块
+## 12. A1 交接块
 
 **完成项：** 12 份历史文档已归档；`FINAL_ACCEPTANCE.md` 已拆分并收敛；`CODE_AUDIT.md` 与数据规范中的长期有效事实已并入 `code/README.md`；`RESUME_CHECKPOINT.md` 事实已迁移并删除；`DOC_INDEX.md`、`CHANGELOG.md`、根 README、AGENT 和开发工作流的受影响路径与职责已收口；完整测试、构建、编译和链接/路径扫描通过；本批以 `docs: consolidate A1 documentation set` 完成单次本地提交，不 push。
 
@@ -258,7 +291,7 @@ npm run acceptance:a2-todos
 
 **下一批前提：** A1 本地提交和提交后干净状态确认完成，且未 push；再由调度员启动 A2。
 
-## 12. A2 交接块
+## 13. A2 交接块
 
 **完成项：** 待办持久化升级为带 `version: 2` 的信封结构；v1 数组自动迁移并保留事项；损坏数据回退为空列表且给出中文提示；状态、搜索、两种排序、Markdown 导出、五秒撤销、清空确认、失效卡、离线校验回退、键盘操作、空态入口、移动安全区和焦点/滚动行为均完成并有自动化证据；正式 8000 demo 专项与既有 36 项浏览器矩阵通过；本批以 `feat: upgrade direction todos to schema v2` 完成单次本地提交，不 push。
 
@@ -268,7 +301,7 @@ npm run acceptance:a2-todos
 
 **下一批前提：** A2 本地提交和提交后干净工作树确认完成，且未 push；调度员再启动 A3。
 
-## 13. A3 执行状态
+## 14. A3 执行状态
 
 **状态：** 完成；本批创建单次本地提交，不 push。
 
@@ -300,7 +333,7 @@ npm run acceptance:a3-live-success
 
 A3 没有修改 archive，没有恢复 Semantic Scholar，没有启动 A4，也没有创建独立 Reviewer。
 
-## 14. A3 交接块
+## 15. A3 交接块
 
 **完成项：** 真实 `software testing` 2021–2026 每源 20 条已完成；父任务首次 `partial` 与 arXiv 一次重试后的 `completed` 分开记录，最终三源成功、60 抓取、50 质量保留、48 篇去重、6 个方向、30 条相关论文。六档 × 六视图及三扩展面板、焦点与触控检查通过；断网、单源 429、全限流、空结果、超时、取消和静态 404 均有任务号、截图和报告。`390×844` 顶部品牌链接 `28×40px` 缺陷已按失败测试修复为 `40×40px`。改后 `pytest 577 passed`、`npm test 80 passed`，typecheck/build/compileall/diff check 通过，构建后无额外跟踪文件。文档、证据和本地提交已收口，不 push。
 
@@ -310,7 +343,7 @@ A3 没有修改 archive，没有恢复 Semantic Scholar，没有启动 A4，也�
 
 **下一批前提：** 确认 A3 组件提交 `test: complete A3 quality and browser audit` 位于 `4135936` 之后、工作树干净、未 push；调度员再启动 A4。A4 不得恢复 Semantic Scholar，不得改动本批 archive 或把 8043 纳入正式交付链路。
 
-## 15. A4 执行状态
+## 16. A4 执行状态
 
 **状态：** 完成；本批创建单次本地提交，不 push。
 
@@ -348,7 +381,7 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945f
 
 A4 没有启动 A5，没有恢复 Semantic Scholar，没有修改 A2 待办业务，没有创建独立 Reviewer。
 
-## 16. A4 交接块
+## 17. A4 交接块
 
 **完成项：** 批量 BibTeX、选择/job 隔离、稳定 citekey、真实 DOI/arXiv 字段、转义、GB/T 7714 单篇复制、Clipboard API 失败回退、移动触控加载、无 observer 手动降级、触摸下拉刷新、失败保留旧数据、防重复请求、ARIA live、390px 触控目标和详情/待办兼容均完成。后端统一 Paper 新增只读 `arxiv_id` 公共字段，归一化、去重合并、重试快照和公开序列化保持一致。改后 `pytest 580 passed`、`npm test 90 passed`，typecheck/build/compileall/diff check 通过；正式 8000 A4 专项与既有 60 项矩阵 console error 0。
 
@@ -357,3 +390,35 @@ A4 没有启动 A5，没有恢复 Semantic Scholar，没有修改 A2 待办业�
 **风险：** 下拉刷新只重新读取当前 job 已保存的公开结果，不会重新请求 Crossref、OpenAlex 或 arXiv；如需重新检索应走失败来源重试或新建检索。当前 Paper 公共模型没有卷、期、页码、出版社，GB/T 输出不会补造这些字段；会议/预印本类型基于已有 venue 与 arXiv 标识降级判断。选择状态只在当前论文视图生命周期内保存，不写入浏览器存储。真实验收使用 A3 既有 29 篇 `partial` 结果，因此专项展示的是部分完成结果，不是一次新的三源全成功检索。
 
 **下一批前提：** A4 本地提交 `feat: add A4 citation and mobile workflows` 存在，提交后工作树干净且未 push；调度员再启动 A5。A5 可直接复用 `bibtex.ts`、`gbtCitation.ts`、`clipboard.ts`、`pullToRefresh.ts` 和扩展后的 `useVisibleItems`，但不得把当前刷新解释为上游重新检索。
+
+## 18. A5 执行状态
+
+**状态：** 完成；本批创建单次本地提交，不 push。
+
+A5 已完成：
+
+- 根 `README.md` 重写为对外介绍，共 97 行；包含一句话定位与问题、核心能力、六视图、React/FastAPI/三源/单端口架构、三步启动、离线演示、手机/内网访问摘要、常见问题和文档导航。
+- 新增 `doc/USER_GUIDE.md`，按启动与入口、检索配置与三源、概览、趋势、关键词、引用、选题、论文/BibTeX/GB/T、方向待办 v2、导出分享、移动端和常见错误恢复共 12 节组织。
+- 用户手册 12 节均至少引用 1 张截图，共 15 处图片引用；固定复制 14 张 A3/A4 正式 8000 截图到 `doc/assets/user-guide/`，未重新造图。
+- 新增 `doc/DEMO_SCRIPT.md`，12 个时间片合计 300 秒，逐步列出“说什么 / 点什么 / 看什么”，覆盖部分失败来源、趋势、关键词图、引用、方向与待办、相关论文、BibTeX、GB/T 和移动端，并提供断网离线 demo 备用路径。
+- `README.md`、`USER_GUIDE.md`、`DEMO_SCRIPT.md` 已互链，并回链项目和最终验收状态。
+- `DOC_INDEX.md`、`CHANGELOG.md`、`FINAL_ACCEPTANCE.md` 和本文件已更新 A5 记录；`doc/archive/` 未修改。
+
+A5 截图来源：
+
+- A4 正式回归任务 `32f92561f4cc4918926e4c2b79b2130b`：`...\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945fd\a4-regression\`
+- A4 专项结果任务 `e101af87d25f488bb564e64e5cf41da0`：`...\2026\12\14\01a27351-6c86-7042-ad14-2abaad8945fd\a4\`
+- A3 真实部分完成父任务 `e101af87d25f488bb564e64e5cf41da0`：`...\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live\`
+- A3 真实重试后完成子任务 `7780d6e4db894ad0a50c99e77dc43df1`：`...\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live-success\`
+
+A5 没有启动 A6、创建论文、修改产品功能或新增 UI。
+
+## 19. A5 交接块
+
+**完成项：** 根 README 已收敛为 97 行对外介绍；用户手册 12 节和 14 张固定截图资产完成；5 分钟演示脚本合计 300 秒并覆盖全部指定界面与断网备用路径；文档互链、索引、变更日志、最终验收和状态记录已完成。改后 `pytest 580 passed`、`npm test 90 passed`，typecheck/build/compileall/diff check 通过；81 条活动 Markdown 本地链接失效 0，15 处手册图片引用缺失 0，构建后无额外跟踪文件。
+
+**未完成项：** 本批无。A6 尚未启动；A7 后的统一最终 Reviewer 仍未创建，本批不单独开 Reviewer。
+
+**风险：** 用户手册截图对应 2026-12-14 A3/A4 正式 8000 证据，若后续 UI 或操作词汇变化，必须同步截图和来源映射，不能继续沿用旧图冒充新功能。真实任务号受本地保留策略影响，答辩前需准备当前可读取的 completed/partial 任务，并保留离线 demo 兜底。内网访问说明要求人工监听 `0.0.0.0` 且没有账号系统，只能用于可信局域网短时演示。
+
+**下一批前提：** A5 本地提交 `docs: add A5 user guide and demo script` 存在，提交后工作树干净且未 push；调度员再启动 A6。A6 不得把本批截图或文档描述当成新的产品功能，也不得恢复 Semantic Scholar。

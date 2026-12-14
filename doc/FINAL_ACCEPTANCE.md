@@ -2,7 +2,7 @@
 
 **当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流
 
-**当前文档批次：** A4 引用导出与移动端工作流
+**当前文档批次：** A5 介绍与使用说明
 
 **更新日期：** 2026-12-14
 
@@ -127,7 +127,40 @@ $env:WENMAI_A4_JOB_ID = "<至少 21 篇公开论文的既有结果任务号>"
 npm run acceptance:a4
 ```
 
-## 6. 六档视口 × 六视图与扩展面板
+## 6. A5 介绍与使用说明
+
+A5 是文档交付批次，不改变产品功能、API、前端版本、活动来源或 A3/A4 产品验收结论。
+
+| 交付 | 结果 |
+|---|---|
+| 根 `README.md` | 97 行；包含定位、能力、六视图、架构、三步启动、离线演示、手机/内网摘要、FAQ 和导航 |
+| `doc/USER_GUIDE.md` | 12 个编号章节；启动、检索、六视图、论文/BibTeX/GB/T、待办 v2、导出分享、移动端与错误恢复顺序完整 |
+| 用户手册截图 | 12 节全部至少 1 张；共 15 处图片引用；`doc/assets/user-guide/` 固定 14 张 PNG |
+| `doc/DEMO_SCRIPT.md` | 12 个时间片合计 300 秒；每步包含说什么、点什么、看什么；含断网离线备用路径 |
+| 文档互链 | README、USER_GUIDE、DEMO_SCRIPT 和项目状态/最终验收入口可互相到达 |
+| 链接与图片扫描 | 活动 Markdown 本地链接失效 0；图片路径缺失 0；14 个截图资产 SHA-256 唯一 |
+
+截图只复用以下 A3/A4 正式 `http://127.0.0.1:8000` 证据：
+
+- A4 正式回归任务 `32f92561f4cc4918926e4c2b79b2130b`，目录 `...\01a27351-6c86-7042-ad14-2abaad8945fd\a4-regression\`。
+- A4 专项结果任务 `e101af87d25f488bb564e64e5cf41da0`，目录 `...\01a27351-6c86-7042-ad14-2abaad8945fd\a4\`。
+- A3 真实部分完成父任务 `e101af87d25f488bb564e64e5cf41da0`，目录 `...\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live\`。
+- A3 真实重试后完成子任务 `7780d6e4db894ad0a50c99e77dc43df1`，目录 `...\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live-success\`。
+
+A5 改后自动化：
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 | 27.80 s |
+| `npm test` | 90 passed，0 failed | 2.05 s |
+| `npm run typecheck` | exit 0 | 0.62 s |
+| `npm run build` | exit 0，2925 modules；构建后无额外跟踪文件 | 1.20 s |
+| `python -m compileall src web app.py` | exit 0 | 0.11 s |
+| `git diff --check` | exit 0，仅文本 LF/CRLF 提示 | 0.12 s |
+
+A5 没有修改 `code/`、`doc/archive/` 或 `thesis/`，没有启动 A6。
+
+## 7. 六档视口 × 六视图与扩展面板
 
 生产 8000 离线 demo 任务：`32f92561f4cc4918926e4c2b79b2130b`
 
@@ -159,7 +192,7 @@ npm run acceptance:a4
 
 `390×844` 的高级设置、六视图、详情抽屉和待办面板均为 `scrollWidth=documentElement.clientWidth=390`，无页面级横向滚动。
 
-## 7. 异常与边界路径
+## 8. 异常与边界路径
 
 隔离 8043 假 fetcher 报告：`a3-error-paths-report.json`
 
@@ -180,7 +213,7 @@ npm run acceptance:a4
 - 下载失败重试、轮询失败恢复、分享 URL 恢复、结果恢复失败重试和 409 重试冲突均在 40 张截图矩阵内通过。
 - 旧空 `result.sources` 回退任务来源由后端与前端契约覆盖。
 
-## 8. 浏览器与真实数据证据
+## 9. 浏览器与真实数据证据
 
 A3 生产扩展矩阵：
 
@@ -234,7 +267,7 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f0903
 - 假 fetcher 回归：40 张截图、46 项检查通过。
 - A2 待办任务 `45fd731f0a2e42d7aa235e40280415f6`：10 组检查、3 张截图、非预期 console error 0；另有 2 条故意失效 job 的预期 404 资源日志。
 
-## 9. 自动化改后基线
+## 10. 自动化改后基线
 
 2026-12-14 在 A4 工作树上执行：
 
@@ -247,7 +280,7 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f0903
 | `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 | 0.11 s |
 | `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
 
-## 10. 验证边界
+## 11. 验证边界
 
 - 真实检索首次 arXiv 受到 429，限流事实已保留；完整成功依赖一次失败来源重试和父任务快照合并。
 - 8043 异常路径由主题触发的假 fetcher 产生，用于验证错误分类和 UI，不代表真实上游当次状态。
