@@ -6,6 +6,7 @@ import os
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import requests
 
@@ -310,8 +311,12 @@ def _fetch_json_with_retries(
             )
             continue
         except requests.exceptions.RequestException as exc:
+            cause = _redact_openalex_contact(
+                str(exc).strip() or exc.__class__.__name__
+            )
             raise ApiRequestError(
-                "OpenAlex request failed before a response was received"
+                "OpenAlex request failed before a response was received: "
+                f"{cause}"
             ) from exc
 
         status_code = response.status_code
@@ -434,3 +439,14 @@ def _is_empty_openalex_payload(payload: Any) -> bool:
         return False
     results = payload.get("results")
     return isinstance(results, list) and not results
+
+
+def _redact_openalex_contact(message: str) -> str:
+    mailto = os.environ.get("OPENALEX_MAILTO", "").strip()
+    if not mailto:
+        return message
+    redacted = message.replace(mailto, "[已隐藏]")
+    encoded = quote(mailto, safe="")
+    if encoded != mailto:
+        redacted = redacted.replace(encoded, "[已隐藏]")
+    return redacted

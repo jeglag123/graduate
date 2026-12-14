@@ -6,9 +6,12 @@ import time
 from pathlib import Path
 
 import pytest
+import requests
 
-from src.apis import SourceFetchResult
+from src.apis import SourceFetchResult, fetch_openalex_papers
 from src.models import Paper
+from src.utils.cache import ResponseCache
+from src.utils.errors import ApiTimeoutError, RateLimitError
 from web.jobs import JobManager, PipelineRunner
 from web.schemas import SearchRequest
 
@@ -61,6 +64,14 @@ def restricted_network_fetcher(*_args, **_kwargs):
         "HTTPSConnectionPool(host='api.crossref.org', port=443): "
         "[WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。"
     )
+
+
+def api_timeout_fetcher(*_args, **_kwargs):
+    raise ApiTimeoutError("upstream request timed out after 1 attempt")
+
+
+def rate_limit_fetcher(*_args, **_kwargs):
+    raise RateLimitError("rate limit persisted after 1 attempt")
 
 
 def build_manager(tmp_path: Path, fetchers: dict, **kwargs) -> JobManager:
@@ -175,6 +186,7 @@ def test_all_sources_failed_marks_job_failed_without_a_result(tmp_path):
     job = wait_for_job(manager, created.job_id)
 
     assert job.status == "failed"
+    assert job.errors[-1]["message"] == "全部数据来源请求失败，未生成分析结果"
     assert all(source.status == "failed" for source in job.sources)
     assert manager.get_result(job.job_id) is None
     manager.shutdown()
@@ -203,6 +215,120 @@ def test_restricted_network_failure_is_structured_and_user_safe(tmp_path):
     source = job.sources[0].to_dict()
     assert source["error_code"] == "network_restricted"
     assert "WinError" not in (source["error"] or "")
+    manager.shutdown()
+
+
+def test_all_sources_api_timeout_marks_job_timed_out(tmp_path):
+    manager = build_manager(
+        tmp_path,
+        {"crossref": api_timeout_fetcher},
+    )
+    request = SearchRequest(
+        topic="upstream timeout",
+        start_year=2024,
+        end_year=2024,
+        sources=["crossref"],
+        limit_per_source=1,
+        timeout_seconds=2,
+    )
+
+    created = manager.create_search(request)
+    job = wait_for_job(manager, created.job_id)
+
+    assert job.status == "timed_out"
+    assert job.sources[0].status == "timed_out"
+    source = job.sources[0].to_dict()
+    assert source["error_code"] == "api_timeout"
+    assert manager.get_result(job.job_id) is None
+    manager.shutdown()
+
+
+def test_mixed_all_source_failures_keep_neutral_top_level_error(tmp_path):
+    manager = build_manager(
+        tmp_path,
+        {
+            "crossref": restricted_network_fetcher,
+            "openalex": rate_limit_fetcher,
+        },
+    )
+    request = SearchRequest(
+        topic="mixed failure",
+        start_year=2024,
+        end_year=2024,
+        sources=["crossref", "openalex"],
+        limit_per_source=1,
+        timeout_seconds=2,
+    )
+
+    created = manager.create_search(request)
+    job = wait_for_job(manager, created.job_id)
+
+    assert job.status == "failed"
+    assert job.errors[-1]["code"] == "job_failed"
+    assert {
+        source.source: source.error_code
+        for source in job.sources
+    } == {
+        "crossref": "network_restricted",
+        "openalex": "rate_limited",
+    }
+    manager.shutdown()
+
+
+def test_openalex_restricted_network_error_keeps_classification_and_redacts_mailto(
+    tmp_path,
+    monkeypatch,
+):
+    secret = "private-contact@example.test"
+    monkeypatch.setenv("OPENALEX_MAILTO", secret)
+
+    class FailingSession(requests.Session):
+        def get(self, url, *, params=None, timeout=None):
+            raise requests.ConnectionError(
+                f"connection blocked for {url}?mailto={secret} "
+                "[WinError 10013] 以一种访问权限不允许的方式做了一个"
+                "访问套接字的尝试。"
+            )
+
+    def openalex_fetcher(
+        topic,
+        start_year,
+        end_year,
+        limit,
+        **kwargs,
+    ):
+        return fetch_openalex_papers(
+            topic,
+            start_year,
+            end_year,
+            limit,
+            session=FailingSession(),
+            cache=ResponseCache(tmp_path / "openalex-cache"),
+            **kwargs,
+        )
+
+    manager = build_manager(
+        tmp_path,
+        {"openalex": openalex_fetcher},
+    )
+    request = SearchRequest(
+        topic="restricted openalex",
+        start_year=2024,
+        end_year=2024,
+        sources=["openalex"],
+        limit_per_source=1,
+        timeout_seconds=2,
+    )
+
+    created = manager.create_search(request)
+    job = wait_for_job(manager, created.job_id)
+
+    assert job.status == "failed"
+    assert job.errors[-1]["code"] == "network_restricted"
+    assert secret not in job.errors[-1]["message"]
+    source = job.sources[0].to_dict()
+    assert source["error_code"] == "network_restricted"
+    assert secret not in (source["error"] or "")
     manager.shutdown()
 
 

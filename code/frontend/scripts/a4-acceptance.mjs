@@ -9,6 +9,10 @@ import path from "node:path";
 
 import { chromium } from "playwright-core";
 
+import {
+  meetsMinimumTarget,
+} from "./acceptanceChecks.mjs";
+
 const BASE_URL = (
   process.env.WENMAI_PRODUCTION_URL ?? "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -437,28 +441,35 @@ async function verifyTouchTargetsAndLayout(page, viewportId) {
             element.textContent ||
             ""
           ).trim().slice(0, 80),
-          width: Math.round(box.width),
-          height: Math.round(box.height),
+          width: box.width,
+          height: box.height,
         };
       });
     return {
       viewportWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
-      undersized: controls.filter(
-        (item) => item.width < 40 || item.height < 40,
-      ),
+      controls,
     };
   });
   assert.ok(
     layout.scrollWidth <= layout.viewportWidth + 1,
     `${viewportId}: horizontal overflow`,
   );
-  assert.deepEqual(layout.undersized, []);
+  const undersized = layout.controls.filter(
+    (item) => !meetsMinimumTarget(item.width, item.height),
+  );
+  assert.deepEqual(undersized, []);
   return {
     viewportId,
     viewportWidth: layout.viewportWidth,
     scrollWidth: layout.scrollWidth,
-    undersized: 0,
+    undersized: undersized.length,
+    minimumWidth: Math.min(
+      ...layout.controls.map((item) => item.width),
+    ),
+    minimumHeight: Math.min(
+      ...layout.controls.map((item) => item.height),
+    ),
   };
 }
 

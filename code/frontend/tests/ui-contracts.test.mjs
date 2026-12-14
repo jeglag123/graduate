@@ -2693,6 +2693,8 @@ test("direction cards expose add-to-todo state", async () => {
   );
 
   assert.match(markup, /加入待办/);
+  assert.ok(markup.includes(direction.evidence.summary));
+  assert.doesNotMatch(markup, /line-clamp-3/);
   const addedMarkup = render(
     React.createElement(DirectionCard, {
       direction,
@@ -2875,6 +2877,42 @@ test("app shell exposes a persistent direction-todo entry", async () => {
   assert.match(markup, /打开方向待办/);
   assert.match(markup, />待办</);
   assert.match(markup, />2</);
+});
+
+test("mobile direction todo entry reserves a 40px touch target", async () => {
+  const { AppShell } = await loadModule(
+    "/src/components/layout/AppShell.tsx",
+  );
+  const markup = render(
+    React.createElement(
+      AppShell,
+      {
+        health: {
+          status: "online",
+          data: {
+            status: "ok",
+            service: "wenmai-api",
+            version: "batch-32",
+            runtime: "production",
+          },
+          refresh: () => {},
+        },
+        activeView: "overview",
+        analysisAvailable: true,
+        onSelectView: () => {},
+        onNewSearch: () => {},
+        todoCount: 2,
+        onOpenTodos: () => {},
+      },
+      React.createElement("div", null, "workspace"),
+    ),
+  );
+
+  const mobileTodoButton = markup.match(
+    /<button\b[^>]*data-testid="mobile-direction-todo"[^>]*>/,
+  );
+  assert.ok(mobileTodoButton);
+  assert.match(mobileTodoButton[0], /\bmin-w-10\b/);
 });
 
 test("mobile brand home link reserves a 40px touch target", async () => {

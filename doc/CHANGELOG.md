@@ -1,5 +1,16 @@
 # 文档结构变更记录
 
+## 2026-12-14 — A7 阶段 A 总验收与收尾
+
+- 更新 `doc/FINAL_ACCEPTANCE.md`，记录 A7 改前基线、真实三源部分失败与一次重试事实、六档浏览器、异常任务、正式入口、文档/安全/冗余检查、证据目录和统一审查门禁。
+- 更新 `doc/PROJECT_STATUS.md`，记录 A7 实测触控缺陷、失败优先契约、`/mobile` 六档扩展、真实与缓存任务边界、完整验收数字和最终交接要求。
+- 更新 `doc/DOC_INDEX.md`，明确 7 份执行文档、根治理/产品文档、`code/README.md` 和 3 份用户文档组成活动白名单；`doc/archive/` 只作历史追溯。
+- 更新 `code/README.md`，同步 A6 `/mobile` 六档验收入口、A7 自动化数量、真实检索边界和最终验收命令。
+- 新增仅验收使用的 `code/frontend/scripts/acceptanceChecks.mjs`，统一原始 40px、裁切、重叠和 Tab 顺序断言；补充 A7 Reviewer 要求的失败优先测试。
+- 修复方向证据摘要被 `line-clamp` 纵向裁切、移动待办按钮 36px 宽、适配器超时退化、OpenAlex 受限网络标记丢失和混合全源失败误归类。
+- 未新增活动文档，未移动或改写 `doc/archive/`，未恢复 Semantic Scholar，未启动 B0。
+- 原因：在阶段 A 收尾前形成一次可复核的总验收记录，并明确历史归档不能替代当前事实源。
+
 ## 2026-12-14 — A6 手机入口与自检
 
 - 新增 `doc/MOBILE_ACCESS.md`，集中说明 `-Lan`、二维码、可信同网段连接、防火墙命令、Public/Private 网络配置文件、系统代理、Uvicorn host、端口排查树、安全边界和 `cloudflared` 临时备用通道。

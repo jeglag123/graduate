@@ -9,6 +9,14 @@ import path from "node:path";
 
 import { chromium } from "playwright-core";
 
+import {
+  displayRounded,
+  isClippedContent,
+  isStrictDomOrder,
+  meetsMinimumTarget,
+  rectanglesOverlap,
+} from "./acceptanceChecks.mjs";
+
 
 const BASE_URL = (
   process.env.WENMAI_PRODUCTION_URL ?? "http://127.0.0.1:8000"
@@ -138,6 +146,17 @@ async function main() {
       ...downloadChecks,
     });
 
+    const exportChecks = await verifyReportDownloadsAndShare(
+      page,
+      context,
+      report.demoJobId,
+    );
+    report.checks.push({
+      name: "single-port-report-and-share",
+      status: "passed",
+      ...exportChecks,
+    });
+
     const directionChecks = await verifyDirectionDiscovery(
       page,
       report.demoJobId,
@@ -179,9 +198,14 @@ async function main() {
         page,
         `${viewport.id}-advanced-settings`,
       );
+      const advancedKeyboard = await verifyKeyboardOrder(
+        page,
+        `${viewport.id}-advanced-settings`,
+      );
       viewportChecks.push({
         viewport: viewport.id,
         view: "advanced-settings",
+        keyboardOrder: advancedKeyboard,
         ...advancedLayout,
       });
       await capture(
@@ -205,9 +229,14 @@ async function main() {
           page,
           `${viewport.id}-${view.id}`,
         );
+        const keyboardOrder = await verifyKeyboardOrder(
+          page,
+          `${viewport.id}-${view.id}`,
+        );
         viewportChecks.push({
           viewport: viewport.id,
           view: view.id,
+          keyboardOrder,
           ...layout,
           pageLayout,
         });
@@ -263,6 +292,14 @@ async function main() {
       status: "passed",
       entries: viewportChecks,
     });
+    const screenshotNames = report.screenshots.map(
+      (entry) => entry.filename,
+    );
+    assert.equal(
+      new Set(screenshotNames).size,
+      screenshotNames.length,
+      "screenshot filenames must be unique",
+    );
     assert.deepEqual(report.consoleErrors, []);
 
     report.completedAt = new Date().toISOString();
@@ -323,7 +360,7 @@ async function verifyDirectionDiscovery(page, jobId) {
   );
   await capture(
     page,
-    "1440x900-direction-todo.png",
+    "1440x900-direction-todo-context.png",
     true,
   );
 
@@ -468,7 +505,7 @@ async function verifyDirectionDiscovery(page, jobId) {
   );
   await capture(
     page,
-    "390x844-direction-todo.png",
+    "390x844-direction-todo-context.png",
     false,
   );
   await todoDialog
@@ -589,6 +626,71 @@ async function verifyCsvDownload(page, context) {
     filename,
     bytes: bytes.byteLength,
     contextPages: context.pages().length,
+  };
+}
+
+
+async function verifyReportDownloadsAndShare(page, context, jobId) {
+  const [markdownDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTitle("下载 Markdown 报告").click(),
+  ]);
+  const markdownFilename = await markdownDownload.suggestedFilename();
+  assert.match(markdownFilename, /\.md$/);
+  const markdownPath = await markdownDownload.path();
+  assert.ok(markdownPath);
+  const markdown = await readFile(markdownPath, "utf8");
+  assert.ok(markdown.length > 500);
+  assert.match(markdown, /observability/i);
+
+  const [reportCsvDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTitle("下载 CSV 报告").click(),
+  ]);
+  const reportCsvFilename = await reportCsvDownload.suggestedFilename();
+  assert.match(reportCsvFilename, /\.csv$/);
+  const reportCsvPath = await reportCsvDownload.path();
+  assert.ok(reportCsvPath);
+  const reportCsv = await readFile(reportCsvPath, "utf8");
+  assert.ok(reportCsv.length > 500);
+  assert.match(reportCsv, /observability/i);
+
+  await page.getByRole("button", {
+    name: "复制分析链接",
+    exact: true,
+  }).click();
+  const sharedUrl = await page.evaluate(
+    () => navigator.clipboard.readText(),
+  );
+  const shared = new URL(sharedUrl);
+  assert.equal(shared.searchParams.get("job"), jobId);
+  assert.ok(shared.searchParams.get("view"));
+  const sharedPage = await context.newPage();
+  try {
+    await sharedPage.goto(sharedUrl, { waitUntil: "networkidle" });
+    await waitForDemoResult(sharedPage);
+    assert.equal(
+      new URL(sharedPage.url()).searchParams.get("job"),
+      jobId,
+    );
+    assert.equal(
+      new URL(sharedPage.url()).searchParams.get("view"),
+      shared.searchParams.get("view"),
+    );
+  } finally {
+    await sharedPage.close();
+  }
+  return {
+    markdown: {
+      filename: markdownFilename,
+      characters: markdown.length,
+    },
+    csv: {
+      filename: reportCsvFilename,
+      characters: reportCsv.length,
+    },
+    sharedUrl,
+    shareRoundTrip: true,
   };
 }
 
@@ -774,7 +876,7 @@ async function checkViewportLayout(page, viewId) {
 }
 
 async function checkPageLayout(page, label) {
-  const result = await page.evaluate(() => {
+  const raw = await page.evaluate(() => {
     const viewportWidth = document.documentElement.clientWidth;
     const appRoot = document.getElementById("root");
     const appIsInert = Boolean(appRoot?.inert);
@@ -784,9 +886,6 @@ async function checkPageLayout(page, label) {
       "label:has(input[type=checkbox])";
     const interactive = Array.from(
       document.querySelectorAll(interactiveSelector),
-    );
-    const textNodes = Array.from(
-      document.querySelectorAll("h1, h2, h3, h4, button, summary"),
     );
     const baseVisible = (element) => {
       const style = getComputedStyle(element);
@@ -809,62 +908,94 @@ async function checkPageLayout(page, label) {
       );
     };
     const visibleInteractive = interactive.filter(baseVisible);
-    const undersized = visibleInteractive
-      .map((element) => {
-        const box = element.getBoundingClientRect();
-        return {
-          tag: element.tagName.toLowerCase(),
-          text: (element.getAttribute("aria-label") ||
-            element.textContent ||
-            "").trim().slice(0, 80),
-          width: Math.round(box.width),
-          height: Math.round(box.height),
-        };
-      })
-      .filter((item) => item.width < 40 || item.height < 40);
-    const outside = visibleInteractive
-      .map((element) => {
-        const box = element.getBoundingClientRect();
-        const scrollContainer = element.closest(".result-view-tabs");
-        const inHorizontalTabScroller =
-          scrollContainer !== null &&
-          ["auto", "scroll"].includes(
-            getComputedStyle(scrollContainer).overflowX,
-          );
-        return {
-          tag: element.tagName.toLowerCase(),
-          text: (element.getAttribute("aria-label") ||
-            element.textContent ||
-            "").trim().slice(0, 80),
-          left: Math.round(box.left),
-          right: Math.round(box.right),
-          inHorizontalTabScroller,
-        };
-      })
-      .filter(
-        (item) =>
-          !item.inHorizontalTabScroller &&
-          (item.right > viewportWidth + 1 || item.left < -1),
-      );
-    const clippedText = textNodes
+    const measure = (element, kind) => {
+      const box = element.getBoundingClientRect();
+      return {
+        kind,
+        tag: element.tagName.toLowerCase(),
+        text: (element.getAttribute("aria-label") ||
+          element.textContent ||
+          "").trim().slice(0, 100),
+        width: box.width,
+        height: box.height,
+        rect: {
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+        },
+      };
+    };
+    const interactiveMeasurements = visibleInteractive.map((element) => {
+      const item = measure(element, "interactive");
+      const scrollContainer = element.closest(".result-view-tabs");
+      const inHorizontalTabScroller =
+        scrollContainer !== null &&
+        ["auto", "scroll"].includes(
+          getComputedStyle(scrollContainer).overflowX,
+        );
+      return {
+        ...item,
+        inHorizontalTabScroller,
+        outsideViewport:
+          !inHorizontalTabScroller &&
+          (item.rect.right > viewportWidth + 1 ||
+            item.rect.left < -1),
+      };
+    });
+    const textCandidates = Array.from(
+      document.querySelectorAll(
+        "h1, h2, h3, h4, p, li, td, th, label, summary, dt, dd, " +
+        "caption, strong, em",
+      ),
+    )
       .filter(baseVisible)
-      .filter(
-        (element) =>
-          element.scrollWidth > element.clientWidth + 2 &&
-          ["hidden", "clip"].includes(
-            getComputedStyle(element).overflowX,
-          ),
-      )
-      .map((element) => ({
+      .filter((element) =>
+        Array.from(element.childNodes).some(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE &&
+            Boolean(node.textContent?.trim()),
+        ),
+      );
+    const clippingCandidates = textCandidates.map((element) => {
+      const style = getComputedStyle(element);
+      return {
         tag: element.tagName.toLowerCase(),
         text: (element.textContent || "").trim().slice(0, 100),
         clientWidth: element.clientWidth,
         scrollWidth: element.scrollWidth,
-      }));
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        overflowX: style.overflowX,
+        overflowY: style.overflowY,
+      };
+    });
+    const overlapElements = Array.from(
+      new Set([...visibleInteractive, ...textCandidates]),
+    );
+    const hasPinnedAncestor = (element) => {
+      let current = element;
+      while (current instanceof HTMLElement) {
+        if (["sticky", "fixed"].includes(getComputedStyle(current).position)) {
+          return true;
+        }
+        current = current.parentElement;
+      }
+      return false;
+    };
+    const overlapBox = (element) => {
+      const hitArea = element.querySelector(
+        '[data-network-hit-area="true"]',
+      );
+      return (hitArea ?? element).getBoundingClientRect();
+    };
 
     const overlapCandidates = [];
     const seenOverlaps = new Set();
     const originalScrollY = window.scrollY;
+    const originalScrollBehavior =
+      document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = "auto";
     const maximumScroll = Math.max(
       0,
       document.documentElement.scrollHeight - window.innerHeight,
@@ -872,7 +1003,7 @@ async function checkPageLayout(page, label) {
     const step = Math.max(320, Math.round(window.innerHeight * 0.72));
     for (let scrollY = 0; scrollY <= maximumScroll; scrollY += step) {
       window.scrollTo(0, scrollY);
-      const visible = visibleInteractive.filter((element) => {
+      const visible = overlapElements.filter((element) => {
         const box = element.getBoundingClientRect();
         if (
           box.bottom <= 0 ||
@@ -898,7 +1029,6 @@ async function checkPageLayout(page, label) {
       });
       for (let leftIndex = 0; leftIndex < visible.length; leftIndex += 1) {
         const left = visible[leftIndex];
-        const leftBox = left.getBoundingClientRect();
         for (
           let rightIndex = leftIndex + 1;
           rightIndex < visible.length;
@@ -908,7 +1038,17 @@ async function checkPageLayout(page, label) {
           if (left.contains(right) || right.contains(left)) {
             continue;
           }
-          const rightBox = right.getBoundingClientRect();
+          const leftPinned = hasPinnedAncestor(left);
+          const rightPinned = hasPinnedAncestor(right);
+          if (
+            scrollY > 2 &&
+            leftPinned !== rightPinned &&
+            (leftPinned || rightPinned)
+          ) {
+            continue;
+          }
+          const leftBox = overlapBox(left);
+          const rightBox = overlapBox(right);
           const width = Math.min(leftBox.right, rightBox.right) -
             Math.max(leftBox.left, rightBox.left);
           const height = Math.min(leftBox.bottom, rightBox.bottom) -
@@ -916,8 +1056,8 @@ async function checkPageLayout(page, label) {
           if (width <= 2 || height <= 2) {
             continue;
           }
-          const leftIndexValue = interactive.indexOf(left);
-          const rightIndexValue = interactive.indexOf(right);
+          const leftIndexValue = overlapElements.indexOf(left);
+          const rightIndexValue = overlapElements.indexOf(right);
           const key = `${Math.min(leftIndexValue, rightIndexValue)}:` +
             `${Math.max(leftIndexValue, rightIndexValue)}`;
           if (seenOverlaps.has(key)) {
@@ -925,44 +1065,88 @@ async function checkPageLayout(page, label) {
           }
           seenOverlaps.add(key);
           overlapCandidates.push({
+            leftKind: left.matches(interactiveSelector)
+              ? "interactive"
+              : "text",
+            rightKind: right.matches(interactiveSelector)
+              ? "interactive"
+              : "text",
             leftTag: left.tagName.toLowerCase(),
             rightTag: right.tagName.toLowerCase(),
             left: (left.getAttribute("aria-label") || left.textContent || "")
               .trim().slice(0, 60),
             right: (right.getAttribute("aria-label") || right.textContent || "")
               .trim().slice(0, 60),
-            width: Math.round(width),
-            height: Math.round(height),
+            leftRect: {
+              left: leftBox.left,
+              right: leftBox.right,
+              top: leftBox.top,
+              bottom: leftBox.bottom,
+            },
+            rightRect: {
+              left: rightBox.left,
+              right: rightBox.right,
+              top: rightBox.top,
+              bottom: rightBox.bottom,
+            },
           });
         }
       }
     }
     window.scrollTo(0, originalScrollY);
+    document.documentElement.style.scrollBehavior = originalScrollBehavior;
 
     return {
       viewportWidth,
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
       interactiveCount: visibleInteractive.length,
-      undersized,
-      outside,
-      clippedText,
+      textCandidateCount: textCandidates.length,
+      interactiveMeasurements,
+      clippingCandidates,
       overlapCandidates,
     };
   });
+
+  const undersized = raw.interactiveMeasurements
+    .filter((item) => !meetsMinimumTarget(item.width, item.height))
+    .map((item) => ({
+      tag: item.tag,
+      text: item.text,
+      width: displayRounded(item.width),
+      height: displayRounded(item.height),
+    }));
+  const outside = raw.interactiveMeasurements
+    .filter((item) => item.outsideViewport)
+    .map((item) => ({
+      tag: item.tag,
+      text: item.text,
+      left: displayRounded(item.rect.left),
+      right: displayRounded(item.rect.right),
+    }));
+  const clippedText = raw.clippingCandidates.filter(isClippedContent);
+  const overlapCandidates = raw.overlapCandidates.filter((item) =>
+    rectanglesOverlap(item.leftRect, item.rightRect),
+  );
   assert.ok(
-    result.scrollWidth <= result.viewportWidth + 1,
-    `${label}: horizontal overflow ${result.scrollWidth}/${result.viewportWidth}`,
+    raw.scrollWidth <= raw.viewportWidth + 1,
+    `${label}: horizontal overflow ${raw.scrollWidth}/${raw.viewportWidth}`,
   );
-  assert.deepEqual(result.undersized, [], `${label}: undersized controls`);
-  assert.deepEqual(result.outside, [], `${label}: controls outside viewport`);
-  assert.deepEqual(result.clippedText, [], `${label}: clipped text`);
+  assert.deepEqual(undersized, [], `${label}: undersized controls`);
+  assert.deepEqual(outside, [], `${label}: controls outside viewport`);
+  assert.deepEqual(clippedText, [], `${label}: clipped text`);
   assert.deepEqual(
-    result.overlapCandidates,
+    overlapCandidates,
     [],
-    `${label}: overlapping controls`,
+    `${label}: overlapping controls or text`,
   );
-  return result;
+  return {
+    ...raw,
+    undersized,
+    outside,
+    clippedText,
+    overlapCandidates,
+  };
 }
 
 async function verifyResultTabFocus(page) {
@@ -993,6 +1177,119 @@ async function verifyResultTabFocus(page) {
       .getAttribute("aria-selected"),
     "true",
   );
+}
+
+async function verifyKeyboardOrder(page, label) {
+  const positiveTabIndex = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("[tabindex]"))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return (
+          Number(element.getAttribute("tabindex")) > 0 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          box.width > 1 &&
+          box.height > 1
+        );
+      })
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        label:
+          element.getAttribute("aria-label") ??
+          element.textContent?.trim().slice(0, 80) ??
+          "",
+        tabIndex: element.getAttribute("tabindex"),
+      })),
+  );
+  assert.deepEqual(positiveTabIndex, [], `${label}: positive tabindex`);
+
+  await page.evaluate(() => {
+    document.activeElement?.blur();
+    document.body.tabIndex = -1;
+    document.body.focus();
+    window.scrollTo(0, 0);
+  });
+  const sequence = [];
+  const seen = new Set();
+  try {
+    for (let index = 0; index < 80; index += 1) {
+      await page.keyboard.press("Tab");
+      const item = await page.evaluate(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement) || active === document.body) {
+          return null;
+        }
+        const all = Array.from(document.querySelectorAll("*"));
+        const visualProxy = active.matches(
+          "input[type='checkbox'], input[type='radio']",
+        )
+          ? active.closest("label")
+          : null;
+        const visualElement = visualProxy ?? active;
+        const visualStyle = getComputedStyle(visualElement);
+        const box = visualElement.getBoundingClientRect();
+        return {
+          domIndex: all.indexOf(active),
+          tag: active.tagName.toLowerCase(),
+          label: (
+            active.getAttribute("aria-label") ??
+            active.textContent ??
+            ""
+          ).trim().slice(0, 100),
+          tabIndex: active.tabIndex,
+          hiddenOrInert:
+            visualStyle.display === "none" ||
+            visualStyle.visibility === "hidden" ||
+            Number(visualStyle.opacity) === 0 ||
+            box.width <= 1 ||
+            box.height <= 1 ||
+            Boolean(active.closest("[inert]")),
+        };
+      });
+      if (!item) {
+        break;
+      }
+      const key = `${item.domIndex}:${item.tag}:${item.label}`;
+      if (seen.has(key)) {
+        break;
+      }
+      seen.add(key);
+      assert.equal(
+        item.hiddenOrInert,
+        false,
+        `${label}: focus reached hidden/inert ${item.tag}: ${item.label}`,
+      );
+      assert.ok(
+        item.tabIndex >= 0,
+        `${label}: focus reached tabindex=${item.tabIndex}`,
+      );
+      sequence.push(item);
+    }
+  } finally {
+    await page.evaluate(() => {
+      document.body.removeAttribute("tabindex");
+      document.activeElement?.blur();
+      window.scrollTo(0, 0);
+    });
+  }
+  assert.ok(
+    sequence.length >= 4,
+    `${label}: keyboard sequence did not reach content`,
+  );
+  assert.equal(
+    isStrictDomOrder(sequence.map((item) => item.domIndex)),
+    true,
+    `${label}: keyboard order diverged from DOM order: ${
+      sequence.map((item) => item.label).join(" -> ")
+    }`,
+  );
+  return {
+    status: "passed",
+    stopCount: sequence.length,
+    first: sequence[0]?.label ?? null,
+    last: sequence.at(-1)?.label ?? null,
+  };
 }
 
 async function verifyPaperDrawer(page, viewportId) {
@@ -1123,6 +1420,11 @@ async function verifyTodoPanel(page, viewportId) {
 }
 
 async function capture(page, filename, fullPage) {
+  assert.equal(
+    report.screenshots.some((entry) => entry.filename === filename),
+    false,
+    `duplicate screenshot filename: ${filename}`,
+  );
   const filePath = path.join(OUTPUT_DIR, filename);
   await page.screenshot({ path: filePath, fullPage });
   const fileStat = await stat(filePath);

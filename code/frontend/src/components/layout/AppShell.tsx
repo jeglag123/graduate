@@ -192,7 +192,8 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onOpenTodos}
-                  className="relative inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                  className="relative inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                  data-testid="mobile-direction-todo"
                   aria-label="打开方向待办"
                   title="方向待办"
                 >

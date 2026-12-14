@@ -1,8 +1,8 @@
 # 最终验收记录
 
-**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检
+**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检 + A7 阶段 A 总验收修复
 
-**当前文档批次：** A6 移动端测试入口
+**当前文档批次：** A7 阶段 A 总验收与收尾
 
 **更新日期：** 2026-12-14
 
@@ -28,6 +28,149 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - `/api/health` 返回 `status=ok`、`service=wenmai-api`、`version=batch-32`、`runtime=production`。
 - 正式交付只使用 FastAPI 8000；5173 只用于显式 Vite 热更新，8043 只用于假 fetcher 验收。
 - 活动来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
+
+## 2A. A7 阶段 A 总验收
+
+A7 在 A6 提交 `62a928e` 上执行，只修复总验收发现的问题，不新增产品能力、不修改归档历史、不恢复 Semantic Scholar、不启动 B0。
+
+### A7 修复
+
+A4 专项在 `390x844` 发现“打开方向待办”按钮实际为 `36x40px`。新增失败优先的 `mobile direction todo entry reserves a 40px touch target` 前端契约后，将移动顶部按钮改为 `min-w-10`；A7 统一审查又补齐了稳定 `data-testid` 定位。
+
+两轮只读 Reviewer 无 Critical，提出 6 个 Important，均已修复：
+
+1. 验收器曾把 `39.6px` 四舍五入为 `40px`；现使用原始 DOM 尺寸判断，并新增 `39.6px` 必须失败的单测。
+2. 焦点验收曾只覆盖 Tab 控件自身；现对 6 个高级设置页和 36 个“视口 × 视图”页执行连续 Tab 序列，检查隐藏/inert、正 `tabindex` 和 DOM 顺序，共 42 组通过。
+3. 裁切/重叠检查过窄；现覆盖纵向 `hidden/clip`、普通文本和控件、网络节点真实命中圆，并对滚动后的 sticky/fixed 受控遮挡单独处理。扫描发现方向卡片证据摘要被 `line-clamp-3` 截断，已移除以显示完整正文。
+4. `ApiTimeoutError` 曾退化到 `job_failed`；现映射为来源 `timed_out` / `api_timeout`，全源超时为任务级 `timed_out`。
+5. OpenAlex transport 异常曾丢失 `WinError/restricted` 标记；现保留分类原因，同时在 Adapter 边界和任务边界双层脱敏 mailto。
+6. 混合全源失败曾只要包含网络受限就显示网络错误；现在只有全部失败来源类别一致时才使用该类别，否则保留逐源码并返回中性 `job_failed`。
+
+同时修复 7 个 Minor：方向待办精确定位、重复截图文件名、精确限定两条预期 503 端点、活动白名单数量措辞、报告/CSV 实际下载与分享回环、A6 旧证据标注、A6 默认输出改为被忽略的中性目录。
+
+修改文件：
+
+- `code/src/apis/openalex.py`
+- `code/web/job_runner.py`
+- `code/web/jobs.py`
+- `code/tests/test_web_jobs.py`
+- `code/frontend/src/components/layout/AppShell.tsx`
+- `code/frontend/src/features/topics/DirectionCard.tsx`
+- `code/frontend/tests/ui-contracts.test.mjs`
+- `code/frontend/tests/acceptance-checks.test.mjs`
+- `code/frontend/scripts/acceptanceChecks.mjs`
+- `code/frontend/scripts/batch26-single-port-acceptance.mjs`
+- `code/frontend/scripts/a4-acceptance.mjs`
+- `code/frontend/scripts/a6-mobile-acceptance.mjs`
+
+### 真实检索
+
+普通请求任务 `9568c9d8e18c4f3d8e32650425a36bbe` 为缓存命中参考，`force_refresh=false`，不作为本批真实上游完成结论。
+
+| 字段 | 父任务 | 一次失败来源重试子任务 |
+|---|---|---|
+| 任务号 | `8a279d0f212449ffb49791661042c735` | `86f4eefe72264b5a9b739e33017782c2` |
+| 参数 | `software testing`，2021–2026，每源 20，`force_refresh=true` | 父任务失败来源 OpenAlex |
+| 首次/最终状态 | `partial` | `partial` |
+| Crossref | success，20 / 保留 10 / 去重贡献 10 | 父快照保留 |
+| OpenAlex | failed `rate_limited`，0 | failed `rate_limited`，0 |
+| arXiv | success，20 / 保留 20 / 去重贡献 20 | 父快照保留 |
+| 合并抓取 / 保留 / 去重 | 40 / 30 / 30 | 40 / 30 / 30 |
+| 方向 / 相关论文 | 6 / 30 | 6 / 30 |
+
+本批只重试一次；OpenAlex 重试仍为 429。最终结论保持 `partial`，不伪报三源完成。父任务和重试子任务的真实页面均显示“部分来源完成”“上游限流，稍后可重试”，浏览器 console error 0。
+
+### 浏览器矩阵
+
+重启到本批最终源码后的正式 8000 离线 demo 任务 `b732985839b3487d8e30f00271918cff`：
+
+| 检查组 | 结果 |
+|---|---|
+| 六档视口 × 六视图 | 36/36 通过 |
+| 高级设置 | 6/6 通过 |
+| 论文详情抽屉 | 6/6 通过，关闭首焦点、Tab 循环、Escape、焦点返回、背景 inert 和滚动锁通过 |
+| 方向待办 v2 | 6/6 通过，搜索、排序、状态、Markdown 导出、操作项和移动边界通过 |
+| Tab 焦点 | 6/6 通过，方向键、Home、唯一停靠点和 84×40px 下限通过 |
+| 连续 Tab 序列 | 42/42 通过（36 视图 + 6 高级设置），最小序列 19 个停靠点 |
+| 报告与分享 | Markdown 6080 字符、CSV 5600 字符实际下载；分享 URL 新页恢复通过 |
+| 截图与错误 | 59 次采集、59 个唯一 PNG，console error 0 |
+| 布局 | 原始尺寸小于 40px、横向溢出、越界、纵向/横向裁切、文本/命中区重叠均为 0 |
+
+A2 待办专项 10 组检查、3 张截图、console error 0。A4 使用本批真实 `partial` 结果 `86f4eefe72264b5a9b739e33017782c2`：BibTeX 20 entries、20 个唯一 key、5393 bytes；移动 observer `20 → 30` 篇，手动降级 `20 → 30` 篇，下拉刷新失败保留 30 篇，详情与待办均 390px；4 张截图、console error 0。
+
+`/mobile` 六档视口全部通过，每档完成连续 Tab 序列，关键触控目标均 ≥40px，页面无横向溢出、未命名控件或敏感文本；连同 `390x844` 健康/能力 503 与重试恢复共 8 张唯一截图。预期日志严格限定为 `/api/health`、`/api/capabilities` 各一条 503，其他 console error 0。
+
+### 异常路径
+
+隔离 8043 完成 7 类路径、7 张截图、console error 0：
+
+| 路径 | 任务号 | 结果 |
+|---|---|---|
+| `network_restricted` | `c89e2c95d4454f44a5e92caa2ae69617` | failed，三源网络受限，阻止通用“检索失败”文案 |
+| 单源 429 | 父 `64fcd679b43649de873612f2d8aa64a4`；子 `547395664488435782de452e76c01dc1` | 父 partial，OpenAlex rate_limited；子 completed，合并三源 success |
+| 全部限流 | `1d03c3d8a1224d28bbad9c22dc17c3c2` | failed，三源 rate_limited，显示“上游限流” |
+| 空结果 | `4643a72d03464cd889d260b55f71bd58` | completed，三源 empty，0 论文 |
+| 超时 | `81855f35a7ff4e279f584a74255a81d8` | timed_out，来源 timed_out |
+| 取消 | `98b4510513fa49aa86941d065aedcb31` | cancelled |
+| 静态 404 | 无任务 | `/assets/*` 返回 JSON 404 `asset_not_found`；SPA 深链 200 |
+
+8043 验收后已关闭。
+
+### 入口、文档、安全与冗余
+
+- 正式入口仅 `127.0.0.1:8000`；health 为 `wenmai-api / production / batch-32`；5173、8043 关闭。
+- `-Lan` 实测 `0.0.0.0:8000`、LAN IP `192.168.1.49`、回环/LAN health 200、`/mobile` 200、二维码 773 bytes PNG；随后恢复默认回环。当前用户非管理员、WLAN 为 Public、`cloudflared` 不可用，因此防火墙、Private 网络、公网隧道和真实手机均未执行。
+- 14 份活动 Markdown 文档与白名单一致；91 条本地链接、15 处图片引用失效 0；README 141 行；用户手册 14 张固定 PNG 哈希唯一。
+- 未跟踪 `.env`、私钥、日志、缓存、二维码、node_modules 或构建资产，只跟踪 `web/static/dist/.gitkeep`；源码和构建资产无真实邮箱/Key；capabilities 只返回 mailto 布尔状态。
+- Python pyflakes/vulture 无高置信未使用项；前端 119 个源文件中 118 个从入口可达，`vite-env.d.ts` 为环境声明。未发现需要在本批安全删除的生产模块。
+
+### 统一审查
+
+本批只在实现、文档和审查前自动化稳定后并行启动一次两名独立只读 Reviewer；二者均未修改代码，也未启动子 Reviewer。
+
+| Reviewer | 范围 | 结论 | 发现 | 关闭情况 |
+|---|---|---|---|---|
+| A | 代码与数据边界 | With fixes；无 Critical | 3 Important、4 Minor | 全部修复 |
+| B | 运行与交互 | With fixes；无 Critical | 3 Important、4 Minor | 全部修复 |
+
+Reviewer A 的 3 Important 是 `ApiTimeoutError` 状态、OpenAlex 受限网络标记和混合全源失败分类；Reviewer B 的 3 Important 是 40px 原始尺寸、连续焦点顺序和全局裁切/重叠扫描。修复后未再启动第三 Reviewer；对应失败优先单测和浏览器断言已在最终回归中通过。
+
+### A7 最终回归
+
+| 命令或检查 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest -q` | 590 passed，1 个既有 Starlette/httpx 警告 | 31.49 s |
+| `npm test` | 101 passed，0 failed | 2.01 s |
+| `npm run typecheck` | exit 0 | 0.61 s |
+| `npm run build` | exit 0，2930 modules；构建后无额外跟踪文件 | 1.03 s |
+| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 | 0.12 s |
+| `python -m pyflakes src web app.py scripts\generate_qr.py` | exit 0 | 0.54 s |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 0.33 s |
+| `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
+| `npm run acceptance:a3-final` | 60 项、59 个唯一 PNG、42 组 Tab 序列、console error 0 | 37.91 s |
+| `npm run acceptance:a6` | 六档、8 个唯一 PNG、2 条精确预期 503、console error 0 | 7.78 s |
+| `npm run acceptance:a4` | 4 张 PNG、console error 0 | 9.41 s |
+| `npm run acceptance:a2-todos` | 10 组、3 张 PNG、console error 0 | 6.48 s |
+| `npm run acceptance:a3-errors` | 7 类、7 张 PNG、console error 0 | 11.07 s |
+
+### A7 证据
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a2739d-33aa-7e00-a4b7-9d0f6997cb1d\a7\
+```
+
+主要文件：
+
+```text
+live-refresh\a7-live-summary.json
+post-restart-live-browser\live-partial-browser-report.json
+post-restart-matrix\batch32-single-port-report.json
+final-errors\a3-error-paths-report.json
+post-restart-todos\a2-todo-report.json
+post-restart-a4\a4-acceptance-report.json
+post-restart-mobile\a6-mobile-report.json
+mobile-lan-report.json
+```
 
 ## 3. A3 真实检索
 
@@ -210,7 +353,7 @@ A6 新增可信局域网短时访问入口和 React 设备自检页，不扩大�
 | `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 | 0.17 s |
 | `git diff --check` | exit 0，仅文本 LF/CRLF 提示 | 0.11 s |
 | 活动 Markdown 本地链接 | 91 条，失效 0 | — |
-| `npm run acceptance:a6` | 4 张截图；正常、failure/recovery 和导航通过 | — |
+| A6 当次 `npm run acceptance:a6` | 4 张截图；正常、failure/recovery 和导航通过；A7 已把当前命令扩展为六档 8 张 | — |
 
 A6 证据：
 

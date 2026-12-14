@@ -94,7 +94,7 @@ export function DirectionCard({
       <h3 className="mt-3 break-words text-[15px] font-semibold leading-6 text-ink">
         {direction.title}
       </h3>
-      <p className="mt-2 line-clamp-3 break-words text-[11px] leading-5 text-ink-muted">
+      <p className="mt-2 break-words text-[11px] leading-5 text-ink-muted">
         {direction.evidence.summary}
       </p>
 

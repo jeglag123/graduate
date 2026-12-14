@@ -119,6 +119,7 @@ legacy 路径不是主产品验收入口。整体下线时应同时移除入口�
 | `frontend/scripts/a3-live-success.mjs` | 已存在真实 completed 任务的完整成功、分页、待办和分享复核 |
 | `frontend/scripts/a2-todo-acceptance.mjs` | 正式 8000 方向待办 schema v2、状态、筛选、撤销、失效、移动和焦点验收 |
 | `frontend/scripts/a4-acceptance.mjs` | BibTeX、GB/T 剪贴板、移动 observer、下拉刷新失败保留和降级验收 |
+| `frontend/scripts/acceptanceChecks.mjs` | 原始触控尺寸、裁切、重叠和 Tab 顺序验收 helper |
 | `frontend/tests/ui-contracts.test.mjs` | 纯函数、SSR 和交互契约 |
 
 ### 保留的大文件边界
@@ -280,7 +281,7 @@ queued / running / completed / partial / failed / cancelled / timed_out
 queued / running / success / empty / failed / cancelled / timed_out
 ```
 
-常见结构化错误包括 `validation_error`、`not_found`、`result_unavailable`、`report_unavailable`、`rate_limited`、`network_restricted`、`retry_unavailable` 和 `retry_conflict`。公开响应不返回原始堆栈、邮箱或密钥。
+常见结构化错误包括 `validation_error`、`not_found`、`result_unavailable`、`report_unavailable`、`rate_limited`、`network_restricted`、`api_timeout`、`deadline_exceeded`、`retry_unavailable` 和 `retry_conflict`。公开响应不返回原始堆栈、邮箱或密钥。
 
 ## 8. 结果契约
 
@@ -338,6 +339,18 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - `/api/health` 没有独立服务端时间字段，因此页面使用 HTTP `Date` header 与请求往返中点计算时间差，并明确标注秒级精度；缺少可解析 header 时显示不可用，不伪造时间。
 - 触控目标检查读取带 `data-mobile-touch-target` 的真实 DOM 尺寸，要求宽高均不少于 40px；viewport、触屏和 DPR 来自当前浏览器。
 - 健康或能力请求失败时仍显示设备环境，身份/能力卡片分别提供重试；`390x844` 无页面横向溢出，并处理底部安全区。
+- `acceptance:a6` 现在覆盖 `1440x900`、`1280x800`、`1160x800`、`1024x768`、`768x1024`、`390x844` 六档 `/mobile`，并保留 390px 健康/能力 503 与恢复截图。
+
+### A7 总验收边界
+
+- A7 不改变产品、API 版本、活动来源或数据契约，只补齐总验收发现和验收覆盖。
+- `390x844` 移动顶部“打开方向待办”按钮必须有至少 40px 宽度；对应失败优先契约是 `mobile direction todo entry reserves a 40px touch target`。
+- 方向证据摘要不得使用 `line-clamp` 隐藏正文；A7 加强扫描已移除该裁切并加入 SSR 契约。
+- 验收器用原始 DOM 尺寸而非四舍五入结果执行 40px 判断；裁切、文本/控件重叠和连续 Tab 序列均由 `acceptanceChecks.mjs` 与浏览器脚本共同断言。
+- `ApiTimeoutError` 映射为来源 `timed_out` / `api_timeout`；OpenAlex transport 错误先脱敏联系信息再保留受限网络标记；全源失败只有错误类别一致时才使用顶层 network/rate-limit 文案。
+- 正式 8000 的六档 × 六视图矩阵仍使用 `acceptance:a3-final`；`/mobile` 六档使用 `acceptance:a6`；A4 专项使用至少 21 篇公开论文的真实任务。
+- `force_refresh=false` 的毫秒级多源任务只能作为缓存参考；真实检索结论必须检查 `force_refresh`、逐源状态和耗时。部分失败可如实保留，失败来源按门禁只重试一次。
+- 正式回归还要求 5173/8043 关闭、仅 `127.0.0.1:8000` 监听、health 为 `wenmai-api / production / batch-32`。
 
 ## 10. 测试与验收
 
@@ -357,15 +370,17 @@ cd ../..
 git diff --check
 ```
 
-A6 在 2026-12-14 的现场结果：
+A7 统一审查前在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest` | 587 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 96 passed |
+| `python -m pytest` | 590 passed，1 个既有 Starlette/httpx 警告 |
+| `npm test` | 101 passed |
 | `npm run typecheck` | exit 0 |
 | `npm run build` | exit 0，2930 modules，构建后无额外跟踪改动 |
 | `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 |
+| `python -m pyflakes src web app.py scripts\generate_qr.py` | exit 0 |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 |
 | `git diff --check` | exit 0，仅文本 LF/CRLF 提示 |
 
 测试分层：
@@ -428,8 +443,11 @@ npm run acceptance:a4
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
+$env:WENMAI_A6_OUTPUT='<本轮 /mobile 证据输出目录>'
 npm run acceptance:a6
 ```
+
+未设置 `WENMAI_A6_OUTPUT` 时，默认写入被 Git 忽略的 `code/.tmp/a6-mobile-acceptance/`；正式验收应显式指定本轮证据目录，避免覆盖历史结果。
 
 ```powershell
 cd code/frontend

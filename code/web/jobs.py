@@ -451,32 +451,30 @@ class JobManager:
                 if source.status in {"success", "empty"}
             ]
             if incomplete and not successful:
-                rate_limited = [
-                    source
-                    for source in result.source_results
-                    if source.error_code == RATE_LIMITED_CODE
-                ]
-                if any(
-                    source.error_code == RESTRICTED_NETWORK_CODE
-                    for source in record.sources
-                ):
+                incomplete_error_codes = {
+                    source.error_code
+                    for source in incomplete
+                    if source.error_code
+                }
+                if incomplete_error_codes == {
+                    RESTRICTED_NETWORK_CODE,
+                }:
                     error_code = RESTRICTED_NETWORK_CODE
                     message = RESTRICTED_NETWORK_MESSAGE
-                elif len(rate_limited) == len(incomplete):
+                elif incomplete_error_codes == {RATE_LIMITED_CODE}:
                     error_code = RATE_LIMITED_CODE
                     message = (
                         "所有数据来源均触发上游限流，"
                         "请稍后重试或配置来源凭据后重新检索。"
                     )
+                elif incomplete_error_codes == {"job_failed"}:
+                    error_code = "job_failed"
+                    message = "全部数据来源请求失败，未生成分析结果"
                 else:
                     error_code = "job_failed"
                     message = (
-                        "全部数据来源请求失败，未生成分析结果"
-                        + (
-                            f"；其中 {len(rate_limited)} 个来源受到上游限流"
-                            if rate_limited
-                            else ""
-                        )
+                        "全部数据来源请求失败，失败原因不一致；"
+                        "请查看逐源错误。"
                     )
                 self._fail_job_locked(
                     record,

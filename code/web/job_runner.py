@@ -22,6 +22,7 @@ from src.models import Citation, Paper
 from src.pipeline import PipelineResult, run_pipeline
 from src.processing import apply_quality_gate
 from src.utils.errors import (
+    ApiTimeoutError,
     DeadlineExceededError,
     OperationCancelledError,
     ValidationError,
@@ -396,6 +397,29 @@ class PipelineRunner:
                                 quality_retained_count=0,
                                 error=message,
                                 error_code="deadline_exceeded",
+                                elapsed_ms=elapsed_ms,
+                                retryable=True,
+                            )
+                        elif isinstance(exc, ApiTimeoutError):
+                            message = "来源请求超过上游超时预算"
+                            result = SourceFetchResult(
+                                source=source,
+                                status="timed_out",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error_type=exc.__class__.__name__,
+                                error_message=message,
+                                elapsed_ms=elapsed_ms,
+                                retryable=True,
+                                error_code="api_timeout",
+                            )
+                            context.source_finished(
+                                source,
+                                "timed_out",
+                                fetched_count=0,
+                                quality_retained_count=0,
+                                error=message,
+                                error_code="api_timeout",
                                 elapsed_ms=elapsed_ms,
                                 retryable=True,
                             )

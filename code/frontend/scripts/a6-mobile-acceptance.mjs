@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+
+import {
+  displayRounded,
+  isStrictDomOrder,
+  meetsMinimumTarget,
+} from "./acceptanceChecks.mjs";
 
 
 const BASE_URL = (
@@ -14,13 +21,11 @@ const EDGE_PATH =
 const OUTPUT_DIR =
   process.env.WENMAI_A6_OUTPUT ??
   path.resolve(
-    "C:\\Users\\JJ\\.codex",
-    "visualizations",
-    "2026",
-    "12",
-    "14",
-    "01a27384-e38d-75f0-9354-6a714fcd4100",
-    "a6",
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    ".tmp",
+    "a6-mobile-acceptance",
   );
 
 const report = {
@@ -33,6 +38,37 @@ const report = {
   consoleErrors: [],
   expectedConsoleErrors: [],
 };
+
+const supplementalDiagnosticViewports = [
+  {
+    viewportId: "1280x800",
+    width: 1280,
+    height: 800,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+  },
+  {
+    viewportId: "1160x800",
+    width: 1160,
+    height: 800,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+  },
+  {
+    viewportId: "1024x768",
+    width: 1024,
+    height: 768,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+  },
+  {
+    viewportId: "768x1024",
+    width: 768,
+    height: 1024,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  },
+];
 
 
 async function main() {
@@ -107,14 +143,18 @@ async function main() {
     const navigationLayout = await mobileEntry.evaluate((element) => {
       const box = element.getBoundingClientRect();
       return {
-        width: Math.round(box.width),
-        height: Math.round(box.height),
+        width: box.width,
+        height: box.height,
         pageScrollWidth: document.documentElement.scrollWidth,
         viewportWidth: document.documentElement.clientWidth,
       };
     });
-    assert.ok(navigationLayout.width >= 40);
-    assert.ok(navigationLayout.height >= 40);
+    assert.ok(
+      meetsMinimumTarget(
+        navigationLayout.width,
+        navigationLayout.height,
+      ),
+    );
     assert.ok(
       navigationLayout.pageScrollWidth <= navigationLayout.viewportWidth + 1,
     );
@@ -126,7 +166,11 @@ async function main() {
       status: "passed",
       desktopEntryVisible: true,
       mobileEntryVisible: true,
-      mobileEntry: navigationLayout,
+      mobileEntry: {
+        ...navigationLayout,
+        width: displayRounded(navigationLayout.width),
+        height: displayRounded(navigationLayout.height),
+      },
     };
     report.checks.mobile = await verifyDiagnosticsPage(
       mobilePage,
@@ -138,6 +182,51 @@ async function main() {
       },
     );
     await mobileContext.close();
+
+    report.checks.supplementalDiagnosticViewports = [];
+    for (const viewport of supplementalDiagnosticViewports) {
+      const context = await browser.newContext({
+        viewport: {
+          width: viewport.width,
+          height: viewport.height,
+        },
+        isMobile: viewport.hasTouch,
+        hasTouch: viewport.hasTouch,
+        deviceScaleFactor: viewport.deviceScaleFactor,
+      });
+      const page = await context.newPage();
+      watchPageErrors(page);
+      await page.goto(`${BASE_URL}/mobile`, {
+        waitUntil: "networkidle",
+      });
+      report.checks.supplementalDiagnosticViewports.push(
+        await verifyDiagnosticsPage(page, {
+          viewportId: viewport.viewportId,
+          hasTouch: viewport.hasTouch,
+          deviceScaleFactor: viewport.deviceScaleFactor,
+          captureName:
+            `a6-${viewport.viewportId}-mobile-diagnostics.png`,
+        }),
+      );
+      await context.close();
+    }
+    assert.deepEqual(
+      [
+        report.checks.desktop.viewport,
+        ...report.checks.supplementalDiagnosticViewports.map(
+          (entry) => entry.viewport,
+        ),
+        report.checks.mobile.viewport,
+      ],
+      [
+        "1440x900",
+        "1280x800",
+        "1160x800",
+        "1024x768",
+        "768x1024",
+        "390x844",
+      ],
+    );
 
     const recoveryContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -153,6 +242,12 @@ async function main() {
     await recoveryContext.close();
 
     assert.deepEqual(report.consoleErrors, []);
+    assert.deepEqual(
+      report.expectedConsoleErrors
+        .map((entry) => new URL(entry.url).pathname)
+        .sort(),
+      ["/api/capabilities", "/api/health"],
+    );
     report.completedAt = new Date().toISOString();
     await writeFile(
       path.join(OUTPUT_DIR, "a6-mobile-report.json"),
@@ -203,6 +298,7 @@ async function verifyDiagnosticsPage(page, expected) {
     await page.evaluate(() => document.activeElement?.id),
     "mobile-main",
   );
+  const keyboardOrder = await verifyKeyboardOrder(page);
   const viewportText = await page
     .locator('[data-diagnostic="viewport"]')
     .innerText();
@@ -246,6 +342,7 @@ async function verifyDiagnosticsPage(page, expected) {
     minimumTarget: layout.minimumTarget,
     touchTargetCheck: "pass",
     timeDifferenceVisible: true,
+    keyboardOrder,
   };
 }
 
@@ -326,7 +423,7 @@ async function verifyFailureAndRecovery(page) {
 
 
 async function inspectLayout(page) {
-  return page.evaluate(() => {
+  const raw = await page.evaluate(() => {
     const visible = (element) => {
       const box = element.getBoundingClientRect();
       const style = getComputedStyle(element);
@@ -345,8 +442,8 @@ async function inspectLayout(page) {
           element.getAttribute("aria-label") ??
           element.textContent?.trim() ??
           element.tagName.toLowerCase(),
-        width: Math.round(box.width * 10) / 10,
-        height: Math.round(box.height * 10) / 10,
+        width: box.width,
+        height: box.height,
       };
     };
     const marked = Array.from(
@@ -374,21 +471,144 @@ async function inspectLayout(page) {
       scrollWidth: document.documentElement.scrollWidth,
       h1Count: document.querySelectorAll("h1").length,
       markedTargets: marked.length,
-      undersizedMarkedTargets: marked.filter(
-        (item) => item.width < 40 || item.height < 40,
-      ),
-      undersizedAllTargets: all.filter(
-        (item) => item.width < 40 || item.height < 40,
-      ),
+      marked,
+      all,
       unnamedTargets,
-      minimumTarget: all.length
-        ? {
-            width: Math.min(...all.map((item) => item.width)),
-            height: Math.min(...all.map((item) => item.height)),
-          }
-        : null,
     };
   });
+  const undersizedMarkedTargets = raw.marked.filter(
+    (item) => !meetsMinimumTarget(item.width, item.height),
+  );
+  const undersizedAllTargets = raw.all.filter(
+    (item) => !meetsMinimumTarget(item.width, item.height),
+  );
+  return {
+    ...raw,
+    undersizedMarkedTargets,
+    undersizedAllTargets,
+    minimumTarget: raw.all.length
+      ? {
+          width: displayRounded(
+            Math.min(...raw.all.map((item) => item.width)),
+            1,
+          ),
+          height: displayRounded(
+            Math.min(...raw.all.map((item) => item.height)),
+            1,
+          ),
+        }
+      : null,
+  };
+}
+
+
+async function verifyKeyboardOrder(page) {
+  const positiveTabIndex = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("[tabindex]"))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return (
+          Number(element.getAttribute("tabindex")) > 0 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          box.width > 1 &&
+          box.height > 1
+        );
+      })
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        label:
+          element.getAttribute("aria-label") ??
+          element.textContent?.trim().slice(0, 80) ??
+          "",
+        tabIndex: element.getAttribute("tabindex"),
+      })),
+  );
+  assert.deepEqual(positiveTabIndex, []);
+
+  await page.evaluate(() => {
+    document.activeElement?.blur();
+    document.body.tabIndex = -1;
+    document.body.focus();
+    window.scrollTo(0, 0);
+  });
+  const sequence = [];
+  const seen = new Set();
+  try {
+    for (let index = 0; index < 80; index += 1) {
+      await page.keyboard.press("Tab");
+      const item = await page.evaluate(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement) || active === document.body) {
+          return null;
+        }
+        const all = Array.from(document.querySelectorAll("*"));
+        const visualProxy = active.matches(
+          "input[type='checkbox'], input[type='radio']",
+        )
+          ? active.closest("label")
+          : null;
+        const visualElement = visualProxy ?? active;
+        const style = getComputedStyle(visualElement);
+        const box = visualElement.getBoundingClientRect();
+        return {
+          domIndex: all.indexOf(active),
+          tag: active.tagName.toLowerCase(),
+          label: (
+            active.getAttribute("aria-label") ??
+            active.textContent ??
+            ""
+          ).trim().slice(0, 100),
+          tabIndex: active.tabIndex,
+          hidden:
+            style.display === "none" ||
+            style.visibility === "hidden" ||
+            Number(style.opacity) === 0 ||
+            box.width <= 1 ||
+            box.height <= 1 ||
+            Boolean(active.closest("[inert]")),
+        };
+      });
+      if (!item) {
+        break;
+      }
+      const key = `${item.domIndex}:${item.tag}:${item.label}`;
+      if (seen.has(key)) {
+        break;
+      }
+      seen.add(key);
+      assert.equal(
+        item.hidden,
+        false,
+        `keyboard focus reached a hidden or inert ${item.tag}: ${item.label}`,
+      );
+      assert.ok(
+        item.tabIndex >= 0,
+        `keyboard focus reached tabindex=${item.tabIndex}: ${item.label}`,
+      );
+      sequence.push(item);
+    }
+  } finally {
+    await page.evaluate(() => {
+      document.body.removeAttribute("tabindex");
+      document.activeElement?.blur();
+      window.scrollTo(0, 0);
+    });
+  }
+  assert.ok(sequence.length >= 4, "keyboard order did not reach content");
+  assert.equal(
+    isStrictDomOrder(sequence.map((item) => item.domIndex)),
+    true,
+    `keyboard order followed a non-DOM sequence: ${
+      sequence.map((item) => item.label).join(" -> ")
+    }`,
+  );
+  return {
+    stopCount: sequence.length,
+    first: sequence[0]?.label ?? null,
+    last: sequence.at(-1)?.label ?? null,
+  };
 }
 
 
@@ -418,11 +638,30 @@ async function capture(page, filename, fullPage) {
 function watchPageErrors(page, { allowExpected503 = false } = {}) {
   page.on("console", (message) => {
     if (message.type() === "error") {
+      let location;
+      try {
+        location = new URL(message.location().url, BASE_URL);
+      } catch {
+        report.consoleErrors.push(message.text());
+        return;
+      }
+      const expectedEndpoint = [
+        "/api/health",
+        "/api/capabilities",
+      ].includes(location.pathname);
+      const expectedCount = report.expectedConsoleErrors.filter(
+        (entry) => new URL(entry.url).pathname === location.pathname,
+      ).length;
       if (
         allowExpected503 &&
-        message.text().includes("503 (Service Unavailable)")
+        message.text().includes("503 (Service Unavailable)") &&
+        expectedEndpoint &&
+        expectedCount < 1
       ) {
-        report.expectedConsoleErrors.push(message.text());
+        report.expectedConsoleErrors.push({
+          url: location.href,
+          text: message.text(),
+        });
         return;
       }
       report.consoleErrors.push(message.text());
