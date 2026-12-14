@@ -5,11 +5,10 @@
 执行本计划前，必须先读：
 
 1. 根目录 `AGENT.md`；
-2. `doc/AGENT.md`；
-3. `code/AGENT.md`；
-4. `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`；
-5. `doc/SKILL_EXECUTION_GUIDE.md`；
-6. `doc/DEVELOPMENT_WORKFLOW.md`。
+2. `doc/PROJECT_STATUS.md`；
+3. `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`；
+4. `doc/SKILL_EXECUTION_GUIDE.md`；
+5. `doc/DEVELOPMENT_WORKFLOW.md`。
 
 ## 1. 目标
 

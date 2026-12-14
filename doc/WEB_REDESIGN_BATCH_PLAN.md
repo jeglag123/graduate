@@ -303,7 +303,7 @@ code/
 
 每个 Batch 必须：
 
-1. 先读 `AGENT.md`、`code/AGENT.md`、本计划和对应 Batch。
+1. 先读 `AGENT.md`、`doc/PROJECT_STATUS.md`、本计划和对应 Batch。
 2. 检查 `git status --short --branch`。
 3. 先写失败测试，再实现。
 4. 运行当前测试和完整 `pytest`。

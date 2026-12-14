@@ -10,8 +10,7 @@
 
 **权威规格：**
 - `AGENT.md`
-- `doc/AGENT.md`
-- `code/AGENT.md`
+- `doc/PROJECT_STATUS.md`
 - `doc/PLAN.md`
 - `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`
 - `doc/IMPLEMENTATION_PLAN.md`
@@ -403,7 +402,7 @@
 
 ## 每个 Batch 的执行与验收流程
 
-1. 读取根 `AGENT.md`、`doc/AGENT.md`、`code/AGENT.md`、本计划对应 Batch 和直接相关规格。
+1. 读取根 `AGENT.md`、`doc/PROJECT_STATUS.md`、本计划对应 Batch 和直接相关规格。
 2. 检查 `git status --short --branch`，保留无关改动。
 3. 确认当前工作树干净后才开始；若不干净，先判断是否属于上一 Batch。
 4. 写失败测试或可重复验证用例。

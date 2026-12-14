@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Batch 1-31 已开发完成。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
+当前阶段、批次和验证数字以 [项目当前状态](doc/PROJECT_STATUS.md) 为准。React + FastAPI 是主界面，Streamlit `code/app.py` 仅作为 legacy 入口保留。正式运行已收敛为 FastAPI 单端口：8000 同时服务 React 构建产物与 `/api`，Vite 5173 只在显式开发模式使用。
 
 - 三源 Adapter、统一论文模型、缓存、去重、作者/期刊对齐和引用诊断；
 - 年度趋势、新兴关键词、关键词共现、引用网络和可解释选题线索；
@@ -226,6 +226,8 @@ npm run acceptance:live-search
 
 ## 文档
 
+- [项目当前状态](doc/PROJECT_STATUS.md)
+- [文档结构变更](doc/CHANGELOG.md)
 - [Web 重构批次计划](doc/WEB_REDESIGN_BATCH_PLAN.md)
 - [Batch 执行状态](doc/BATCH_STATUS.md)
 - [最终验收记录](doc/FINAL_ACCEPTANCE.md)

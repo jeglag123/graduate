@@ -1,89 +1,92 @@
 # 项目当前状态
 
-**更新时间：** 2026-12-13
+**更新时间：** 2026-12-14
 
-## 当前阶段
+**当前阶段：** 阶段 A — 项目收尾
 
-Batch 1-30 的开发、代码审计、全量测试、单端口生产运行、浏览器响应式验收和真实三源小样本验收已完成。
+**当前批次：** A00 治理修订
 
-Batch 30 的活动检索范围仍固定为 Crossref、OpenAlex、arXiv。Semantic Scholar 适配器、专属测试、请求字段、能力配置、搜索选项和默认 demo 记录均已移除；旧任务中的该来源只保留历史展示兼容。
-
-## 已完成
-
-1. Crossref、OpenAlex、arXiv 三源 Adapter、缓存、重试、年份过滤和绝对 deadline；
-2. 统一模型、归一化、保守去重、作者/期刊对齐和多来源作者补全；
-3. 论文质量门、质量报告、来源耗时、结构化错误和可重试状态；
-4. 年度趋势、关键词、共现图、引用网络和可解释选题线索；
-5. FastAPI 后台任务、逐源进度、取消、超时、启动恢复、任务保留和报告；
-6. 失败活动来源手工重试、父任务快照复用、成功结果合并和结构化 409；
-7. React 检索、概览、趋势、关键词、引用、选题、论文和详情抽屉；
-8. 分享链接恢复 `job/view`、最近查询、当前数据 CSV 和低质量记录开关；
-9. 确定性 `d3-force` 网络、Recharts 图表、键盘/ARIA 和 40px 触控目标；
-10. 六类视图 ID、任务状态、工作区错误、论文元数据/集合和网络布局拆分；
-11. 1440×900、1280×800、1160×800、1024×768、768×1024、390×844 六视图矩阵；
-12. 三源 form、来源健康、状态图表、CSV/报告和重试路径保持同一活动来源口径；
-13. 历史 `semantic_scholar` 通过 `retired=true` 显示为“已停用来源（历史记录）”，不进入新检索或重试；
-14. `/api/capabilities.sources` 只返回三源；OpenAlex mailto 礼貌池和稳定 User-Agent 保留；
-15. FastAPI 8000 同时服务 React 构建产物与 `/api`，`start.ps1` 严格要求 runtime 存在且为 `production`、版本精确为 `batch-30`；
-16. 三类方向推荐、相关论文理由、代表论文和论文范围跳转继续可用。
-17. 公开 500 篇窗口重算 venue 平均被引、移除空方向卡片，并只统计代表论文之间的引用边；
-18. 单来源绝对 deadline 保留其他成功结果；缺失静态资源返回 404；重试快照已去除完整 raw 数据；
-19. 重试完成后的来源健康与 CSV 使用合并来源，并显示本次重试范围。
+**基线提交：** `dde8c2d`
 
 ## 当前交付状态
 
-- 前端包版本：`0.30.0`
-- FastAPI 健康版本：`batch-30`
-- 正式入口：`http://127.0.0.1:8000`
-- 正式后端 PID：`32732`
-- 5173 与 8043 未监听
-- 完整 pytest：575 passed，1 个既有 Starlette/httpx 警告
-- 前端契约：55 passed
-- typecheck、build、compileall、diff check：通过
-- 工作树在文档收尾提交后保持干净，尚未 `git push`
+- Batch 32 已完成独立验收并提交，提交为 `dde8c2d fix: close Batch 32 final review findings`。
+- 产品为 React + FastAPI 单端口工作台，正式入口为 `http://127.0.0.1:8000`。
+- 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留历史结果兼容。
+- Batch 32 的活动版本、验收任务号、浏览器矩阵和真实三源结果保存在 `doc/FINAL_ACCEPTANCE.md`。
+- A00 已完成根宪法、子级 Agent 迁移、文档引用和状态源治理；提交完成后工作树必须干净。
 
-## 真实联网状态
+## A00 基线
 
-Batch 30 通过正式单端口 8000 检索 `software testing`，2021-2026，每源 5 条，任务 `f89cef8ed525487aa792eca678d9353d`：
+以下结果在干净基线 `dde8c2d` 上取得：
 
-| 来源 | 状态 | 抓取 | 耗时 |
-|---|---|---:|---:|
-| Crossref | success | 5 | 1.746 ms |
-| OpenAlex | success | 5 | 3.559 ms |
-| arXiv | success | 5 | 1.364 ms |
+| 命令 | 结果 | 耗时或说明 |
+|---|---|---|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 27.46 s |
+| `npm test` | 69 passed | 1.77 s |
+| `npm run typecheck` | exit 0 | 1.09 s |
+| `npm run build` | exit 0 | 1.86 s |
+| `python -m compileall src web app.py` | exit 0 | 全部模块可编译 |
+| `git diff --check` | exit 0 | 仅有既有 LF/CRLF 提示 |
 
-- 任务 `completed`，15 条记录去重为 14 篇；
-- 页面、任务 JSON 和能力接口不再出现 Semantic Scholar 行或对应 429；
-- 方向 6 个，覆盖 `emerging`、`bridging`、`foundational`，相关论文 25 条；
-- 六档视口 × 六视图通过，来源健康固定三行；390px 无页面横向溢出。
+A00 最终复验结果（2026-12-14）：
 
-证据：
+| 检查项 | 改前 | A00 最终结果 | 结论 |
+|---|---|---|---|
+| `python -m pytest` | 577 passed | 577 passed，1 个既有 Starlette/httpx 警告，26.02 s | 未下降 |
+| `npm test` | 69 passed | 69 passed，0 failed | 未下降 |
+| `npm run typecheck` | exit 0 | exit 0 | 通过 |
+| `npm run build` | exit 0 | exit 0，2907 modules，构建后无额外跟踪改动 | 通过 |
+| `python -m compileall src web app.py` | exit 0 | exit 0 | 通过 |
+| Markdown 相对链接扫描 | 未执行 | 100 个 Markdown 文件，11 个相对文件链接，失效 0 | 通过 |
+| 根宪法静态扫描 | 未执行 | 未发现固定版本、Batch 号或硬编码技能名 | 通过 |
+| Agent 文件扫描 | 3 | 仅根 `AGENT.md`，其余 0 | 通过 |
+| 活跃文档旧路径扫描 | 未执行 | 迁移记录外引用 `code/AGENT.md`、`doc/AGENT.md` 为 0 | 通过 |
+| `git diff --check` | exit 0 | exit 0，仅有既有 LF/CRLF 提示 | 通过 |
 
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30\
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-live\
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b06-9486-7681-8c88-482d92535407\batch30-retry\
-```
+完整测试数量与干净基线一致，没有下降。构建前后的已跟踪文件状态一致，没有新增构建产物改动。
 
-## 已知限制
+## A00 迁移映射
 
-1. 真实 API 的大样本分页、断网和字段漂移仍需继续复验；本批小样本已通过正式执行器路径。
-2. 任务执行器是单进程线程池，多实例部署需要共享队列和跨进程锁。
-3. Streamlit 与 Plotly 仍作为 legacy 入口保留，尚未下线依赖和旧测试。
-4. `Author.aliases` 未做跨来源自动归并，继续以保守疑似链接表达。
-5. 大规模真实语料实验和三个研究方向的最终数据采集仍需外部网络环境。
+| 已删除文件 | 仍有效事实的新位置 | 未迁移内容及原因 |
+|---|---|---|
+| `code/AGENT.md` | 根 `AGENT.md` 第 1、5、9、10 节；`doc/DEVELOPMENT_WORKFLOW.md` 第 3–8 节 | 代码目标、模块接口、数据质量、测试覆盖、前端状态、逻辑自检和提交要求已迁移；Streamlit 主界面、Plotly 主可视化、旧推荐目录结构和过期技术栈描述未迁移 |
+| `doc/AGENT.md` | 根 `AGENT.md` 第 1、6、7 节；`doc/DEVELOPMENT_WORKFLOW.md` 第 5、7 节 | 文档证据、三源检索记录、保守去重、作者对齐、分析文档、论文证据和文档验收要求已迁移；旧目录建议由 A1 的 `doc/DOC_INDEX.md` 重新建立 |
+| `doc/SKILL_EXECUTION_GUIDE.md` 旧内容 | 新 `doc/SKILL_EXECUTION_GUIDE.md` | 硬编码技能名和 Streamlit 前端指引不再作为契约 |
 
-## 下一步
+详见 `doc/CHANGELOG.md`。
 
-1. 继续验证更大样本和更多年份范围的三源分页、限流与字段漂移；
-2. 若后续继续移除 legacy，可单独立项删除 Streamlit/Plotly 依赖和旧测试；
-3. 提交后由总调度员决定何时执行 `git push`。
+## 事实冲突与处理
 
-## 交接入口
+| 冲突 | 权威来源 | 处理 |
+|---|---|---|
+| 旧 `PROJECT_STATUS.md` 停留在 Batch 30 | `doc/FINAL_ACCEPTANCE.md`、测试输出 | 本文件更新为 Batch 32 已验收、A00 当前 |
+| `code/README.md` 曾写 Batch 1-31 | `doc/FINAL_ACCEPTANCE.md`、Git 提交 | 改为引用本状态文件，不再复制批次数字 |
+| A0 要求“不改任何文件”又要求生成 DOC_INDEX | 用户确认 | A0 只允许新增 `doc/DOC_INDEX.md`，不改、移动或删除既有文件 |
+| 多层 `code/AGENT.md`、`doc/AGENT.md` 与根宪法漂移 | 根 `AGENT.md` | 迁出有效约束后删除子级 Agent |
+| A7“自动进入 B”与 B0“暂停汇报” | 用户确认 | A7 通过并 push 后自动启动 B0；B0 完成骨架和冒烟后暂停 |
 
-- 最终验收记录：`doc/FINAL_ACCEPTANCE.md`
-- 批次状态：`doc/BATCH_STATUS.md`
-- 代码审计：`doc/CODE_AUDIT.md`
-- 产品定义：`PRODUCT.md`
-- 设计系统：`DESIGN.md`
-- 运行说明：`README.md`、`code/README.md`
+## 状态源职责
+
+- 项目规则：根 `AGENT.md`
+- 阶段 A 当前状态：`doc/PROJECT_STATUS.md`
+- 阶段 B 论文状态：`thesis/plan/STATE.md`（B0 创建）
+- 历史批次：`doc/BATCH_STATUS.md`，A1 合并前不再作为当前状态源
+- 文档职责索引：`doc/DOC_INDEX.md`（A0 创建初稿，A1 完成终版）
+- 文档结构变更：`doc/CHANGELOG.md`
+
+## 下一批
+
+**A0 基线冻结与盘点**
+
+只允许新增 `doc/DOC_INDEX.md` 初稿。需要盘点全部 Markdown、文本和 CSV 的路径、行数、修改时间、引用关系，并标出重叠文档、失效引用、过期计划和同名文件；不得删除或移动既有文件。
+
+## 交接块
+
+**完成项：** Batch 32 已独立验收并提交；根 `AGENT.md` 已成为唯一总控文件；两个子级 Agent 的有效约束已迁入根宪法和 `doc/DEVELOPMENT_WORKFLOW.md` 并删除原文；CHANGELOG、状态源、阶段门禁和活跃路径已收口；完整验证与静态验收通过。
+
+**未完成项：** 本批无；A0 文档盘点和 `doc/DOC_INDEX.md` 初稿未启动，留给下一独立对话。
+
+**风险：** 现有计划类文档仍有状态和目录重叠，A1 前容易误把历史计划当作当前事实；必须在 A0/A1 用索引和失效链接扫描收口。
+
+**下一批前提：** A00 以 `docs: establish A00 project constitution` 完成单次本地提交且工作树干净；新开独立对话执行 A0，只允许新增 `doc/DOC_INDEX.md` 初稿。

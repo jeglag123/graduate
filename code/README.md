@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Batch 1-31 已开发完成。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。活动检索来源固定为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
+当前阶段、批次和验证数字以根目录 [项目当前状态](../doc/PROJECT_STATUS.md) 为准。FastAPI 是主后端，`frontend/` 是 React 主工作台；旧 `app.py` 仅作为 Streamlit legacy 入口保留，不再作为主界面验收目标。活动检索来源固定为 Crossref、OpenAlex、arXiv，Semantic Scholar 只保留旧结果展示兼容。
 
 当前能力：
 
