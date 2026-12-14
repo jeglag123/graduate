@@ -1218,6 +1218,76 @@ test("completed retry uses merged result sources and states retry scope", async 
   assert.match(markup, /合并后的结果来源/);
 });
 
+test("retry header counts completed sources from merged result", async () => {
+  const { ResultsHeader } = await loadModule(
+    "/src/features/results/ResultsHeader.tsx",
+  );
+  const { partialCompletionNotice } = await loadModule(
+    "/src/lib/jobState.ts",
+  );
+  const source = (name, status, errorCode = null) => ({
+    source: name,
+    status,
+    fetched_count: status === "success" ? 5 : 0,
+    quality_retained_count: status === "success" ? 5 : 0,
+    deduplicated_count: status === "success" ? 5 : 0,
+    filtered_count: 0,
+    filter_reasons: {},
+    elapsed_seconds: 0.1,
+    elapsed_ms: 100,
+    retryable: status !== "success",
+    error: status === "success" ? null : "rate limited",
+    error_code: errorCode,
+    retired: false,
+  });
+  const completedSource = source("crossref", "success");
+  const failedSource = source(
+    "openalex",
+    "failed",
+    "rate_limited",
+  );
+  const childJob = {
+    job_id: "c".repeat(32),
+    status: "partial",
+    progress: 100,
+    current_stage: "partial",
+    topic: "reliability",
+    is_demo: false,
+    created_at: "2026-12-12T00:00:00Z",
+    started_at: "2026-12-12T00:00:00Z",
+    finished_at: "2026-12-12T00:00:05Z",
+    duration_seconds: 5,
+    timeout_seconds: 30,
+    force_refresh: false,
+    include_references: false,
+    include_low_quality: false,
+    parent_job_id: "d".repeat(32),
+    retry_sources: ["openalex"],
+    sources: [failedSource],
+    errors: [],
+    report_formats: ["md", "csv"],
+  };
+  const result = baseResult({
+    job_id: childJob.job_id,
+    status: "partial",
+    is_demo: false,
+    sources: [completedSource, failedSource],
+  });
+
+  const markup = render(
+    React.createElement(ResultsHeader, {
+      result,
+      job: childJob,
+      activeView: "overview",
+      onNewSearch: () => {},
+      onRetryFailed: () => {},
+    }),
+  );
+
+  assert.match(markup, /1 个来源已完成/);
+  assert.match(partialCompletionNotice(childJob, result), /1 个来源已完成/);
+});
+
 test("retry failed button is visible for any partial failed source", async () => {
   const { ResultsHeader } = await loadModule(
     "/src/features/results/ResultsHeader.tsx",
@@ -2413,7 +2483,7 @@ test("app shell exposes a persistent direction-todo entry", async () => {
           data: {
             status: "ok",
             service: "wenmai-api",
-            version: "batch-31",
+            version: "batch-32",
             runtime: "production",
           },
           refresh: () => {},
@@ -2449,6 +2519,61 @@ test("direction scope can be restored from the workspace URL", async () => {
     directionIdFromUrl(url),
     directionId,
   );
+});
+
+test("direction scope is isolated to the workspace job", async () => {
+  const {
+    directionIdForJobFromUrl,
+    syncWorkspaceUrl,
+    workspaceUrl,
+  } = await loadModule("/src/lib/urlState.ts");
+  const oldJobId = "a".repeat(32);
+  const newJobId = "b".repeat(32);
+  const directionId = "emerging:shared-direction";
+  const oldUrl =
+    `https://example.test/?job=${oldJobId}` +
+    `&view=papers&direction=${directionId}`;
+
+  assert.equal(
+    directionIdForJobFromUrl(oldUrl, newJobId),
+    null,
+  );
+  assert.equal(
+    directionIdForJobFromUrl(oldUrl, oldJobId),
+    directionId,
+  );
+  assert.equal(
+    new URL(workspaceUrl(oldUrl, newJobId, "papers")).searchParams.get(
+      "direction",
+    ),
+    null,
+  );
+  assert.equal(
+    new URL(workspaceUrl(oldUrl, oldJobId, "topics")).searchParams.get(
+      "direction",
+    ),
+    directionId,
+  );
+
+  const previousWindow = globalThis.window;
+  let replacedUrl = "";
+  globalThis.window = {
+    location: { href: oldUrl },
+    history: {
+      replaceState: (_state, _title, nextUrl) => {
+        replacedUrl = String(nextUrl);
+      },
+    },
+  };
+  try {
+    syncWorkspaceUrl(null, "overview");
+    const cleared = new URL(replacedUrl);
+    assert.equal(cleared.searchParams.has("job"), false);
+    assert.equal(cleared.searchParams.has("view"), false);
+    assert.equal(cleared.searchParams.has("direction"), false);
+  } finally {
+    globalThis.window = previousWindow;
+  }
 });
 
 test("direction discovery renders three evidence groups and paper scope", async () => {
@@ -2608,4 +2733,129 @@ test("direction paper scope filters the paper list and shows a clear range", asy
   assert.match(markup, /清除方向范围/);
   assert.match(markup, /Inside direction/);
   assert.doesNotMatch(markup, /Outside direction/);
+});
+
+test("direction card hash target is expandable at the card root", async () => {
+  const {
+    DirectionCard,
+    shouldOpenDirectionDetails,
+  } = await loadModule(
+    "/src/features/topics/DirectionCard.tsx",
+  );
+  const { directionAnchorId } = await loadModule(
+    "/src/lib/directionScope.ts",
+  );
+  const direction = directionFixture();
+  const anchorId = directionAnchorId(direction.direction_id);
+  const markup = render(
+    React.createElement(DirectionCard, {
+      direction,
+      paperIndex: new Map(),
+      onSelectPaper: () => {},
+      onExploreDirection: () => {},
+    }),
+  );
+
+  assert.match(markup, new RegExp(`<article[^>]*id="${anchorId}"`));
+  assert.equal(
+    shouldOpenDirectionDetails(`#${anchorId}`, anchorId),
+    true,
+  );
+  assert.equal(
+    shouldOpenDirectionDetails("#direction-other", anchorId),
+    false,
+  );
+  assert.equal(shouldOpenDirectionDetails("", anchorId), false);
+});
+
+test("citation table reports edges outside the selected public graph subset", async () => {
+  const { CitationsView } = await loadModule(
+    "/src/features/citations/CitationsView.tsx",
+  );
+  const papers = ["paper-a", "paper-b", "paper-c"].map((paperId) =>
+    paperFixture({
+      paper_id: paperId,
+      title: `Citation ${paperId}`,
+    }),
+  );
+  const result = baseResult({
+    papers,
+    graphs: {
+      keywords: {
+        directed: false,
+        nodes: [],
+        edges: [],
+        metadata: {},
+      },
+      citations: {
+        directed: true,
+        nodes: [
+          { node_id: "paper-a", degree: 2 },
+          { node_id: "paper-b", degree: 1 },
+          { node_id: "paper-c", degree: 1 },
+        ],
+        edges: [
+          { source: "paper-a", target: "paper-b", weight: 4 },
+          { source: "paper-a", target: "paper-c", weight: 3 },
+          { source: "outside-a", target: "outside-b", weight: 2 },
+          { source: "outside-b", target: "outside-a", weight: 1 },
+        ],
+        metadata: {},
+      },
+    },
+  });
+
+  const markup = render(
+    React.createElement(CitationsView, {
+      result,
+      jobId: result.job_id,
+    }),
+  );
+
+  assert.match(
+    markup,
+    /另有 2 条候选边未进入当前公开图/,
+  );
+});
+
+test("source health falls back to job sources for legacy empty result rows", async () => {
+  const { sourceHealthRows } = await loadModule("/src/lib/jobState.ts");
+  const retiredSource = {
+    source: "semantic_scholar",
+    status: "failed",
+    fetched_count: 0,
+    quality_retained_count: 0,
+    deduplicated_count: 0,
+    filtered_count: 0,
+    filter_reasons: {},
+    elapsed_seconds: 1,
+    elapsed_ms: 1000,
+    retryable: false,
+    error: "retired",
+    error_code: "retired_source",
+    retired: true,
+  };
+  const activeSource = {
+    ...retiredSource,
+    source: "crossref",
+    status: "success",
+    fetched_count: 3,
+    quality_retained_count: 3,
+    elapsed_seconds: 0.1,
+    elapsed_ms: 100,
+    error: null,
+    error_code: null,
+    retired: false,
+  };
+
+  const rows = sourceHealthRows(
+    { sources: [activeSource, retiredSource] },
+    { sources: [] },
+  );
+
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ["crossref", "semantic_scholar"],
+  );
+  assert.equal(rows[1].retired, true);
 });

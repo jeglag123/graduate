@@ -49,6 +49,7 @@
 | 29 | 移除 Semantic Scholar，保留三源运行 | DONE | 本批提交 | `npm test` → 54 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 563 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 | 30 | 最终审查遗留修复（三源版本） | DONE | 本批提交 | `npm test` → 55 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 575 passed；正式 8000 真实三源任务 `completed`；六档视口 × 六视图、隔离重试矩阵 40 截图断言通过；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 | 31 | 结果分页、方向待办与关键词相关论文 | DONE | 本批提交 | `npm test` → 64 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 575 passed；正式 8000 真实三源 20/20/20，48 篇；五档视口、分页、待办刷新、相关度排序通过；`compileall`、`git diff --check` → exit 0 |
+| 32 | 最终审查遗留修复与冗余审计 | DONE | 本批提交 | `npm test` → 69 passed；`npm run typecheck`、`npm run build` → exit 0；`python -m pytest` → 577 passed；正式 8000 真实三源 20/20/20，48 篇；36 项视口检查、7 张截图、零控制台错误；`compileall`、`pyflakes`、`vulture`、`git diff --check` → exit 0 |
 
 ## 执行日志
 
@@ -1614,6 +1615,82 @@ exit 0
 **审查记录：**
 
 按要求未创建 Reviewer/子代理，未执行 `git push`。
+
+### Batch 32：最终审查遗留修复与冗余审计
+
+**状态：** DONE
+
+**完成时间：** 2026-12-13
+
+**基线：** `6a0dd8e`
+
+**实现：**
+
+- 持久化结果恢复保留完整 `limits`，作者 500、期刊 200、关键词 200、引用 1000、关键词图和引用图按既有节点/边窗口重新截断；新增 501/201/1001 超限持久化恢复测试。
+- 失败来源重试后的头部完成来源数改用合并 `result.sources`；父任务 Crossref 成功、重试 OpenAlex 仍失败时显示 1 个来源已完成。
+- direction 只对匹配 job 生效；job 变化或无 job 时清理 direction，旧任务同名方向不会在新任务恢复。
+- 方向卡片根节点写入稳定锚点，hash/hashchange 命中自动展开 details；待办“打开原分析”和“查看论文范围”先关闭抽屉，避免背景保持 inert。
+- `ensure-dist-gitkeep.mjs` 从 Git HEAD 恢复 `.gitkeep` 的精确字节；真实执行 `npm run build` 后占位文件不再变脏。
+- 引用表候选边总数改用结果引用图真实边数，“另有候选边”提示恢复可达。
+- result 存在但 `sources` 为空时回退任务来源，兼容旧结果和历史退役来源。
+- 版本更新为 `batch-32` / `0.32.0`；活动来源仍严格为 Crossref、OpenAlex、arXiv。
+
+**TDD 记录：**
+
+- 新增 `tests/test_batch32_contracts.py`，首轮 2 项失败：作者集合恢复为 501、构建占位脚本写入错误字节。
+- 前端新增 5 项失败：合并头部仍显示 0 个来源完成、direction 未按 job 隔离、方向卡片缺根锚点、引用候选差值恒为 0、空 `sources` 未回退。
+- 浏览器首轮发现“打开原分析”同文档 hash 导航时待办抽屉仍使 `#root` inert；实现导航前关闭抽屉后重跑通过。
+
+**正式 8000 Web 验收：**
+
+- `/api/health`：`ok / wenmai-api / batch-32 / production`；Uvicorn PID `40916`；
+- 5173、8043 均未监听；
+- demo 任务 `e4e73579821b4d9bbc723fe98ca1446f`：六档视口 × 六视图 36 项通过，7 张截图，控制台错误 0；
+- 验证 hash 根锚点 `direction-emerging-observability-secure` 自动展开；“新建检索”后 URL 清理为 `http://127.0.0.1:8000/`，job/view/direction 全部删除；
+- 真实三源任务 `31d22e832be6446b850123879f72b7fe`：`software testing`，2021–2026，每源 20 条，任务 `completed`；
+
+| 来源 | 状态 | 抓取 | 耗时 |
+|---|---|---:|---:|
+| Crossref | success | 20 | 2.531 ms |
+| OpenAlex | success | 20 | 10.291 ms |
+| arXiv | success | 20 | 2.577 ms |
+
+- 60 条去重为 48 篇；论文初始 20/48，页大小 50 可切换；关键词 30/200；核心论文 6/48；
+- 方向 6 个，覆盖 `emerging`、`bridging`、`foundational`；相关论文 30 条；
+- 方向加入待办、论文范围跳转、相关度排序、390px 待办/方向页均通过，`scrollWidth=390`。
+
+**证据：**
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32\
+C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32-live\
+```
+
+**验证：**
+
+```text
+python -m pytest
+577 passed, 1 warning
+
+npm test
+69 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+pyflakes / vulture / git diff --check
+通过
+```
+
+**审查记录：**
+
+本批只执行一轮统一最终核查；未执行 `git push`。
 
 ### Batch 31：结果分页、方向待办与关键词相关论文
 

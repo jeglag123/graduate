@@ -101,7 +101,7 @@ def test_health_endpoint_is_stable(tmp_path):
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["service"] == "wenmai-api"
-    assert response.json()["version"] == "batch-31"
+    assert response.json()["version"] == "batch-32"
     assert response.json()["runtime"] == "production"
     manager.shutdown()
 
@@ -183,7 +183,16 @@ def test_search_api_returns_pollable_job_and_serialized_result(tmp_path):
     assert "edges" in payload["graphs"]["citations"]
     assert "keyword_graph" not in payload
     assert "citation_graph" not in payload
-    assert payload["limits"] == {"papers": 500, "keywords": 200}
+    assert payload["limits"] == {
+        "papers": 500,
+        "keywords": 200,
+        "citations": 1000,
+        "authors": 500,
+        "venues": 200,
+        "keyword_graph_nodes": 200,
+        "citation_graph_nodes": 500,
+        "graph_edges": 1000,
+    }
     assert payload["totals"]["papers"] == payload["summary"]["unique_count"]
     assert isinstance(payload["suggestions"], list)
     assert "raw" not in payload["papers"][0]

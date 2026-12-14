@@ -158,6 +158,7 @@ export function DirectionTodoPanel({
                   todo={todo}
                   currentUrl={currentUrl}
                   onRemove={onRemove}
+                  onNavigate={onClose}
                 />
               ))}
             </div>
@@ -175,10 +176,12 @@ function TodoItem({
   todo,
   currentUrl,
   onRemove,
+  onNavigate,
 }: {
   todo: DirectionTodo;
   currentUrl: string;
   onRemove: (id: string) => void;
+  onNavigate: () => void;
 }) {
   const analysisUrl = todoWorkspaceUrl(
     currentUrl,
@@ -274,6 +277,7 @@ function TodoItem({
       <div className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-2">
         <a
           href={analysisUrl}
+          onClick={onNavigate}
           className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2 text-[11px] font-medium text-ink-muted hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
         >
           <RotateCcw size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -281,6 +285,7 @@ function TodoItem({
         </a>
         <a
           href={paperScopeUrl}
+          onClick={onNavigate}
           className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[6px] bg-accent px-2 text-[11px] font-semibold text-white hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 focus-visible:ring-offset-2"
         >
           查看论文范围

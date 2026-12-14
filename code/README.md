@@ -132,7 +132,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 构建缺失或过期时自动执行 `npm run build`；
 - 检测 8000 端口是否已有健康 FastAPI；
 - 必要时在隐藏进程中启动 Uvicorn，日志写入 `code/.runtime/`；
-- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-31`；
+- 等待 `/api/health` 返回 `status=ok`、`service=wenmai-api`、`runtime=production` 和当前版本 `batch-32`；
 - 缺少 `runtime`、`runtime=acceptance` 或版本不一致时拒绝复用；
 - 只启动 FastAPI 8000，由它直接返回 React 构建产物与 API；
 - 8000 被旧版本、验收服务或其他进程占用时，脚本输出 PID/命令并拒绝覆盖；
@@ -178,7 +178,7 @@ python -m uvicorn web.app:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-31`，并返回 `runtime` |
+| `GET` | `/api/health` | 服务健康状态，当前版本 `batch-32`，并返回 `runtime` |
 | `GET` | `/api/capabilities` | OpenAlex mailto 状态和三个实际注册来源 |
 | `POST` | `/api/search` | 创建后台检索任务 |
 | `GET` | `/api/jobs/{job_id}` | 轮询任务、逐源进度、耗时和错误 |

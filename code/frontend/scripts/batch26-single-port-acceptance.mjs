@@ -17,16 +17,15 @@ const EDGE_PATH =
   process.env.WENMAI_EDGE_PATH ??
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const OUTPUT_DIR =
-  process.env.WENMAI_BATCH31_OUTPUT ??
-  process.env.WENMAI_BATCH30_OUTPUT ??
+  process.env.WENMAI_BATCH32_OUTPUT ??
   path.resolve(
     "C:\\Users\\JJ\\.codex",
     "visualizations",
     "2026",
     "12",
-    "12",
-    "01a26b06-9486-7681-8c88-482d92535407",
-    "batch31",
+    "13",
+    "01a26b59-f0d6-74d2-9dca-4bae0286187a",
+    "batch32",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
@@ -53,6 +52,7 @@ const report = {
   demoJobId: null,
   checks: [],
   screenshots: [],
+  consoleErrors: [],
 };
 
 
@@ -61,7 +61,7 @@ async function main() {
   assert.deepEqual(report.health, {
     status: "ok",
     service: "wenmai-api",
-    version: "batch-31",
+    version: "batch-32",
     runtime: "production",
   });
   report.capabilities = await fetchJson("/api/capabilities");
@@ -81,6 +81,14 @@ async function main() {
     acceptDownloads: true,
   });
   const page = await context.newPage();
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      report.consoleErrors.push(message.text());
+    }
+  });
+  page.on("pageerror", (error) => {
+    report.consoleErrors.push(error.message);
+  });
 
   try {
     const navigation = await page.goto(BASE_URL, {
@@ -175,15 +183,16 @@ async function main() {
       status: "passed",
       entries: viewportChecks,
     });
+    assert.deepEqual(report.consoleErrors, []);
 
     report.completedAt = new Date().toISOString();
     await writeFile(
-      path.join(OUTPUT_DIR, "batch31-single-port-report.json"),
+      path.join(OUTPUT_DIR, "batch32-single-port-report.json"),
       JSON.stringify(report, null, 2),
       "utf8",
     );
     console.log(
-      `Batch 31 single-port acceptance passed: ` +
+      `Batch 32 single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }
@@ -237,9 +246,6 @@ async function verifyDirectionDiscovery(page, jobId) {
     "1440x900-direction-todo.png",
     true,
   );
-  await todoDialog
-    .getByRole("button", { name: "关闭方向待办", exact: true })
-    .click();
 
   await page.reload({ waitUntil: "networkidle" });
   await waitForDemoResult(page);
@@ -252,16 +258,44 @@ async function verifyDirectionDiscovery(page, jobId) {
   const todoPersisted =
     (await todoDialog.getByText(directionTitle).count()) > 0;
   assert.equal(todoPersisted, true);
-  await todoDialog
-    .getByRole("button", { name: "关闭方向待办", exact: true })
-    .click();
-
-  const detailsSummary = firstCard.getByText("查看证据与论文", {
+  const analysisLink = todoDialog.getByRole("link", {
+    name: "打开原分析",
     exact: true,
   });
-  await detailsSummary.click();
-  const detailsOpen = await firstCard
-    .locator("details")
+  const analysisHref = await analysisLink.getAttribute("href");
+  assert.ok(analysisHref);
+  const analysisUrl = new URL(analysisHref, BASE_URL);
+  assert.equal(analysisUrl.searchParams.get("job"), jobId);
+  assert.equal(analysisUrl.searchParams.get("view"), "topics");
+  assert.equal(analysisUrl.searchParams.has("direction"), false);
+  const anchoredDirectionId = await page.evaluate(
+    () => {
+      const raw = window.localStorage.getItem(
+        "wenmai.direction-todos.v1",
+      );
+      const todos = raw ? JSON.parse(raw) : [];
+      return Array.isArray(todos)
+        ? todos[0]?.directionId ?? null
+        : null;
+    },
+  );
+  const anchorId = decodeURIComponent(analysisUrl.hash.slice(1));
+  assert.ok(anchoredDirectionId);
+  assert.match(anchorId, /^direction-/);
+  await analysisLink.click();
+  await page.waitForLoadState("networkidle");
+  await waitForDemoResult(page);
+  await page.locator(`[id="${anchorId}"]`).waitFor();
+  await page.waitForFunction(
+    (id) =>
+      document
+        .getElementById(id)
+        ?.querySelector("details")
+        ?.hasAttribute("open") ?? false,
+    anchorId,
+  );
+  const detailsOpen = await page
+    .locator(`[id="${anchorId}"] details`)
     .first()
     .evaluate((element) => element.open);
   assert.equal(detailsOpen, true);
@@ -373,6 +407,33 @@ async function verifyDirectionDiscovery(page, jobId) {
   );
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  const staleDirectionUrl = workspaceUrl(BASE_URL, jobId, "papers");
+  const staleUrl = new URL(staleDirectionUrl);
+  staleUrl.searchParams.set(
+    "direction",
+    anchoredDirectionId,
+  );
+  await page.goto(staleUrl.toString(), {
+    waitUntil: "networkidle",
+  });
+  await waitForDemoResult(page);
+  await page.getByText("当前方向范围", { exact: false }).waitFor();
+  await page
+    .getByRole("button", { name: "新建检索", exact: true })
+    .last()
+    .click();
+  await page.getByRole("heading", {
+    name: "检索研究方向",
+  }).waitFor();
+  await page.waitForFunction(() => {
+    const url = new URL(window.location.href);
+    return (
+      !url.searchParams.has("job") &&
+      !url.searchParams.has("view") &&
+      !url.searchParams.has("direction")
+    );
+  });
+  const clearedSearchUrl = page.url();
   return {
     cardCount,
     groupTypes: ["emerging", "bridging", "foundational"],
@@ -381,6 +442,11 @@ async function verifyDirectionDiscovery(page, jobId) {
     relatedDoiVisible: true,
     mobileLayout,
     mobileTodoLayout,
+    anchorId,
+    analysisHref,
+    detailsAutoOpenedFromHash: true,
+    clearedSearchUrl,
+    directionClearedOnNewSearch: true,
     todoPersisted,
     directionSort: "direction_relevance",
     relevanceReasonVisible: true,

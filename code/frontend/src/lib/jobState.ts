@@ -44,7 +44,7 @@ export function sourceHealthRows(
   job: Pick<JobResponse, "sources"> | null | undefined,
   result: Pick<SearchResult, "sources"> | null | undefined,
 ): SourceProgress[] {
-  if (result) {
+  if (result?.sources.length) {
     return result.sources.map((source) => ({
       ...source,
       elapsed_seconds:
@@ -74,11 +74,13 @@ export function retrySourceNotice(
 
 export function partialCompletionNotice(
   job: Pick<JobResponse, "status" | "sources">,
+  result?: Pick<SearchResult, "sources"> | null,
 ): string | null {
   if (job.status !== "partial") {
     return null;
   }
-  const failed = job.sources.filter(
+  const sources = sourceHealthRows(job, result);
+  const failed = sources.filter(
     (source) =>
       !source.retired
       && !isRetiredSource(source.source)
@@ -90,9 +92,14 @@ export function partialCompletionNotice(
   const rateLimited = failed.filter(
     (source) => source.error_code === "rate_limited",
   );
-  const completed = job.sources.filter(
+  const completed = sources.filter(
     (source) =>
-      source.status === "success" || source.status === "empty",
+      !source.retired
+      && !isRetiredSource(source.source)
+      && (
+        source.status === "success"
+        || source.status === "empty"
+      ),
   );
   if (failed.length === 0) {
     return "结果已生成，但部分分析组件未完成；当前统计只使用可用证据。";

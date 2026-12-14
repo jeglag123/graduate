@@ -118,8 +118,8 @@ def test_batch29_capabilities_and_health_expose_three_source_contract(
         health = client.get("/api/health")
         capabilities = client.get("/api/capabilities")
 
-        assert health.json()["version"] == "batch-31"
-        assert API_VERSION == "batch-31"
+        assert health.json()["version"] == "batch-32"
+        assert API_VERSION == "batch-32"
         assert capabilities.status_code == 200
         assert capabilities.json() == {
             "openalex_mailto_configured": False,
@@ -262,8 +262,8 @@ def test_batch29_demo_defaults_and_versions_use_three_sources():
         encoding="utf-8"
     )
 
-    assert '$apiVersion = "batch-31"' in start_script
-    assert '"version": "0.31.0"' in package
+    assert '$apiVersion = "batch-32"' in start_script
+    assert '"version": "0.32.0"' in package
     assert 'semantic_scholar' not in package
 
 

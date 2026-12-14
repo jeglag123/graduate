@@ -1,5 +1,49 @@
 # 代码结构与运行入口审计
 
+## Batch 32 最终审查遗留修复审计
+
+**审计日期：** 2026-12-13
+
+**修复基线：** `6a0dd8e`
+
+**范围：** 持久化公开结果窗口、重试合并来源口径、direction 任务隔离、方向锚点自动展开、构建占位文件、引用候选边计数和历史空来源兼容。
+
+### 结论
+
+- `web/serializers.py` 新增统一的完整公开上限对象；持久化结果恢复时先限制论文/关键词，再在论文 ID 交集过滤后截断作者 500、期刊 200、关键词 200、引用 1000、关键词图 200 节点/1000 边、引用图 500 节点/1000 边。`limits` 不再缩成两个字段。
+- `frontend/src/lib/jobState.ts` 统一“结果来源优先、空结果来源回退任务来源”的口径；头部完成来源数与来源健康共同读取合并后的来源数组，父任务成功、重试子任务失败时不再显示 0 个来源完成。
+- direction URL 只对匹配 job 生效；job 变化或无 job 时删除 direction。论文范围恢复还校验 URL job 与当前结果 job，避免同名方向跨任务误套用。
+- `DirectionCard` 根节点使用稳定方向锚点，hash/hashchange 命中时展开 details；待办抽屉中的导航链接先关闭抽屉，避免 `#root` 保持 inert。
+- 引用表的候选边总数改为结果引用图的真实边数，而不是当前选中节点子集的可核查表边数。
+- `ensure-dist-gitkeep.mjs` 从 Git HEAD 精确恢复 `.gitkeep` 字节；源码包无 Git 时保留换行占位回退。构建不再改变跟踪内容。
+
+### 冗余检查
+
+- `python -m pyflakes src web app.py tests/test_batch32_contracts.py`：无输出。
+- `python -m vulture src web app.py --min-confidence 80`：无输出。
+- 未发现可安全删除的 Python 生产模块或前端生产文件；本批只清理了已证明造成边界错误的分支与状态口径，没有进行跨模块重构。
+- `DirectionTodoPanel` 与 `DirectionCard` 的锚点职责保持分离：前者只生成目标 URL，后者负责根锚点和展开交互，避免页面级滚动逻辑进入待办数据层。
+- `useWorkspace.clearWorkspace` 当前只由 `startNewSearch` 使用，但属于现有控制器公开契约；删除会扩大 hook API 变更面，本轮保留。
+
+### 保留及原因
+
+| 文件 | 当前行数级别 | 保留原因 |
+|---|---:|---|
+| `src/analysis/direction_recommendation.py` | 1738 | 方向筛选、相关论文评分、解释和稳定排序高度耦合，已有独立测试覆盖；本批不拆算法 |
+| `web/serializers.py` | 1187 | 承载公开 JSON、旧结果升级、重试快照和多种窗口边界；拆分会同时影响持久化兼容与 API 契约 |
+| `web/jobs.py` | 756 | 锁、线程池、取消、超时、恢复和持久化共享事务边界 |
+| `web/job_runner.py` | 747 | 三源执行、重试合并、质量报告与 pipeline 接线集中在同一运行上下文 |
+| `frontend/src/hooks/useWorkspace.ts` | 511 | 任务轮询、恢复、取消、结果加载和 URL 会话状态机；当前没有独立样式或展示职责 |
+| `src/visualization/charts.py` | 702 | Streamlit legacy 图表路径，等待明确下线批次整体移除 |
+
+### 验证
+
+- Python：577 passed，1 个既有 Starlette/httpx 弃用警告；
+- 前端：69 passed；typecheck、build 通过；
+- 构建后 `.gitkeep` 与 HEAD blob 一致，不产生额外跟踪改动；
+- 正式 8000 demo：六档视口 × 六视图 36 项通过，7 张截图，控制台错误为 0；
+- 正式 8000 真实三源：任务 `31d22e832be6446b850123879f72b7fe`，三源各 20 条，48 篇去重论文；
+
 ## Batch 30 最终审查遗留修复审计
 
 **审计日期：** 2026-12-13

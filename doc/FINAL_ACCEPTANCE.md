@@ -1,5 +1,72 @@
 # 最终验收记录
 
+## Batch 32 最终审查遗留修复与冗余审计
+
+**验收日期：** 2026-12-13
+
+**基线：** `6a0dd8e`
+
+**API / 前端版本：** `batch-32` / `0.32.0`
+
+### 修复结果
+
+| 审查项 | 结果 | 证据 |
+|---|---|---|
+| 持久化结果重应用全部公开窗口 | 通过 | 501 作者 / 201 期刊 / 201 关键词 / 1001 引用与图边恢复后分别限制为 500 / 200 / 200 / 1000 |
+| 重试合并后的头部完成来源数 | 通过 | 父 Crossref 成功、子 OpenAlex 失败时显示 1 个来源已完成 |
+| direction 与 job 隔离 | 通过 | 旧 job 的同名 direction 对新 job 返回 null；新检索 URL 清空 job/view/direction |
+| 待办打开原分析 | 通过 | 卡片根 ID `direction-emerging-observability-secure`，hash 命中 details 自动打开；抽屉导航先关闭背景 inert |
+| 构建后工作树占位干净 | 通过 | `.gitkeep` 从 Git HEAD blob 精确恢复，真实 build 后无该文件 diff |
+| 引用候选边提示 | 通过 | 表边 2、结果图边 4 时显示“另有 2 条候选边未进入当前公开图” |
+| 旧结果空 sources 回退 | 通过 | `result.sources=[]` 时回退任务来源，并保留历史退役来源只读状态 |
+
+### 正式 8000 与真实三源
+
+- `/api/health`：`ok / wenmai-api / batch-32 / production`；监听仅 8000，5173/8043 均停止。
+- demo 任务 `e4e73579821b4d9bbc723fe98ca1446f`：六档视口 × 六视图 36 项通过，7 张截图，控制台错误 0。
+- 真实三源任务 `31d22e832be6446b850123879f72b7fe`：`software testing`，2021–2026，每源 20 条，任务 `completed`。
+
+| 来源 | 状态 | 抓取 | 耗时 |
+|---|---|---:|---:|
+| Crossref | success | 20 | 2.531 ms |
+| OpenAlex | success | 20 | 10.291 ms |
+| arXiv | success | 20 | 2.577 ms |
+
+- 60 条去重为 48 篇；论文 20/48，页大小 50 可切换；关键词 30/200；核心论文 6/48。
+- 方向 6 个，相关论文 30 条；加入待办、论文范围、相关度排序通过。
+- `1440×900`、`1160×800`、`1024×768`、`768×1024`、`390×844` 全部通过；390px `scrollWidth=390`。
+
+### 验证
+
+```text
+python -m pytest
+577 passed, 1 warning
+
+npm test
+69 passed
+
+npm run typecheck
+exit 0
+
+npm run build
+exit 0
+
+python -m compileall src web app.py
+exit 0
+
+pyflakes / vulture / git diff --check
+通过
+```
+
+### 证据
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32\
+C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32-live\
+```
+
+**审查边界：** 未执行 `git push`。
+
 ## Batch 31 结果分页、方向待办与关键词相关论文
 
 **验收日期：** 2026-12-13

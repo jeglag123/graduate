@@ -137,7 +137,7 @@ export function CitationsView({ result, jobId }: CitationsViewProps) {
       <CitationTable
         edges={tableEdges}
         papers={paperIndex}
-        totalEdgeCount={tableEdges.length}
+        totalEdgeCount={result.graphs.citations.edges.length}
       />
 
       <CitationDiagnostics

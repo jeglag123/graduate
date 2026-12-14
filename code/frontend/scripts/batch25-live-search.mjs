@@ -18,9 +18,9 @@ const OUTPUT_DIR =
     "visualizations",
     "2026",
     "12",
-    "12",
-    "01a26ae9-f2f0-72e2-bf51-0a60153b838b",
-    "batch31-live",
+    "13",
+    "01a26b59-f0d6-74d2-9dca-4bae0286187a",
+    "batch32-live",
   );
 const SOURCES = [
   "crossref",
@@ -40,7 +40,7 @@ async function main() {
   const health = await fetchJson("/api/health");
   assert.equal(health.status, "ok");
   assert.equal(health.service, "wenmai-api");
-  assert.equal(health.version, "batch-31");
+  assert.equal(health.version, "batch-32");
   assert.equal(health.runtime, "production");
 
   const capabilities = await fetchJson("/api/capabilities");

@@ -372,6 +372,12 @@ export interface SearchResult {
   limits: {
     papers: number;
     keywords: number;
+    citations: number;
+    authors: number;
+    venues: number;
+    keyword_graph_nodes: number;
+    citation_graph_nodes: number;
+    graph_edges: number;
   };
   totals: {
     papers: number;

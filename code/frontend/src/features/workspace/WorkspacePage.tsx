@@ -21,6 +21,7 @@ import {
   isActiveJobStatus,
   sourceHealthRows,
 } from "../../lib/jobState";
+import { syncWorkspaceUrl } from "../../lib/urlState";
 import type {
   AnalysisViewId,
   RecentSearch,
@@ -109,6 +110,7 @@ export function WorkspacePage({
 
   async function handleNewSearch() {
     await workspace.startNewSearch();
+    syncWorkspaceUrl(null, "overview");
     onViewChange("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
@@ -180,6 +182,7 @@ export function WorkspacePage({
         workspace.result &&
         workspace.job ? (
           <ResultsWorkspace
+            key={workspace.result.job_id}
             result={workspace.result}
             job={workspace.job}
             activeView={activeView}

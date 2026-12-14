@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   ArrowRight,
   BookmarkCheck,
@@ -46,8 +47,38 @@ export function DirectionCard({
 }: DirectionCardProps) {
   const anchorId = directionAnchorId(direction.direction_id);
   const todoAdded = todoState === "added";
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const openForHash = () => {
+      const details = detailsRef.current;
+      if (
+        !details ||
+        !shouldOpenDirectionDetails(
+          window.location.hash,
+          anchorId,
+        )
+      ) {
+        return;
+      }
+      details.open = true;
+      details.scrollIntoView({
+        block: "start",
+        behavior: "auto",
+      });
+    };
+    openForHash();
+    window.addEventListener("hashchange", openForHash);
+    return () => {
+      window.removeEventListener("hashchange", openForHash);
+    };
+  }, [anchorId]);
+
   return (
-    <article className="min-w-0 rounded-[7px] border border-line bg-surface p-4">
+    <article
+      id={anchorId}
+      className="min-w-0 scroll-mt-24 rounded-[7px] border border-line bg-surface p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <span className="rounded-[4px] border border-line bg-surface-strong px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
           启发式线索
@@ -127,7 +158,10 @@ export function DirectionCard({
         </button>
       </div>
 
-      <details className="mt-3 border-t border-line pt-3">
+      <details
+        ref={detailsRef}
+        className="mt-3 border-t border-line pt-3"
+      >
         <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-[5px] text-xs font-medium text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/45">
           查看证据与论文
           <GitBranch
@@ -208,6 +242,13 @@ export function DirectionCard({
       </details>
     </article>
   );
+}
+
+export function shouldOpenDirectionDetails(
+  hash: string,
+  anchorId: string,
+): boolean {
+  return hash === `#${anchorId}`;
 }
 
 function KeywordEvidenceRow({

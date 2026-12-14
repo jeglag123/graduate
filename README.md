@@ -128,7 +128,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 - 检查 `frontend/src`、Vite/TypeScript 配置与锁文件是否比 `web/static/dist/index.html` 更新；
 - 构建缺失或过期时自动执行 `npm run build`；
-- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-31/production`；
+- 仅启动或复用正式 FastAPI，等待 `/api/health` 返回 `batch-32/production`；
 - 根路径、SPA 深链和 `/assets/*` 都由 FastAPI 返回，未知 `/api/*` 仍返回 JSON 404；
 - 最终唯一入口：`http://127.0.0.1:8000`。
 
@@ -165,7 +165,7 @@ cd code
 
 ## 真实联网状态
 
-2026-12-13 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 20 条），任务 `014d80b4084f4ca5a45481c93adb029d` 为 `completed`：
+2026-12-13 通过正式单端口 `http://127.0.0.1:8000` 实际检索 `software testing`（2021-2026，每源 20 条），任务 `31d22e832be6446b850123879f72b7fe` 为 `completed`：
 
 - Crossref：成功 20 条；
 - OpenAlex：成功 20 条；
@@ -182,7 +182,7 @@ cd code
 真实浏览器证据：
 
 ```text
-C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31-live\
+C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32-live\
 ```
 
 ## 验证
@@ -202,19 +202,19 @@ cd ..
 git diff --check
 ```
 
-当前验证结果：`npm test` 64 passed、TypeScript 检查通过、生产构建通过、完整 pytest `575 passed`、编译通过。
+当前验证结果：`npm test` 69 passed、TypeScript 检查通过、生产构建通过、完整 pytest `577 passed`、编译通过。
 
-当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.31.0`，FastAPI 健康版本 `batch-31`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
+当前验证组合：Python 3.12.1、FastAPI 0.167.0、Uvicorn 0.49.0、Pydantic 2.12.5、pytest 9.1.1、Node.js 22.14.0、npm 10.9.2；前端包版本 `0.32.0`，FastAPI 健康版本 `batch-32`，由 `package-lock.json` 固定为 React 19.3.1、Vite 8.4.2、TypeScript 7.0.2。
 
 单端口生产验收：
 
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch31
+npm run acceptance:batch32
 ```
 
-证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\12\01a26b2f-6571-7db0-9f76-e9ebd57f0dd2\batch31\`。
+证据目录：`C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32\`。
 
 真实浏览器检索可复验：
 

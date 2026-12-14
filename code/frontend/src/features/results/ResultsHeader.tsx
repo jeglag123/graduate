@@ -38,7 +38,7 @@ export function ResultsHeader({
   const [isRetrying, setIsRetrying] = useState(false);
   const canRetryFailed =
     job.status === "partial" && hasFailedSource(job);
-  const completionNotice = partialCompletionNotice(job);
+  const completionNotice = partialCompletionNotice(job, result);
 
   useEffect(() => {
     headingRef.current?.focus();

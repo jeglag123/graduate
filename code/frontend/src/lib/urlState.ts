@@ -26,6 +26,15 @@ export function directionIdFromUrl(value: string): string | null {
     : null;
 }
 
+export function directionIdForJobFromUrl(
+  value: string,
+  jobId: string,
+): string | null {
+  return jobIdFromUrl(value) === jobId
+    ? directionIdFromUrl(value)
+    : null;
+}
+
 export function setDirectionScopeInUrl(
   currentUrl: string,
   directionId: string,
@@ -59,6 +68,9 @@ export function workspaceUrl(
   view: AnalysisViewId,
 ): string {
   const url = parseUrl(currentUrl);
+  if (jobIdFromUrl(currentUrl) !== jobId) {
+    url.searchParams.delete(DIRECTION_QUERY_KEY);
+  }
   url.searchParams.set(JOB_QUERY_KEY, jobId);
   url.searchParams.set(VIEW_QUERY_KEY, view);
   return url.toString();
@@ -91,6 +103,7 @@ function withoutWorkspaceState(currentUrl: string): string {
   const url = parseUrl(currentUrl);
   url.searchParams.delete(JOB_QUERY_KEY);
   url.searchParams.delete(VIEW_QUERY_KEY);
+  url.searchParams.delete(DIRECTION_QUERY_KEY);
   return url.toString();
 }
 

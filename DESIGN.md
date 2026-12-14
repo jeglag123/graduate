@@ -349,6 +349,15 @@
 8. 失败来源重试快照去掉 `raw` 和 `source_records`，保留作者、关键词、摘要、来源、引用计数和分析所需标识，避免完整上游响应造成磁盘膨胀。
 9. 版本更新为 `batch-30` / `0.30.0`；正式 8000 继续只保留三源 Uvicorn 服务。
 
+## Batch 32 最终审查修复
+
+1. 持久化结果恢复时，`limits` 保留 papers、keywords、citations、authors、venues 和两类图节点/边窗口；作者、期刊、关键词在论文交集过滤后再次截断，旧任务不能绕过公开上限。
+2. 结果头部与来源健康使用同一来源解析：结果 `sources` 非空时优先使用合并结果，空数组时回退任务来源；重试子任务只含失败来源也不会把父任务成功来源计成 0。
+3. `direction` 与 job 绑定；无 job 或 job 变化时清除 direction，结果页只接受 URL job 与当前结果 job 一致的论文范围。
+4. 方向卡片根节点使用稳定 ID，hash/hashchange 命中自动展开 details；待办抽屉中的导航链接先关闭抽屉，避免同文档导航后 `#root` 保持 inert。
+5. 引用表候选边差使用结果引用图真实边数；`.gitkeep` 由 Git HEAD blob 精确恢复，构建后不产生占位文件脏状态。
+6. 版本更新为 `batch-32` / `0.32.0`；活动来源仍固定为 Crossref、OpenAlex、arXiv，5173/8043 不进入正式交付链路。
+
 ## Batch 31 实现状态
 
 1. 新增共享 `lib/pagination.ts`、`hooks/useVisibleItems.ts` 和 `ui/PaginationFooter.tsx`；论文默认 20 条并支持 20/50/100，关键词默认 30 条，引用表默认 12 条，核心论文默认 6 条，均显示当前显示/总数和加载更多。

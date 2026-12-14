@@ -125,6 +125,10 @@ def serialize_pipeline_result(
     keyword_limit: int = DEFAULT_RESULT_KEYWORD_LIMIT,
 ) -> dict[str, Any]:
     """Convert a complete pipeline result into the public JSON contract."""
+    public_limits = _public_result_limits(
+        paper_limit,
+        keyword_limit,
+    )
     bounded_papers = result.papers[: max(0, int(paper_limit))]
     returned_paper_ids = {
         paper.paper_id for paper in bounded_papers
@@ -143,25 +147,29 @@ def serialize_pipeline_result(
         for citation in result.citations
         if citation.source_paper_id in returned_paper_ids
         and citation.target_paper_id in returned_paper_ids
-    ][:DEFAULT_RESULT_CITATION_LIMIT]
+    ][: public_limits["citations"]]
     bounded_authors = _bounded_authors(
         result.authors,
         returned_paper_ids,
-        DEFAULT_RESULT_AUTHOR_LIMIT,
+        public_limits["authors"],
     )
     bounded_venues = _bounded_venues(
         result.venues,
         returned_paper_ids,
-        DEFAULT_RESULT_VENUE_LIMIT,
+        public_limits["venues"],
         paper_citation_counts,
     )
     keyword_graph = _bound_keyword_graph(
         serialize_graph(result.keyword_graph, directed=False),
         returned_paper_ids,
+        node_limit=public_limits["keyword_graph_nodes"],
+        edge_limit=public_limits["graph_edges"],
     )
     citation_graph = _bound_citation_graph(
         serialize_graph(result.citation_graph, directed=True),
         returned_paper_ids,
+        node_limit=public_limits["citation_graph_nodes"],
+        edge_limit=public_limits["graph_edges"],
     )
     source_results = {
         source.source: source for source in result.source_results
@@ -300,16 +308,7 @@ def serialize_pipeline_result(
             "keywords": keyword_graph,
             "citations": citation_graph,
         },
-        "limits": {
-            "papers": max(0, int(paper_limit)),
-            "keywords": max(0, int(keyword_limit)),
-            "citations": DEFAULT_RESULT_CITATION_LIMIT,
-            "authors": DEFAULT_RESULT_AUTHOR_LIMIT,
-            "venues": DEFAULT_RESULT_VENUE_LIMIT,
-            "keyword_graph_nodes": DEFAULT_RESULT_KEYWORD_NODE_LIMIT,
-            "citation_graph_nodes": DEFAULT_RESULT_CITATION_NODE_LIMIT,
-            "graph_edges": DEFAULT_RESULT_GRAPH_EDGE_LIMIT,
-        },
+        "limits": public_limits,
         "totals": {
             "papers": result.unique_count,
             "keywords": len(result.keywords),
@@ -453,6 +452,9 @@ def _bounded_venues(
 def _bound_keyword_graph(
     graph: dict[str, Any],
     returned_paper_ids: set[str],
+    *,
+    node_limit: int = DEFAULT_RESULT_KEYWORD_NODE_LIMIT,
+    edge_limit: int = DEFAULT_RESULT_GRAPH_EDGE_LIMIT,
 ) -> dict[str, Any]:
     nodes: list[dict[str, Any]] = []
     for node in graph.get("nodes", []):
@@ -472,7 +474,7 @@ def _bound_keyword_graph(
         if not paper_ids:
             continue
         nodes.append({**node, "paper_ids": paper_ids})
-        if len(nodes) >= DEFAULT_RESULT_KEYWORD_NODE_LIMIT:
+        if len(nodes) >= max(0, int(node_limit)):
             break
     node_ids = {
         str(node.get("node_id"))
@@ -485,20 +487,23 @@ def _bound_keyword_graph(
         if isinstance(edge, dict)
         and str(edge.get("source")) in node_ids
         and str(edge.get("target")) in node_ids
-    ][:DEFAULT_RESULT_GRAPH_EDGE_LIMIT]
+    ][: max(0, int(edge_limit))]
     return {**graph, "nodes": nodes, "edges": edges}
 
 
 def _bound_citation_graph(
     graph: dict[str, Any],
     returned_paper_ids: set[str],
+    *,
+    node_limit: int = DEFAULT_RESULT_CITATION_NODE_LIMIT,
+    edge_limit: int = DEFAULT_RESULT_GRAPH_EDGE_LIMIT,
 ) -> dict[str, Any]:
     nodes = [
         node
         for node in graph.get("nodes", [])
         if isinstance(node, dict)
         and str(node.get("node_id")) in returned_paper_ids
-    ][:DEFAULT_RESULT_CITATION_NODE_LIMIT]
+    ][: max(0, int(node_limit))]
     node_ids = {str(node.get("node_id")) for node in nodes}
     edges = [
         edge
@@ -506,7 +511,7 @@ def _bound_citation_graph(
         if isinstance(edge, dict)
         and str(edge.get("source")) in node_ids
         and str(edge.get("target")) in node_ids
-    ][:DEFAULT_RESULT_GRAPH_EDGE_LIMIT]
+    ][: max(0, int(edge_limit))]
     return {**graph, "nodes": nodes, "edges": edges}
 
 
@@ -520,21 +525,26 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
     summary = normalized.get("summary")
     raw_papers = papers if isinstance(papers, list) else []
     raw_keywords = keywords if isinstance(keywords, list) else []
-    limits = normalized.get("limits")
+    raw_limits = normalized.get("limits")
     paper_limit = _non_negative_int(
-        limits.get("papers") if isinstance(limits, dict) else None,
+        raw_limits.get("papers")
+        if isinstance(raw_limits, dict)
+        else None,
         DEFAULT_RESULT_PAPER_LIMIT,
     )
     keyword_limit = _non_negative_int(
-        limits.get("keywords") if isinstance(limits, dict) else None,
+        raw_limits.get("keywords")
+        if isinstance(raw_limits, dict)
+        else None,
         DEFAULT_RESULT_KEYWORD_LIMIT,
     )
-    normalized["papers"] = raw_papers[:paper_limit]
-    normalized["keywords"] = raw_keywords[:keyword_limit]
-    normalized["limits"] = {
-        "papers": paper_limit,
-        "keywords": keyword_limit,
-    }
+    public_limits = _public_result_limits(
+        min(paper_limit, DEFAULT_RESULT_PAPER_LIMIT),
+        min(keyword_limit, DEFAULT_RESULT_KEYWORD_LIMIT),
+    )
+    normalized["papers"] = raw_papers[: public_limits["papers"]]
+    normalized["keywords"] = raw_keywords[: public_limits["keywords"]]
+    normalized["limits"] = public_limits
     if not isinstance(normalized.get("quality_report"), dict):
         normalized["quality_report"] = empty_quality_report().to_dict()
     if not isinstance(
@@ -587,7 +597,7 @@ def normalize_result_payload(payload: dict[str, Any]) -> dict[str, Any]:
             ),
             "keywords": len(raw_keywords),
         }
-    _normalize_public_boundary(normalized)
+    _normalize_public_boundary(normalized, public_limits)
     return normalized
 
 
@@ -708,7 +718,10 @@ def _normalize_legacy_sources(payload: dict[str, Any]) -> None:
     payload["sources"] = normalized_sources
 
 
-def _normalize_public_boundary(payload: dict[str, Any]) -> None:
+def _normalize_public_boundary(
+    payload: dict[str, Any],
+    limits: dict[str, int],
+) -> None:
     papers = payload.get("papers")
     bounded_papers = papers if isinstance(papers, list) else []
     returned_paper_ids = {
@@ -764,7 +777,7 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
                     else 0.0
                 )
             bounded_rows.append(normalized_row)
-        payload[key] = bounded_rows
+        payload[key] = bounded_rows[: limits[key]]
 
     citations = payload.get("citations")
     payload["citations"] = [
@@ -773,7 +786,7 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
         if isinstance(citation, dict)
         and citation.get("citing_paper_id") in returned_paper_ids
         and citation.get("cited_paper_id") in returned_paper_ids
-    ][:DEFAULT_RESULT_CITATION_LIMIT]
+    ][: limits["citations"]]
 
     graphs = payload.get("graphs")
     if isinstance(graphs, dict):
@@ -782,12 +795,16 @@ def _normalize_public_boundary(payload: dict[str, Any]) -> None:
             graphs["keywords"] = _bound_keyword_graph(
                 keyword_graph,
                 returned_paper_ids,
+                node_limit=limits["keyword_graph_nodes"],
+                edge_limit=limits["graph_edges"],
             )
         citation_graph = graphs.get("citations")
         if isinstance(citation_graph, dict):
             graphs["citations"] = _bound_citation_graph(
                 citation_graph,
                 returned_paper_ids,
+                node_limit=limits["citation_graph_nodes"],
+                edge_limit=limits["graph_edges"],
             )
 
     suggestions = payload.get("suggestions")
@@ -843,6 +860,22 @@ def _non_negative_int(value: Any, fallback: int) -> int:
         if isinstance(value, int) and not isinstance(value, bool) and value >= 0
         else fallback
     )
+
+
+def _public_result_limits(
+    paper_limit: int,
+    keyword_limit: int,
+) -> dict[str, int]:
+    return {
+        "papers": max(0, int(paper_limit)),
+        "keywords": max(0, int(keyword_limit)),
+        "citations": DEFAULT_RESULT_CITATION_LIMIT,
+        "authors": DEFAULT_RESULT_AUTHOR_LIMIT,
+        "venues": DEFAULT_RESULT_VENUE_LIMIT,
+        "keyword_graph_nodes": DEFAULT_RESULT_KEYWORD_NODE_LIMIT,
+        "citation_graph_nodes": DEFAULT_RESULT_CITATION_NODE_LIMIT,
+        "graph_edges": DEFAULT_RESULT_GRAPH_EDGE_LIMIT,
+    }
 
 
 def serialize_paper(paper: Paper) -> dict[str, Any]:

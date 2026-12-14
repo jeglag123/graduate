@@ -1,4 +1,5 @@
 import {
+  useEffect,
   lazy,
   Suspense,
   useCallback,
@@ -16,7 +17,7 @@ import { buildDirectionPaperScope } from "../../lib/directionScope";
 import type { DirectionTodo } from "../../lib/directionTodos";
 import {
   clearDirectionScopeInUrl,
-  directionIdFromUrl,
+  directionIdForJobFromUrl,
   setDirectionScopeInUrl,
 } from "../../lib/urlState";
 import { ResultsOverview } from "../overview/ResultsOverview";
@@ -83,6 +84,10 @@ export function ResultsWorkspace({
     useState<DirectionPaperScope | null>(() =>
       directionScopeFromUrl(result),
     );
+  useEffect(() => {
+    setSelectedPaper(null);
+    setDirectionScope(directionScopeFromUrl(result));
+  }, [result.job_id]);
   const closePaper = useCallback(() => setSelectedPaper(null), []);
   const exploreDirection = useCallback(
     (scope: DirectionPaperScope) => {
@@ -199,7 +204,10 @@ function directionScopeFromUrl(
   if (typeof window === "undefined") {
     return null;
   }
-  const directionId = directionIdFromUrl(window.location.href);
+  const directionId = directionIdForJobFromUrl(
+    window.location.href,
+    result.job_id,
+  );
   const direction = result.direction_recommendations?.find(
     (item) => item.direction_id === directionId,
   );
