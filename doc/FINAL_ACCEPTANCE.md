@@ -1,16 +1,14 @@
 # 最终验收记录
 
-**当前产品验收基线：** Batch 32 + A2 方向待办升级，产品代码基线 `dde8c2d`（A2 为本地后续提交）
+**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复
 
-**当前文档批次：** A2 方向待办 schema v2、状态与交互重构
+**当前文档批次：** A3 缺陷排查与质量验收
 
 **更新日期：** 2026-12-14
 
 ## 1. 适用范围
 
-本文件只保留当前产品最终验收事实、固定入口、有效任务号、自动化结果、浏览器矩阵和证据边界。A2 重跑了正式 8000 demo 专项和既有六档视口 × 六视图矩阵，没有扩大真实外部检索；真实三源结果继续沿用 Batch 32 的可复查记录。
-
-早期 Batch 18-31 的详细过程、命令、失败记录和任务号已迁入 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。Batch 1-32 的执行时间线、提交哈希和逐批证据保留在 [Batch 执行历史](archive/history/BATCH_STATUS.md)。
+本文件只保留当前产品最终验收事实、固定入口、有效任务号、真实检索、浏览器矩阵、异常路径和证据边界。A3 已逐项核对本文件原有验收矩阵与实际实现；早期 Batch 18-31 过程见 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
 
 ## 2. 固定入口与身份
 
@@ -27,98 +25,198 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 .\start.ps1 -SkipInstall
 ```
 
-- `5173` 只用于显式 Vite 热更新。
-- `8043` 只用于隔离假 fetcher 验收。
-- `/api/health` 必须返回 `ok / wenmai-api / production`，并带匹配的版本号。
-- React 构建产物与 `/api` 均由 FastAPI 8000 提供。
-- 代码模块、接口、数据契约和全部运行命令见 [代码与运行说明](../code/README.md)。
+- `/api/health` 返回 `status=ok`、`service=wenmai-api`、`version=batch-32`、`runtime=production`。
+- 正式交付只使用 FastAPI 8000；5173 只用于显式 Vite 热更新，8043 只用于假 fetcher 验收。
+- 活动来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
 
-## 3. 当前验收任务
+## 3. A3 真实检索
 
-| 类型 | 任务号 | 结果 |
-|---|---|---|
-| A2 方向待办 demo | `08c81e431e1840e085ea2e06819696ce` | 10 组专项检查通过，3 张截图，非预期 console error 0 |
-| A2 后 Batch 32 回归 | `bc44408538184f838064bb86143f7a53` | 六档视口 × 六视图 36 项通过，7 张截图，console error 0 |
-| 正式 8000 demo | `e4e73579821b4d9bbc723fe98ca1446f` | 六档视口 × 六视图 36 项通过，7 张截图，控制台错误 0 |
-| 真实三源 | `31d22e832be6446b850123879f72b7fe` | `software testing`，2021-2026，每源 20 条，`completed` |
+首次真实检索：
 
-真实三源结果：
+| 字段 | 值 |
+|---|---|
+| 父任务号 | `e101af87d25f488bb564e64e5cf41da0` |
+| 主题与范围 | `software testing`，2021–2026 |
+| 每源请求 | 20 |
+| 首次状态 | `partial` |
+| 抓取 / 质量保留 / 去重 | 40 / 30 / 29 |
+| 方向 / 相关论文 | 5 / 25 |
 
-| 来源 | 状态 | 抓取 | 耗时 |
-|---|---|---:|---:|
-| Crossref | success | 20 | 2.531 ms |
-| OpenAlex | success | 20 | 10.291 ms |
-| arXiv | success | 20 | 2.577 ms |
+首次逐源结果：
 
-- 60 条记录去重为 48 篇。
-- 论文首屏 20/48，页大小 50 可切换；关键词 30/200；核心论文 6/48。
+| 来源 | 状态 | 抓取 | 质量保留 | 过滤 | 耗时 |
+|---|---|---:|---:|---:|---:|
+| Crossref | success | 20 | 10 | 10 | 1908.298 ms |
+| OpenAlex | success | 20 | 20 | 0 | 1999.988 ms |
+| arXiv | failed：`rate_limited` | 0 | 0 | 0 | 664.781 ms |
+
+首次实际受限来源只重试一次。arXiv 恢复成功，子任务：
+
+| 字段 | 值 |
+|---|---|
+| 重试子任务号 | `7780d6e4db894ad0a50c99e77dc43df1` |
+| 父任务号 | `e101af87d25f488bb564e64e5cf41da0` |
+| 重试来源 | arXiv |
+| 最终状态 | `completed` |
+| 合并抓取 / 质量保留 / 去重 | 60 / 50 / 48 |
+| 重复 | 1 篇，2.04% |
+| 方向 / 相关论文 | 6 / 30 |
+
+最终合并来源：
+
+| 来源 | 最终状态 | 来源 | 抓取 | 质量保留 | 去重贡献 | 过滤 | 耗时 |
+|---|---|---|---:|---:|---:|---:|---:|
+| Crossref | success | 首次父任务 | 20 | 10 | 10 | 10 | 1908.298 ms |
+| OpenAlex | success | 首次父任务 | 20 | 20 | 20 | 0 | 1999.988 ms |
+| arXiv | success | 一次重试 | 20 | 20 | 20 | 0 | 917.171 ms |
+
+不得把父任务首次 `partial` 记作三源首次全部成功；当前完整成功证据是父任务成功快照与 arXiv 子任务合并后的 `completed` 结果。
+
+真实成功浏览器检查：
+
+- 论文分页 `20 → 加载更多 40 → 页大小 50 后 48`。
 - 方向 6 个，覆盖 `emerging`、`bridging`、`foundational`，相关论文 30 条。
-- 方向待办、论文范围、相关度排序和 390px 无横向溢出均通过。
+- 方向卡片“筛选到论文”、当前方向范围和相对相关度排序可用。
+- 方向待办、分享 URL `job + view=topics`、刷新恢复可用；报告 Markdown/CSV 控件在六视图可见，CSV 下载与失败重试实际通过。
+- 截图和报告中的 `consoleErrors` 为 0。
 
-## 4. 视口矩阵
+## 4. A3 本体缺陷与修复
 
-| 视口 | 六视图结果 | 页面横向溢出 |
+### A3-DEF-01 移动端品牌首页链接触控宽度不足
+
+- 复现：在 `390×844` 执行既有浏览器验收，顶部“文脉”首页链接计算尺寸为 `28×40px`，低于 40px 触控目标。
+- 根因：链接使用 `min-w-0`，在移动端按两字文本收缩；父级虽强调 40px 触控目标，但链接自身没有最小宽度。
+- 修复：链接最小宽度改为 `min-w-10`，实际尺寸为 `40×40px`。
+- 回归：新增前端契约 `mobile brand home link reserves a 40px touch target`；修复前失败，修复后通过。原 40 张异常/重试浏览器矩阵在该项修复后全部通过。
+- 影响文件：`code/frontend/src/components/layout/AppShell.tsx`、`code/frontend/tests/ui-contracts.test.mjs`。
+
+本批未发现其他需要修改生产代码的 A3 缺陷。验收脚本自身的草稿选择器和遮罩识别误报已修正，不属于产品缺陷。
+
+## 5. 六档视口 × 六视图与扩展面板
+
+生产 8000 离线 demo 任务：`32f92561f4cc4918926e4c2b79b2130b`
+
+扩展矩阵共 60 条检查、59 张截图、`consoleErrors=0`：
+
+| 视口 | 六视图 | 高级设置 | 论文详情 | 方向待办 | 页面横向溢出 |
+|---|---|---|---|---|---|
+| `1440x900` | 6/6 | 通过 | 通过 | 通过 | 0 |
+| `1280x800` | 6/6 | 通过 | 通过 | 通过 | 0 |
+| `1160x800` | 6/6 | 通过 | 通过 | 通过 | 0 |
+| `1024x768` | 6/6 | 通过 | 通过 | 通过 | 0 |
+| `768x1024` | 6/6 | 通过 | 通过 | 通过 | 0 |
+| `390x844` | 6/6 | 通过 | 通过 | 通过 | 0 |
+
+每个“视口 × 视图”滚动扫描全页可见交互目标，检查：
+
+- `scrollWidth <= clientWidth + 1`；
+- 宽或高小于 40px 的可见控件为 0；
+- 超出视口且不属于结果 Tab 内部滚动容器的控件为 0；
+- 被 `hidden/clip` 裁切的标题、按钮和 summary 为 0；
+- 可见交互控件重叠为 0。
+
+扩展面板：
+
+- 高级设置：六档全部展开并可操作；超时、强制刷新、低质量记录均可见。
+- 论文详情：六档均从右侧/底部打开，关闭按钮首焦点、Tab 循环、Escape 关闭、焦点返回、背景 `inert` 和滚动锁通过。
+- 方向待办：六档均打开，搜索、排序、状态、Markdown 导出和 item 操作可见；`390×844` 面板边界为 `0–390px`，页面 `scrollWidth=390`。
+- 六 Tab 保持单行，每项至少 `84×40px`，唯一 Tab 停靠点、方向键和 Home 键通过。
+
+`390×844` 的高级设置、六视图、详情抽屉和待办面板均为 `scrollWidth=documentElement.clientWidth=390`，无页面级横向滚动。
+
+## 6. 异常与边界路径
+
+隔离 8043 假 fetcher 报告：`a3-error-paths-report.json`
+
+| 路径 | 任务号 | 结果 |
 |---|---|---|
-| `1440x900` | 6/6 通过 | 0 |
-| `1280x800` | 6/6 通过 | 0 |
-| `1160x800` | 6/6 通过 | 0 |
-| `1024x768` | 6/6 通过 | 0 |
-| `768x1024` | 6/6 通过 | 0 |
-| `390x844` | 6/6 通过 | 0 |
+| 网络策略阻断 | `36bd9fb075f042d4b546fc8f9cea1ccc` | `failed`，任务与三源均为 `network_restricted`；页面标题“网络策略限制了外部学术 API”，不显示通用“检索失败” |
+| 单源 429 | 父 `a318ef8e3e2448dfae7dbe23cf7872b7`；重试 `47ab357e7a764623b97032af871a981b` | 父任务 `partial`，OpenAlex `rate_limited` 且 `retryable=true`；页面含“上游限流，稍后可重试”；重试后 `completed`，合并三源 success |
+| 全部来源限流 | `e779b263ea084dd69db3e5cd4f901210` | `failed`，三源均 `rate_limited`；页面标题“上游限流”，不显示通用“检索失败” |
+| 空结果 | `a32cddacd7844be58872aad7f7fbc5fb` | `completed`，三源均为 `empty`，论文 0；论文视图显示“当前结果没有论文” |
+| 任务超时 | `b8d258b4fb9e4010af775934903fe336` | `timed_out`，来源 `timed_out`；页面标题“任务超过时间预算” |
+| 用户取消 | `65d2dd4444464152820c397d7cd8d3eb` | `cancelled`；页面标题“任务已取消” |
+| 缺失静态资源 | 无任务 | `/assets/*` 为 JSON 404 `asset_not_found`；SPA 深链仍为 200 HTML |
 
-矩阵覆盖概览、趋势、关键词、引用、选题、论文六视图。390px 页面 `scrollWidth == clientWidth == 390`，来源健康固定三行，六视图 Tab 保持单行滚动。
+同类既有契约继续通过：
 
-A2 后重新执行的任务 `bc44408538184f838064bb86143f7a53` 继续保持 36/36 通过。A2 专项任务在 390×844 下得到 `pageScrollWidth=390`、待办面板左右边界 `0–390px`，页面与面板均无横向溢出。
+- 部分失败与失败来源重试合并：`07ef38a2bfb64818bc2c78c80340f865` → `9ebac4be2bbf44e3aae63f6a90cae947`。
+- 低质量默认过滤、显式开启后保留：任务 `b02cdba336be4b50857216ee6de3e78b`。
+- 下载失败重试、轮询失败恢复、分享 URL 恢复、结果恢复失败重试和 409 重试冲突均在 40 张截图矩阵内通过。
+- 旧空 `result.sources` 回退任务来源由后端与前端契约覆盖。
 
-## 5. A2 自动化基线
+## 7. 浏览器与真实数据证据
 
-2026-12-14 在 A2 改后工作树上执行：
+A3 生产扩展矩阵：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-production-expanded\
+```
+
+包含 `batch32-single-port-report.json` 和 59 张 PNG。重点文件：
+
+```text
+390x844-advanced-settings.png
+390x844-paper-detail.png
+390x844-direction-todo.png
+390x844-overview.png
+390x844-trends.png
+390x844-keywords.png
+390x844-citations.png
+390x844-topics.png
+390x844-papers.png
+```
+
+A3 异常路径：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-errors\
+```
+
+包含 7 张截图和 `a3-error-paths-report.json`。
+
+A3 真实首次检索：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live\
+```
+
+A3 真实重试后完整成功：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-live-success\
+```
+
+包含 3 张截图和 `a3-live-success-report.json`。
+
+A3 假 fetcher 回归与 A2 待办：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-fake-existing\
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27333-bfe0-7391-ad14-c8b7d6f09037\a3-todos\
+```
+
+- 假 fetcher 回归：40 张截图、46 项检查通过。
+- A2 待办任务 `45fd731f0a2e42d7aa235e40280415f6`：10 组检查、3 张截图、非预期 console error 0；另有 2 条故意失效 job 的预期 404 资源日志。
+
+## 8. 自动化改后基线
+
+2026-12-14 在 A3 工作树上执行：
 
 | 命令 | 结果 | 耗时 |
 |---|---|---:|
-| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.74 s |
-| `npm test` | 79 passed，0 failed | 1.70 s |
-| `npm run typecheck` | exit 0 | 0.57 s |
-| `npm run build` | exit 0，2915 modules，构建后无跟踪文件变化 | 1.14 s |
-| `python -m compileall src web app.py` | exit 0 | 0.11 s |
-| `git diff --check` | exit 0 | 0.09 s |
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.70 s |
+| `npm test` | 80 passed，0 failed | 1.73 s |
+| `npm run typecheck` | exit 0 | 0.60 s |
+| `npm run build` | exit 0，2915 modules；构建后无额外跟踪文件 | 1.15 s |
+| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 | 0.12 s |
+| `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
 
-A2 改后的完整结果、当前批次状态和交接块以 [项目当前状态](PROJECT_STATUS.md) 为准。
+## 9. 验证边界
 
-## 6. 证据
-
-A2 方向待办专项：
-
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\14\01a27318-297f-7fe2-83e8-509b0c1ae89c\a2\
-```
-
-包含 `1440x900-a2-todo-panel.png`、`390x844-a2-todo-invalid.png`、`390x844-a2-todo-empty.png` 和 `a2-todo-report.json`。
-
-A2 后 Batch 32 回归：
-
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\14\01a27318-297f-7fe2-83e8-509b0c1ae89c\a2\batch32-regression\
-```
-
-Batch 32 单端口 demo：
-
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32\
-```
-
-Batch 32 真实检索：
-
-```text
-C:\Users\JJ\.codex\visualizations\2026\12\13\01a26b59-f0d6-74d2-9dca-4bae0286187a\batch32-live\
-```
-
-## 7. 验证边界
-
-- A2 未重跑真实外部 API；专项和回归均使用正式 8000 的离线 demo，不把历史三源结果记作本批新请求。
-- A2 专项故意使用不存在的 job `ffffffffffffffffffffffffffffffff` 验证失效卡，因此记录 2 条预期 404 浏览器资源日志；`consoleErrors` 仍为 0。
-- 外部 API 仍受网络、限流和字段漂移影响。
-- 任务执行器仍为单进程线程池；多进程部署需要共享队列和跨进程锁。
-- 公开结果只返回受控窗口，完整导出仍由后端报告完成。
-- Semantic Scholar 已退役，只对旧任务保留只读兼容，不重新请求。
-- A1 只做本地文档提交，不执行 push。
+- 真实检索首次 arXiv 受到 429，限流事实已保留；完整成功依赖一次失败来源重试和父任务快照合并。
+- 8043 异常路径由主题触发的假 fetcher 产生，用于验证错误分类和 UI，不代表真实上游当次状态。
+- 外部 API 仍受网络、限流、字段漂移和保留策略影响；真实任务号只在本地数据保留期内可读取。
+- 任务执行器仍是单进程线程池；多进程部署需要共享队列和跨进程锁。
+- 结果公开窗口仍限制论文、关键词、引用、作者、期刊和图规模，完整数据由报告导出承担。
+- A2 待办只在当前浏览器保存；故意失效任务会产生预期 404 资源日志，不计为 console error。

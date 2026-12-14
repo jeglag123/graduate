@@ -22,7 +22,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.models import Paper
-from src.utils.errors import RateLimitError
+from src.utils.errors import ApiRequestError, RateLimitError
 from web.app import create_app
 from web.jobs import JobManager, PipelineRunner
 
@@ -166,12 +166,70 @@ def _low_quality_paper() -> Paper:
 def build_manager(data_dir: Path) -> JobManager:
     calls: Counter[str] = Counter()
 
+    def source_call(source: str, topic: str) -> int:
+        key = f"{source}:{topic.casefold().strip()}"
+        calls[key] += 1
+        return calls[key]
+
+    def apply_a3_topic_state(
+        source: str,
+        topic: str,
+    ) -> list[Paper]:
+        normalized = topic.casefold().strip()
+        if "network restriction acceptance" in normalized:
+            raise ApiRequestError(
+                "NewConnectionError('[WinError 10013] "
+                "access permissions denied')"
+            )
+        if "all sources rate limited acceptance" in normalized:
+            raise RateLimitError(
+                f"{source} acceptance fixture is temporarily limited"
+            )
+        if "empty result acceptance" in normalized:
+            return []
+        if "timeout acceptance" in normalized:
+            time.sleep(1.2)
+            return [
+                _paper(
+                    f"acceptance-timeout-{source}",
+                    source=source,
+                    title=f"Late timeout evidence from {source}",
+                    citation_count=1,
+                )
+            ]
+        if "cancel acceptance" in normalized:
+            time.sleep(1.2)
+            return [
+                _paper(
+                    f"acceptance-cancel-{source}",
+                    source=source,
+                    title=f"Late cancellation evidence from {source}",
+                    citation_count=1,
+                )
+            ]
+        return []
+
     def crossref_fetcher(
         topic: str,
         *_args,
         **_kwargs,
     ) -> list[Paper]:
-        calls["crossref"] += 1
+        source_call("crossref", topic)
+        terminal_state = apply_a3_topic_state("crossref", topic)
+        if terminal_state:
+            return terminal_state
+        if "empty result acceptance" in topic.casefold():
+            return []
+        if "low quality acceptance" in topic.casefold():
+            return [
+                _paper(
+                    "acceptance-low-quality-source",
+                    source="crossref",
+                    title="Stable crossref research evidence",
+                    citation_count=8,
+                ),
+                _low_quality_paper(),
+            ]
         return [
             _paper(
                 "acceptance-stable",
@@ -187,7 +245,19 @@ def build_manager(data_dir: Path) -> JobManager:
         *_args,
         **_kwargs,
     ) -> list[Paper]:
-        calls["openalex"] += 1
+        call_number = source_call("openalex", topic)
+        terminal_state = apply_a3_topic_state("openalex", topic)
+        if terminal_state:
+            return terminal_state
+        if "empty result acceptance" in topic.casefold():
+            return []
+        if (
+            "single source rate limit acceptance" in topic.casefold()
+            and call_number == 1
+        ):
+            raise RateLimitError(
+                "OpenAlex acceptance fixture is temporarily limited"
+            )
         if "blocked retry" in topic.casefold():
             time.sleep(1.2)
             return [
@@ -198,7 +268,10 @@ def build_manager(data_dir: Path) -> JobManager:
                     citation_count=4,
                 )
             ]
-        if calls["openalex"] == 1:
+        if (
+            "partial retry acceptance" in topic.casefold()
+            and call_number == 1
+        ):
             raise RateLimitError(
                 "OpenAlex acceptance fixture is temporarily limited"
             )
@@ -211,14 +284,36 @@ def build_manager(data_dir: Path) -> JobManager:
             )
         ]
 
+    def arxiv_fetcher(
+        topic: str,
+        *_args,
+        **_kwargs,
+    ) -> list[Paper]:
+        source_call("arxiv", topic)
+        terminal_state = apply_a3_topic_state("arxiv", topic)
+        if terminal_state:
+            return terminal_state
+        if "empty result acceptance" in topic.casefold():
+            return []
+        return [
+            _paper(
+                "acceptance-arxiv-stable",
+                source="arxiv",
+                title="Stable arXiv evidence for final acceptance",
+                citation_count=7,
+            )
+        ]
+
     return JobManager(
         data_dir=data_dir,
         runner=PipelineRunner(
             fetchers={
                 "crossref": crossref_fetcher,
                 "openalex": openalex_fetcher,
+                "arxiv": arxiv_fetcher,
             },
             demo_fixture_dir=FIXTURE_DIR,
+            source_start_interval_seconds=0.05,
         ),
         max_workers=2,
     )

@@ -111,8 +111,10 @@ legacy 路径不是主产品验收入口。整体下线时应同时移除入口�
 | `tests/fixtures/` | 离线 demo 和固定回归数据 |
 | `scripts/batch23_acceptance_server.py` | 隔离假 fetcher 服务 |
 | `frontend/scripts/batch23-acceptance.mjs` | 失败、重试、恢复和 CSV 浏览器契约 |
-| `frontend/scripts/batch26-single-port-acceptance.mjs` | 正式 8000 六视图与六视口矩阵 |
+| `frontend/scripts/batch26-single-port-acceptance.mjs` | 正式 8000 六视图、六视口、高级设置、论文详情、待办和触控矩阵 |
 | `frontend/scripts/batch25-live-search.mjs` | 真实三源浏览器证据 |
+| `frontend/scripts/a3-error-paths.mjs` | 8043 断网、429、全限流、空结果、超时、取消和静态 404 |
+| `frontend/scripts/a3-live-success.mjs` | 已存在真实 completed 任务的完整成功、分页、待办和分享复核 |
 | `frontend/scripts/a2-todo-acceptance.mjs` | 正式 8000 方向待办 schema v2、状态、筛选、撤销、失效、移动和焦点验收 |
 | `frontend/tests/ui-contracts.test.mjs` | 纯函数、SSR 和交互契约 |
 
@@ -315,15 +317,15 @@ cd ../..
 git diff --check
 ```
 
-A2 在 2026-12-14 的现场结果：
+A3 在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
 | `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 79 passed |
+| `npm test` | 80 passed |
 | `npm run typecheck` | exit 0 |
 | `npm run build` | exit 0，2915 modules，构建后无额外跟踪改动 |
-| `python -m compileall src web app.py` | exit 0 |
+| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 |
 | `git diff --check` | exit 0 |
 
 测试分层：
@@ -331,7 +333,7 @@ A2 在 2026-12-14 的现场结果：
 - `tests/test_*contracts.py`、`test_final_repair.py` 和 `test_start_scripts.py` 约束跨模块行为与运行入口；
 - `tests/test_pipeline.py`、`test_deduplicate.py`、`test_graph.py`、`test_trends.py`、`test_topic_suggestion.py` 覆盖数据和处理算法；
 - `tests/test_frontend_build.py` 约束前端构建契约和 TSX 文件规模；
-- `frontend/tests/ui-contracts.test.mjs` 覆盖视图、状态、恢复、CSV、可访问性、分页、方向相关度，以及待办 v1→v2 迁移、损坏回退、状态、搜索、排序、失效、撤销和 Markdown；
+- `frontend/tests/ui-contracts.test.mjs` 覆盖视图、状态、恢复、CSV、可访问性、分页、方向相关度、移动品牌 40px 触控目标，以及待办 v1→v2 迁移、损坏回退、状态、搜索、排序、失效、撤销和 Markdown；
 - fake fetcher 验收必须使用隔离端口和 `runtime=acceptance`。
 
 浏览器验收：
@@ -339,7 +341,34 @@ A2 在 2026-12-14 的现场结果：
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:batch32
+npm run acceptance:a3-final
+```
+
+`acceptance:a3-final` 使用正式 8000，创建离线 demo 后检查六档视口 × 六视图、高级设置、论文详情、方向待办和 Tab 焦点。
+
+异常路径使用隔离 8043：
+
+```powershell
+cd code
+python scripts/batch23_acceptance_server.py --port 8043
+```
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+$env:WENMAI_ACCEPTANCE_URL='http://127.0.0.1:8043'
+npm run acceptance:a3-errors
+```
+
+`acceptance:a3-errors` 覆盖 `network_restricted`、单源 429、全源限流、空结果、超时、取消和静态资源 404。假 fetcher 只监听隔离端口，不作为正式入口。
+
+已存在真实 `completed` 任务的复验：
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+$env:WENMAI_A3_LIVE_JOB_ID='<32 位任务号>'
+npm run acceptance:a3-live-success
 ```
 
 ```powershell

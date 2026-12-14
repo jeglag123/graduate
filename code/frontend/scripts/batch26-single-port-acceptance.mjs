@@ -80,6 +80,10 @@ async function main() {
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
   });
+  await context.grantPermissions(
+    ["clipboard-read", "clipboard-write"],
+    { origin: BASE_URL },
+  );
   const page = await context.newPage();
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -150,6 +154,42 @@ async function main() {
         width: viewport.width,
         height: viewport.height,
       });
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      const searchHeading = page.getByRole("heading", {
+        name: "检索研究方向",
+      });
+      if (!(await searchHeading.isVisible())) {
+        await page.getByRole("button", {
+          name: /新建检索|开始新的检索/,
+        }).first().click();
+      }
+      await searchHeading.waitFor();
+      const advanced = page.locator("summary").filter({
+        hasText: "高级设置",
+      });
+      if (!(await advanced.evaluate(
+        (element) => element.parentElement?.open ?? false,
+      ))) {
+        await advanced.click();
+      }
+      await page.getByText("包含低质量记录", {
+        exact: true,
+      }).waitFor();
+      const advancedLayout = await checkPageLayout(
+        page,
+        `${viewport.id}-advanced-settings`,
+      );
+      viewportChecks.push({
+        viewport: viewport.id,
+        view: "advanced-settings",
+        ...advancedLayout,
+      });
+      await capture(
+        page,
+        `${viewport.id}-advanced-settings.png`,
+        false,
+      );
+
       const jobUrl = workspaceUrl(
         BASE_URL,
         report.demoJobId,
@@ -161,22 +201,62 @@ async function main() {
       for (const view of VIEWS) {
         await selectView(page, view);
         const layout = await checkViewportLayout(page, view.id);
+        const pageLayout = await checkPageLayout(
+          page,
+          `${viewport.id}-${view.id}`,
+        );
         viewportChecks.push({
           viewport: viewport.id,
           view: view.id,
           ...layout,
+          pageLayout,
         });
-      }
-
-      if (viewport.id === "1160x800" || viewport.id === "1024x768") {
-        await selectView(page, VIEWS[0]);
-        await page.waitForTimeout(200);
         await capture(
           page,
-          `${viewport.id}-overview.png`,
-          false,
+          `${viewport.id}-${view.id}.png`,
+          true,
         );
       }
+
+      assert.ok(
+        await page.getByTitle("下载 Markdown 报告").isVisible(),
+      );
+      assert.ok(
+        await page.getByTitle("下载 CSV 报告").isVisible(),
+      );
+      assert.ok(
+        await page.getByRole("button", {
+          name: "复制分析链接",
+          exact: true,
+        }).isVisible(),
+      );
+
+      await verifyResultTabFocus(page);
+      viewportChecks.push({
+        viewport: viewport.id,
+        view: "tab-focus",
+        status: "passed",
+      });
+
+      const drawer = await verifyPaperDrawer(
+        page,
+        viewport.id,
+      );
+      viewportChecks.push({
+        viewport: viewport.id,
+        view: "paper-detail",
+        ...drawer,
+      });
+
+      const todo = await verifyTodoPanel(
+        page,
+        viewport.id,
+      );
+      viewportChecks.push({
+        viewport: viewport.id,
+        view: "direction-todo",
+        ...todo,
+      });
     }
     report.checks.push({
       name: "responsive-matrix",
@@ -693,6 +773,354 @@ async function checkViewportLayout(page, viewId) {
   return result;
 }
 
+async function checkPageLayout(page, label) {
+  const result = await page.evaluate(() => {
+    const viewportWidth = document.documentElement.clientWidth;
+    const appRoot = document.getElementById("root");
+    const appIsInert = Boolean(appRoot?.inert);
+    const interactiveSelector =
+      "button, [role='button'], a[href], select, summary, " +
+      "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(.sr-only), " +
+      "label:has(input[type=checkbox])";
+    const interactive = Array.from(
+      document.querySelectorAll(interactiveSelector),
+    );
+    const textNodes = Array.from(
+      document.querySelectorAll("h1, h2, h3, h4, button, summary"),
+    );
+    const baseVisible = (element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      const closedDetails = element.closest("details:not([open])");
+      const modalBackdrop =
+        element.tagName === "BUTTON" &&
+        box.width >= window.innerWidth * 0.9 &&
+        box.height >= window.innerHeight * 0.8 &&
+        element.nextElementSibling?.getAttribute("role") === "dialog";
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        Number(style.opacity) !== 0 &&
+        box.width > 1 &&
+        box.height > 1 &&
+        (!closedDetails || element.tagName.toLowerCase() === "summary") &&
+        !(appIsInert && appRoot?.contains(element)) &&
+        !modalBackdrop
+      );
+    };
+    const visibleInteractive = interactive.filter(baseVisible);
+    const undersized = visibleInteractive
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          tag: element.tagName.toLowerCase(),
+          text: (element.getAttribute("aria-label") ||
+            element.textContent ||
+            "").trim().slice(0, 80),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+        };
+      })
+      .filter((item) => item.width < 40 || item.height < 40);
+    const outside = visibleInteractive
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        const scrollContainer = element.closest(".result-view-tabs");
+        const inHorizontalTabScroller =
+          scrollContainer !== null &&
+          ["auto", "scroll"].includes(
+            getComputedStyle(scrollContainer).overflowX,
+          );
+        return {
+          tag: element.tagName.toLowerCase(),
+          text: (element.getAttribute("aria-label") ||
+            element.textContent ||
+            "").trim().slice(0, 80),
+          left: Math.round(box.left),
+          right: Math.round(box.right),
+          inHorizontalTabScroller,
+        };
+      })
+      .filter(
+        (item) =>
+          !item.inHorizontalTabScroller &&
+          (item.right > viewportWidth + 1 || item.left < -1),
+      );
+    const clippedText = textNodes
+      .filter(baseVisible)
+      .filter(
+        (element) =>
+          element.scrollWidth > element.clientWidth + 2 &&
+          ["hidden", "clip"].includes(
+            getComputedStyle(element).overflowX,
+          ),
+      )
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        text: (element.textContent || "").trim().slice(0, 100),
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      }));
+
+    const overlapCandidates = [];
+    const seenOverlaps = new Set();
+    const originalScrollY = window.scrollY;
+    const maximumScroll = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
+    const step = Math.max(320, Math.round(window.innerHeight * 0.72));
+    for (let scrollY = 0; scrollY <= maximumScroll; scrollY += step) {
+      window.scrollTo(0, scrollY);
+      const visible = visibleInteractive.filter((element) => {
+        const box = element.getBoundingClientRect();
+        if (
+          box.bottom <= 0 ||
+          box.top >= window.innerHeight ||
+          box.right <= 0 ||
+          box.left >= window.innerWidth
+        ) {
+          return false;
+        }
+        const centerX = Math.max(
+          0,
+          Math.min(window.innerWidth - 1, box.left + box.width / 2),
+        );
+        const centerY = Math.max(
+          0,
+          Math.min(window.innerHeight - 1, box.top + box.height / 2),
+        );
+        const topElement = document.elementFromPoint(centerX, centerY);
+        return (
+          topElement !== null &&
+          (topElement === element || element.contains(topElement))
+        );
+      });
+      for (let leftIndex = 0; leftIndex < visible.length; leftIndex += 1) {
+        const left = visible[leftIndex];
+        const leftBox = left.getBoundingClientRect();
+        for (
+          let rightIndex = leftIndex + 1;
+          rightIndex < visible.length;
+          rightIndex += 1
+        ) {
+          const right = visible[rightIndex];
+          if (left.contains(right) || right.contains(left)) {
+            continue;
+          }
+          const rightBox = right.getBoundingClientRect();
+          const width = Math.min(leftBox.right, rightBox.right) -
+            Math.max(leftBox.left, rightBox.left);
+          const height = Math.min(leftBox.bottom, rightBox.bottom) -
+            Math.max(leftBox.top, rightBox.top);
+          if (width <= 2 || height <= 2) {
+            continue;
+          }
+          const leftIndexValue = interactive.indexOf(left);
+          const rightIndexValue = interactive.indexOf(right);
+          const key = `${Math.min(leftIndexValue, rightIndexValue)}:` +
+            `${Math.max(leftIndexValue, rightIndexValue)}`;
+          if (seenOverlaps.has(key)) {
+            continue;
+          }
+          seenOverlaps.add(key);
+          overlapCandidates.push({
+            leftTag: left.tagName.toLowerCase(),
+            rightTag: right.tagName.toLowerCase(),
+            left: (left.getAttribute("aria-label") || left.textContent || "")
+              .trim().slice(0, 60),
+            right: (right.getAttribute("aria-label") || right.textContent || "")
+              .trim().slice(0, 60),
+            width: Math.round(width),
+            height: Math.round(height),
+          });
+        }
+      }
+    }
+    window.scrollTo(0, originalScrollY);
+
+    return {
+      viewportWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      interactiveCount: visibleInteractive.length,
+      undersized,
+      outside,
+      clippedText,
+      overlapCandidates,
+    };
+  });
+  assert.ok(
+    result.scrollWidth <= result.viewportWidth + 1,
+    `${label}: horizontal overflow ${result.scrollWidth}/${result.viewportWidth}`,
+  );
+  assert.deepEqual(result.undersized, [], `${label}: undersized controls`);
+  assert.deepEqual(result.outside, [], `${label}: controls outside viewport`);
+  assert.deepEqual(result.clippedText, [], `${label}: clipped text`);
+  assert.deepEqual(
+    result.overlapCandidates,
+    [],
+    `${label}: overlapping controls`,
+  );
+  return result;
+}
+
+async function verifyResultTabFocus(page) {
+  const tabs = page.locator('[role="tab"]');
+  const tabStops = await tabs.evaluateAll((items) =>
+    items.map((item) => ({
+      label: (item.textContent ?? "").trim(),
+      tabIndex: item.tabIndex,
+    })),
+  );
+  assert.equal(
+    tabStops.filter((item) => item.tabIndex === 0).length,
+    1,
+  );
+  const selected = page.locator('[role="tab"][aria-selected="true"]');
+  await selected.focus();
+  await page.keyboard.press("ArrowRight");
+  const focusedAfterArrow = await page.evaluate(
+    () => (document.activeElement?.textContent ?? "").trim(),
+  );
+  const selectedAfterArrow = (
+    await page.locator('[role="tab"][aria-selected="true"]').innerText()
+  ).trim();
+  assert.equal(focusedAfterArrow, selectedAfterArrow);
+  await page.keyboard.press("Home");
+  assert.equal(
+    await page.getByRole("tab", { name: "概览", exact: true })
+      .getAttribute("aria-selected"),
+    "true",
+  );
+}
+
+async function verifyPaperDrawer(page, viewportId) {
+  await selectView(page, VIEWS.find((view) => view.id === "papers"));
+  const trigger = page.getByRole("button", {
+    name: /Observability for resilient service security/,
+  }).first();
+  await trigger.click();
+  const dialog = page.locator(
+    '[role="dialog"][aria-labelledby="paper-detail-title"]',
+  );
+  await dialog.waitFor();
+  const close = dialog.getByRole("button", {
+    name: "关闭论文详情",
+    exact: true,
+  });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "关闭论文详情",
+  );
+  assert.equal(
+    await page.locator("#root").evaluate((element) => element.inert),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(() => document.body.style.overflow),
+    "hidden",
+  );
+  const layout = await checkPageLayout(
+    page,
+    `${viewportId}-paper-detail`,
+  );
+  await capture(
+    page,
+    `${viewportId}-paper-detail.png`,
+    false,
+  );
+  await close.focus();
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(
+    await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('[role="dialog"]')),
+    ),
+    true,
+  );
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page.evaluate(
+      () => document.activeElement?.getAttribute("aria-label"),
+    ),
+    "关闭论文详情",
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    await trigger.evaluate((element) => element === document.activeElement),
+    true,
+  );
+  return {
+    status: "passed",
+    pageScrollWidth: layout.scrollWidth,
+    viewportWidth: layout.viewportWidth,
+    focusLoop: true,
+    focusRestored: true,
+  };
+}
+
+async function verifyTodoPanel(page, viewportId) {
+  await page
+    .locator('button[aria-label="打开方向待办"]:visible')
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: "方向待办" });
+  await dialog.waitFor();
+  await dialog.getByRole("link", {
+    name: "打开原分析",
+    exact: true,
+  }).first().waitFor();
+  await dialog.getByRole("searchbox", { name: "搜索待办" }).waitFor();
+  await dialog.getByRole("combobox", { name: "待办排序" }).waitFor();
+  await dialog.getByRole("button", {
+    name: "导出 Markdown",
+    exact: true,
+  }).waitFor();
+  const layout = await checkPageLayout(
+    page,
+    `${viewportId}-direction-todo`,
+  );
+  const bounds = await dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      left: box.left,
+      right: box.right,
+      width: box.width,
+      viewportWidth: document.documentElement.clientWidth,
+    };
+  });
+  assert.ok(bounds.left >= -1);
+  assert.ok(bounds.right <= bounds.viewportWidth + 1);
+  assert.equal(
+    await page.locator("#root").evaluate((element) => element.inert),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(() => document.body.style.overflow),
+    "hidden",
+  );
+  await capture(
+    page,
+    `${viewportId}-direction-todo.png`,
+    false,
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    await page.locator("#root").evaluate((element) => element.inert),
+    false,
+  );
+  return {
+    status: "passed",
+    pageScrollWidth: layout.scrollWidth,
+    viewportWidth: layout.viewportWidth,
+    dialogLeft: bounds.left,
+    dialogRight: bounds.right,
+    searchable: true,
+    sortable: true,
+    exportVisible: true,
+  };
+}
 
 async function capture(page, filename, fullPage) {
   const filePath = path.join(OUTPUT_DIR, filename);

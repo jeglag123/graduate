@@ -2877,6 +2877,39 @@ test("app shell exposes a persistent direction-todo entry", async () => {
   assert.match(markup, />2</);
 });
 
+test("mobile brand home link reserves a 40px touch target", async () => {
+  const { AppShell } = await loadModule(
+    "/src/components/layout/AppShell.tsx",
+  );
+  const markup = render(
+    React.createElement(
+      AppShell,
+      {
+        health: {
+          status: "online",
+          data: {
+            status: "ok",
+            service: "wenmai-api",
+            version: "batch-32",
+            runtime: "production",
+          },
+          refresh: () => {},
+        },
+        activeView: "overview",
+        analysisAvailable: false,
+        onSelectView: () => {},
+        onNewSearch: () => {},
+      },
+      React.createElement("div", null, "workspace"),
+    ),
+  );
+
+  assert.match(
+    markup,
+    /class="flex min-h-10 min-w-10[^"]*"[^>]*>文脉/,
+  );
+});
+
 test("direction scope can be restored from the workspace URL", async () => {
   const {
     directionIdFromUrl,

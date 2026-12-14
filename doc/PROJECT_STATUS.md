@@ -4,13 +4,48 @@
 
 **当前阶段：** 阶段 A - 项目收尾
 
-**当前批次：** A2 方向待办 schema v2、状态与交互重构
+**当前批次：** A3 缺陷排查与质量验收（完成）
 
-**基线提交：** `d595e6e docs: consolidate A1 documentation set`
+**基线提交：** `4135936 feat: upgrade direction todos to schema v2`
 
-**当前产品基线：** Batch 32 + A2 方向待办升级；后端 API 基线仍为 `dde8c2d fix: close Batch 32 final review findings`
+**当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复；产品 API/前端版本仍为 `batch-32` / `0.32.0`
 
-## 0. A2 当前任务与改前基线
+## 0. A3 当前任务与改前基线
+
+A3 只执行最终验收矩阵、真实三源检索、六档视口浏览器审计和异常路径实测；只修复本批实测且可复现的缺陷，不启动 A4，不恢复 Semantic Scholar。
+
+2026-12-14 在干净工作树 `4135936` 上执行，分支为 `main...origin/main [ahead 11]`：
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.68 s |
+| `npm test` | 79 passed，0 failed | 1.73 s |
+| `npm run typecheck` | exit 0 | 0.57 s |
+| `npm run build` | exit 0，2915 modules；构建后无额外跟踪改动 | 1.17 s |
+| `python -m compileall src web app.py` | exit 0 | 0.11 s |
+| `git diff --check` | exit 0 | 0.09 s |
+
+### A3 改后验证
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 26.70 s |
+| `npm test` | 80 passed，0 failed | 1.73 s |
+| `npm run typecheck` | exit 0 | 0.60 s |
+| `npm run build` | exit 0，2915 modules；构建后无额外跟踪改动 | 1.15 s |
+| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 | 0.12 s |
+| `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
+
+A3 实测并修复 1 个生产缺陷：`390×844` 顶部“文脉”首页链接由 `28×40px` 收缩为不足 40px 触控目标；新增失败优先的前端契约后改为 `40×40px`。
+
+A3 主要证据：
+
+- 真实父任务 `e101af87d25f488bb564e64e5cf41da0` 首次为 `partial`，arXiv 429；失败来源只重试一次得到子任务 `7780d6e4db894ad0a50c99e77dc43df1`，合并后 `completed`，三源各成功 20 条、48 篇去重论文、6 个方向、30 条相关论文。
+- 生产扩展矩阵任务 `32f92561f4cc4918926e4c2b79b2130b`：36 项六视图、6 项高级设置、6 项详情抽屉、6 项待办面板、6 项 Tab 焦点检查通过；59 张截图，console error 0。
+- 8043 异常专项通过 `network_restricted`、单源 429 与成功重试、全源限流、空结果、超时、取消和静态资源 404，7 张截图，console error 0。
+- A2 待办任务 `45fd731f0a2e42d7aa235e40280415f6` 继续通过；仅有故意失效 job 触发的 2 条预期 404 资源日志。
+
+## 1. A2 任务与改前基线
 
 A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和可访问性，不改变方向推荐、相关论文排序、检索、报告导出等 A2 外功能。
 
@@ -42,7 +77,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 - A2 专项 390×844：`pageScrollWidth=390`，面板范围 `0–390px`，页面 console error 0；仅记录 2 条由故意失效 job `ffffffffffffffffffffffffffffffff` 触发的预期 404 资源日志。
 - 既有 Batch 32 单端口回归任务 `bc44408538184f838064bb86143f7a53`：六档视口 × 六视图 36 项通过，7 张截图，console error 0。
 
-## 1. A1 基线
+## 2. A1 基线
 
 在干净工作树 `2e2e475` 上执行。分支为 `main...origin/main [ahead 9]`。
 
@@ -57,7 +92,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 基线构建后 `git status --short --branch` 仅有 `## main...origin/main [ahead 9]`。
 
-## 2. A1 改后验证
+## 3. A1 改后验证
 
 | 检查项 | 改后结果 | 结论 |
 |---|---|---|
@@ -76,15 +111,16 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 | `RESUME_CHECKPOINT.md` | 已删除 | 事实映射完整 |
 | 内容级事实校验 | 7 份逐字未变，5 份仅路径替换；13 个任务号、66 个提交 token、7 个论文章节全部存活 | 失败 0 |
 
-## 3. 当前交付状态
+## 4. 当前交付状态
 
 - React + FastAPI 单端口工作台是正式交付入口：`http://127.0.0.1:8000`。
 - 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
-- A2 没有扩大真实 API 验收范围；正式 8000 demo 专项和既有 36 项浏览器矩阵已重跑，真实三源历史结果继续作为当前外部数据证据。
+- A3 已执行真实三源检索；首次 arXiv 429，按失败来源只重试一次后三源成功，父任务 `partial` 与重试子任务 `completed` 分开记录。
+- 正式 8000 已完成六档视口 × 六视图、高级设置、论文详情、方向待办和 Tab 焦点检查；8043 只承担隔离异常路径。
 - 当前验收任务号、真实三源结果、六视口矩阵、截图证据和边界只写在 [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md)。
 - 正式入口、代码模块、实体/API/数据流契约和测试命令见 [code/README.md](../code/README.md)。
 
-## 4. A1 事实迁移映射
+## 5. A1 事实迁移映射
 
 | 原文件 | 新位置或处理 | 独有事实的幸存落点 |
 |---|---|---|
@@ -105,7 +141,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 归档正文保持原内容。除移动产生的路径修正和 `FINAL_ACCEPTANCE` 拆分说明外，不改写历史结论。
 
-## 5. 事实冲突与处理
+## 6. 事实冲突与处理
 
 | 冲突或漂移 | 权威来源 | A1 处理 |
 |---|---|---|
@@ -117,7 +153,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 | `CODE_AUDIT.md` 含多个历史测试数字和旧四源表述 | 当前源码和 A1 测试 | 只迁移长期有效的模块边界；历史数字随归档保留 |
 | 2026-12-11 复审写四源和 457 tests | 历史基线 | 明确归档为历史，不作为当前三源运行事实 |
 
-## 6. 文档状态源职责
+## 7. 文档状态源职责
 
 - 项目规则：根 `AGENT.md`
 - 阶段 A 当前状态：本文件
@@ -129,9 +165,9 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 - 历史批次和早期验收：`doc/archive/history/`
 - 阶段 B 论文状态：`thesis/plan/STATE.md`，由 B0 创建
 
-## 7. 恢复顺序
+## 8. 恢复顺序
 
-1. 运行 `git status --short --branch` 和 `git log -5 --oneline --decorate`，确认 A1 本地提交存在且工作树干净。
+1. 运行 `git status --short --branch` 和 `git log -5 --oneline --decorate`，确认 A3 本地提交存在且工作树干净。
 2. 读取根 `AGENT.md`、本文件、`doc/DOC_INDEX.md` 和调度员下发的当前任务卡。
 3. 修改代码前读取 `code/README.md` 和 `doc/DEVELOPMENT_WORKFLOW.md`。
 4. 每批开始先跑完整基线，并把实测结果写回本文件。
@@ -139,7 +175,7 @@ A2 只升级方向待办的数据、筛选、状态、撤销、失效判定和�
 
 正式入口、环境变量、代码模块、API、数据契约、测试和验收命令统一见 [code/README.md](../code/README.md)。
 
-## 8. A2 执行状态
+## 9. A2 执行状态
 
 **状态：** 完成；本批已创建单次本地提交，未 push。
 
@@ -153,7 +189,7 @@ $env:WENMAI_HEADLESS = "true"
 npm run acceptance:a2-todos
 ```
 
-## 9. A1 交接块
+## 10. A1 交接块
 
 **完成项：** 12 份历史文档已归档；`FINAL_ACCEPTANCE.md` 已拆分并收敛；`CODE_AUDIT.md` 与数据规范中的长期有效事实已并入 `code/README.md`；`RESUME_CHECKPOINT.md` 事实已迁移并删除；`DOC_INDEX.md`、`CHANGELOG.md`、根 README、AGENT 和开发工作流的受影响路径与职责已收口；完整测试、构建、编译和链接/路径扫描通过；本批以 `docs: consolidate A1 documentation set` 完成单次本地提交，不 push。
 
@@ -163,7 +199,7 @@ npm run acceptance:a2-todos
 
 **下一批前提：** A1 本地提交和提交后干净状态确认完成，且未 push；再由调度员启动 A2。
 
-## 10. A2 交接块
+## 11. A2 交接块
 
 **完成项：** 待办持久化升级为带 `version: 2` 的信封结构；v1 数组自动迁移并保留事项；损坏数据回退为空列表且给出中文提示；状态、搜索、两种排序、Markdown 导出、五秒撤销、清空确认、失效卡、离线校验回退、键盘操作、空态入口、移动安全区和焦点/滚动行为均完成并有自动化证据；正式 8000 demo 专项与既有 36 项浏览器矩阵通过；本批以 `feat: upgrade direction todos to schema v2` 完成单次本地提交，不 push。
 
@@ -172,3 +208,45 @@ npm run acceptance:a2-todos
 **风险：** 待办仍按设计只存在当前浏览器；失效校验会在面板打开时对每个唯一 job 读取一次结果接口，未来若增加大量跨任务待办应评估更轻量的可用性接口；A2 专项中的失效 404 属于预期浏览器资源日志，其他 console/page error 仍为零。
 
 **下一批前提：** A2 本地提交和提交后干净工作树确认完成，且未 push；调度员再启动 A3。
+
+## 12. A3 执行状态
+
+**状态：** 完成；本批创建单次本地提交，不 push。
+
+A3 已完成：
+
+- 真实三源检索、首次限流记录和一次失败来源重试；
+- `FINAL_ACCEPTANCE.md` 矩阵与源码/测试逐项核对；
+- 六档视口 × 六视图的整页交互目标、裁切、重叠、页面横向溢出和 Tab 焦点检查；
+- 六档高级设置、论文详情抽屉和方向待办面板；
+- 移动端待办 v2、分页/加载更多、方向论文范围、分享 URL、报告与各视图 CSV 导出；
+- 断网、单源 429、全限流、空结果、超时、取消、质量门、旧空 sources 回退和静态资源 404；
+- `390×844` 品牌首页链接触控目标缺陷的前端契约回归与最小修复；
+- 生产 8000、隔离 8043、真实数据成功路径和截图证据。
+
+A3 新增或更新的验收入口：
+
+```powershell
+cd "F:\vscode code\毕业设计\云端api选题\code\frontend"
+$env:WENMAI_HEADLESS = "true"
+npm run acceptance:a3-final       # 正式 8000
+
+# 另一个终端启动 code/scripts/batch23_acceptance_server.py --port 8043
+$env:WENMAI_ACCEPTANCE_URL = "http://127.0.0.1:8043"
+npm run acceptance:a3-errors
+
+$env:WENMAI_A3_LIVE_JOB_ID = "<真实 completed 任务号>"
+npm run acceptance:a3-live-success
+```
+
+A3 没有修改 archive，没有恢复 Semantic Scholar，没有启动 A4，也没有创建独立 Reviewer。
+
+## 13. A3 交接块
+
+**完成项：** 真实 `software testing` 2021–2026 每源 20 条已完成；父任务首次 `partial` 与 arXiv 一次重试后的 `completed` 分开记录，最终三源成功、60 抓取、50 质量保留、48 篇去重、6 个方向、30 条相关论文。六档 × 六视图及三扩展面板、焦点与触控检查通过；断网、单源 429、全限流、空结果、超时、取消和静态 404 均有任务号、截图和报告。`390×844` 顶部品牌链接 `28×40px` 缺陷已按失败测试修复为 `40×40px`。改后 `pytest 577 passed`、`npm test 80 passed`，typecheck/build/compileall/diff check 通过，构建后无额外跟踪文件。文档、证据和本地提交已收口，不 push。
+
+**未完成项：** 本批无。A4 尚未启动；A7 后的统一最终 Reviewer 尚未创建，按调度要求不提前执行。
+
+**风险：** 真实 A3 首次 arXiv 为 429，完整成功依赖一次失败来源重试和父任务快照合并，不能表述为首次三源全成功。8043 的异常状态由可重复假 fetcher 触发，不代表真实上游当次一致。真实任务号受本地保留策略影响。外部 API 字段漂移、限流和网络策略仍需后续回归。待办仍只保存在当前浏览器。
+
+**下一批前提：** 确认 A3 组件提交 `test: complete A3 quality and browser audit` 位于 `4135936` 之后、工作树干净、未 push；调度员再启动 A4。A4 不得恢复 Semantic Scholar，不得改动本批 archive 或把 8043 纳入正式交付链路。

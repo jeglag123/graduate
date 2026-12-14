@@ -152,7 +152,7 @@ export function AppShell({
                       event.preventDefault();
                       onNewSearch();
                     }}
-                    className="flex min-h-10 min-w-0 items-center truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                    className="flex min-h-10 min-w-10 items-center truncate text-sm font-semibold tracking-[-0.01em] text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
                   >
                     文脉
                     <span className="ml-2 hidden font-normal text-ink-muted sm:inline">
