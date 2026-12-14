@@ -48,6 +48,7 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -129,12 +130,18 @@ input[type="number"] {
   min-width: 0;
 }
 
-.mobile-diagnostics-main {
-  padding-bottom: max(2rem, env(safe-area-inset-bottom));
+.app-focus-heading {
+  scroll-margin-top: 5rem;
 }
 
-.mobile-diagnostic-list > div + div {
-  border-top: 1px solid var(--color-line);
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 9rem;
+  }
+
+  .app-focus-heading {
+    scroll-margin-top: 9rem;
+  }
 }
 
 .results-actions {
@@ -404,6 +411,10 @@ input[type="number"] {
 
 .recharts-tooltip-wrapper {
   z-index: 20;
+}
+
+[data-source-health-chart] .recharts-label-list text {
+  pointer-events: none;
 }
 
 @keyframes skeleton-pulse {

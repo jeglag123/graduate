@@ -34,9 +34,9 @@ def build_client(
     return TestClient(app), manager
 
 
-def test_mobile_route_is_a_real_spa_deep_link(tmp_path):
+def test_generic_spa_deep_link_still_serves_the_web_workspace(tmp_path):
     client, manager = build_client(tmp_path)
-    response = client.get("/mobile")
+    response = client.get("/web-only/deep-link")
 
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
@@ -63,7 +63,7 @@ def test_capabilities_expose_safe_three_source_booleans(tmp_path):
     manager.shutdown()
 
 
-def test_health_capabilities_and_mobile_page_do_not_leak_environment_values(
+def test_health_and_capabilities_do_not_leak_environment_values(
     tmp_path,
     monkeypatch,
 ):
@@ -75,7 +75,6 @@ def test_health_capabilities_and_mobile_page_do_not_leak_environment_values(
 
     health = client.get("/api/health")
     capabilities = client.get("/api/capabilities")
-    mobile = client.get("/mobile")
 
     assert health.status_code == 200
     assert set(health.json()) == {
@@ -86,7 +85,7 @@ def test_health_capabilities_and_mobile_page_do_not_leak_environment_values(
     }
     assert capabilities.status_code == 200
     assert capabilities.json()["openalex_mailto_configured"] is True
-    combined = health.text + capabilities.text + mobile.text
+    combined = health.text + capabilities.text
     assert secret not in combined
     assert api_key not in combined
     assert "OPENALEX_MAILTO=" not in combined

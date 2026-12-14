@@ -1,5 +1,15 @@
 # 文档结构变更记录
 
+## 2026-12-14 — A8 Web-only 收敛与来源健康重构
+
+- 移动 `doc/MOBILE_ACCESS.md` → `doc/archive/history/MOBILE_ACCESS_A6.md`，保留 A6 的 `-Lan`、二维码、局域网、防火墙和隧道历史说明，并在文首标注这些入口已由 A8 下线；不修改其余历史结论。
+- 更新 `doc/PROJECT_STATUS.md`，记录阶段 A 因 Web-only 收尾重新开启、当前批次 A8、B01 暂停、A8/A9 门禁、改前基线和本轮验证/交接事实。
+- 更新 `doc/FINAL_ACCEPTANCE.md`、`README.md`、`code/README.md`、`DESIGN.md`、`doc/USER_GUIDE.md`、`doc/DEMO_SCRIPT.md`、`doc/DEVELOPMENT_WORKFLOW.md` 和根 `AGENT.md`，删除活动入口中的 `-Lan`、二维码、`/mobile` 表述，保留 390px 响应式 Web 边界。
+- 更新 `doc/DOC_INDEX.md`，活动 Markdown 白名单由 14 份收敛为 13 份；A6 手机访问只作为 `archive/history/MOBILE_ACCESS_A6.md` 历史入口。
+- 新增 `frontend/scripts/a8-source-health-acceptance.mjs` 和 `acceptance:a8-source-health`，记录全成功、部分失败、质量过滤三状态各两档截图。
+- 删除 A6 移动诊断组件、A6 前端/后端专项测试和接受脚本，保留通用 SPA、health、capabilities、静态资源、响应式矩阵与 A4 窄窗口工作流。
+- 原因：产品只交付 Web 端，必须移除手机部署导向功能，同时让来源健康四状态和计数语义可验证、可截图、可继续维护。
+
 ## 2026-12-14 — A7 阶段 A 总验收与收尾
 
 - 更新 `doc/FINAL_ACCEPTANCE.md`，记录 A7 改前基线、真实三源部分失败与一次重试事实、六档浏览器、异常任务、正式入口、文档/安全/冗余检查、证据目录和统一审查门禁。

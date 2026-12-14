@@ -2,13 +2,111 @@
 
 **更新时间：** 2026-12-14
 
-**当前阶段：** 阶段 A - 项目收尾
+**当前阶段：** 阶段 A - Web 收尾重开
 
-**当前批次：** A7 阶段 A 总验收与收尾（完成）
+**当前批次：** A8 Web-only 收敛、截图缺陷修复与来源健康重构（完成）
 
-**基线提交：** `62a928e feat: add A6 mobile access diagnostics`
+**基线提交：** `4f32c26 docs: initialize thesis workspace`（保留 B0 论文骨架；B01 暂停）
 
-**当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检 + A7 总验收修复；API/前端版本仍为 `batch-32` / `0.32.0`，活动来源固定为 Crossref、OpenAlex、arXiv。
+**当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与响应式 Web 工作流 + A7 总验收修复 + A8 Web-only 收敛与来源健康重构。API/前端版本仍为 `batch-32` / `0.32.0`，活动来源固定为 Crossref、OpenAlex、arXiv。
+
+## A8. Web-only 收敛与来源健康重构
+
+**状态：** 完成。阶段 A 在 A7 关闭后因 A8 Web 收尾重新开启；B0 论文骨架提交保留，B01 暂停。
+
+**阶段门禁：** A8 完成后仍需执行 A9 文档总合并；A8/A9 均完成并提交后，才等待用户批准进入阶段 B。A8 不启动 A9、不进入 B01、不修改 `thesis/`、不 push。
+
+**输入：**
+
+- A7 产品基线、A6 手机访问实现与两张真实问题截图；
+- 当前三源结果、逐源抓取/质量保留/过滤/去重计数和任务状态；
+- 1440、1280、1160、1024、935 和 390 宽度浏览器状态。
+
+**输出：**
+
+- 只保留响应式 Web，不再提供 `-Lan`、内网 URL/二维码、`qrcode` 依赖、`/mobile` 页面或入口；
+- 首屏标题不再被 sticky 顶栏遮挡，顶部图标可辨认且有 tooltip/可访问名称；
+- 来源健康图表与列表共享单一视图模型，四状态颜色、图例、tooltip 和计数文案一致；
+- 聚焦测试、完整自动化、六档浏览器矩阵和正式 8000 验收证据。
+
+**验收标准：**
+
+1. 生产源码和依赖不存在 A6 手机部署路径；通用 SPA、health、capabilities、静态资源契约继续通过。
+2. 截图中的 sticky 遮挡、空白图标、来源健康挤压/重叠和成败语义冲突均有失败优先回归用例。
+3. 来源健康在 1440、1280、1160、1024、935 和 390 宽度可读，页面无横向溢出、裁切或侧栏覆盖。
+4. 改后 `pytest >= 590`、`npm test >= 101`，typecheck/build/compileall/diff check 通过，正式 8000 demo 与一次真实/复用结果如实验收。
+5. 完成后更新活动文档、清理移动功能死链，并以本地提交收口；工作树干净，不 push。
+
+### A8 改前基线
+
+2026-12-14 在 `4f32c26`、`main...origin/main [ahead 1]` 上冻结；开始前工作树干净，`thesis/` 保持 B0 提交内容。
+
+| 命令或检查 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 590 passed，1 个既有 Starlette/httpx 警告 | 31.70 s |
+| `npm test` | 101 passed，0 failed | 1.89 s |
+| `npm run typecheck` | exit 0 | 0.60 s |
+| `npm run build` | exit 0，2930 modules；构建后无额外跟踪文件 | 1.05 s |
+| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 | 0.13 s |
+| `git diff --check` | exit 0，仅状态文档 LF/CRLF 提示 | 0.09 s |
+
+### 根因与修复
+
+1. sticky 标题遮挡：改前在 1440 宽度将结果标题滚入视口后，标题顶部为 `0`、顶栏底部为 `65`，重叠 `65px`；935 宽度重叠 `121px`。结果标题和运行中任务标题增加 `app-focus-heading`，桌面滚动净空 80px、窄窗口 144px；六档改后 overlap 均为 0。
+2. 空白图标：真实 DOM 为 `/mobile` 自检入口中的 `Smartphone` 图标，在 40px 按钮里对比度与尺寸不可辨认。A8 删除该入口后顶部操作剩 3 个，均有可见 SVG、tooltip 和 `aria-label`。
+3. 来源健康：状态色、图例、计数和错误文案原先分散在列表与图表，图表把保留/过滤画成两条独立柱，空结果与过滤接近同色。新增 `lib/sourceHealth.ts` 单一视图模型，四状态改为绿/琥珀/珊瑚/蓝，图表改为单行堆叠并统一 tooltip、表格和概览统计。
+4. Tooltip 可操作性：来源健康专项首次运行时数值标签拦截鼠标，导致 hover 30 秒超时；为 `recharts-label-list text` 增加 `pointer-events: none` 后通过。
+5. Web-only：删除 `-Lan`、内网 URL、二维码、`qrcode` 依赖、`/mobile` React 页面、入口、A6 脚本与专项测试；通用 health、capabilities、SPA 深链和静态路由测试保留。
+
+### A8 结构审计
+
+- `frontend/src` 全部 TSX 均低于既有 380 行上限；最大为 `DirectionTodoPanel.tsx` 363 行，本轮 `SourceHealth.tsx` 168 行、`SourceHealthBarChart.tsx` 162 行。
+- 来源健康格式化和状态映射不再在组件中双写；质量原因标签抽到 `lib/qualityLabels.ts`，论文质量徽标与来源过滤共用。
+- 前端生产 `src` 共 117 个 TS/TSX 文件，116 个从 `main.tsx` 可达；唯一未纳入导入图的是 `vite-env.d.ts` 环境声明。
+- A6 手机诊断目录、hook、lib、脚本、测试和 Python 依赖全部移除；无空模块、无 QR 依赖、无 `/mobile` 生产分支。
+- 保留 `useVisibleItems` observer 与 `PullToRefresh` 的窄窗口/触摸 Web 分支；保留 `mobile-nav-item` 作为 935/390 响应式导航，不把它们误删为 A6 遗留。
+- 保留 Streamlit `app.py`、`src/visualization/` 和专属依赖作为已知 legacy 入口；保留历史 `semantic_scholar` 只读兼容，不恢复适配器或新检索。
+
+### A8 改后验证
+
+| 命令或检查 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 592 passed，1 个既有 Starlette/httpx 警告 | 30.40 s |
+| `npm test` | 102 passed，0 failed | 1.77 s |
+| `npm run typecheck` | exit 0 | 0.57 s |
+| `npm run build` | exit 0，2929 modules；构建前后跟踪状态差异 0 | 1.00 s |
+| `python -m compileall src web app.py` | exit 0 | 0.12 s |
+| `python -m pyflakes src web app.py` | exit 0 | 0.49 s |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 | 0.31 s |
+| `npm run acceptance:a8` | 六档、59 PNG、console error 0 | Browser |
+| `npm run acceptance:a8-source-health` | 三状态 × 两档、12 PNG、console error 0 | Browser |
+| `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.10 s |
+
+正式 8000 浏览器矩阵 demo 任务 `cb22ded5e6664e0e8000ea4c762855ab`：Web-only 表面、来源健康表面、六档 × 六视图、高级设置、详情、待办、Tab 和 sticky 标题全部通过；59 张唯一 PNG，console error 0。来源健康专项使用 demo `08f05d3438f646928684573944dc9a48`、部分失败复用 `8a279d0f212449ffb49791661042c735` 和质量过滤复用 `014d80b4084f4ca5a45481c93adb029d`，1440/935 两档共 12 张截图。
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a273ed-359d-7eb1-9379-0e209f9492d9\a8-matrix\
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a273ed-359d-7eb1-9379-0e209f9492d9\a8-source-health\
+```
+
+### A8 修改文件
+
+- Web-only/A6 下线：`code/start.ps1`、`code/requirements.txt`、`code/frontend/package.json`、`code/frontend/src/App.tsx`、`code/frontend/src/components/layout/AppShell.tsx`、已删除的 `src/features/mobile/`、`useMobileDiagnostics.ts`、`mobileDiagnostics.ts`、A6 脚本/测试、`scripts/mobile-access.ps1`、`scripts/generate_qr.py`。
+- 来源健康：`code/frontend/src/lib/sourceHealth.ts`、`qualityLabels.ts`、`features/search/SourceHealth*.tsx`、`charts/SourceHealthBarChart.tsx`、`charts/chartTokens.ts`、`features/overview/ResultsOverview.tsx`。
+- 标题与验收：`ResultsHeader.tsx`、`JobProgress.tsx`、`styles/index.css`、`scripts/batch26-single-port-acceptance.mjs`、`scripts/a8-source-health-acceptance.mjs`、`tests/a8-contracts.test.mjs`、`tests/a8_web_only_contracts.py`、`tests/test_web_health_contracts.py`、`tests/test_start_scripts.py`、`tests/test_frontend_build.py`。
+- 文档：根 `AGENT.md`、`README.md`、`PRODUCT.md`、`DESIGN.md`、`code/README.md`、`doc/PROJECT_STATUS.md`、`FINAL_ACCEPTANCE.md`、`DOC_INDEX.md`、`CHANGELOG.md`、`DEVELOPMENT_WORKFLOW.md`、`USER_GUIDE.md`、`DEMO_SCRIPT.md`；移动后的 `archive/history/MOBILE_ACCESS_A6.md`。
+
+### A8 交接块
+
+**完成项：** 阶段 A 重开后的 A8 Web-only 收敛、两张截图缺陷修复、来源健康单一视图模型、A6 文档归档、六档浏览器矩阵、三状态来源健康专项、完整回归和本地提交均完成。B01 保持暂停，未修改 `thesis/`，未恢复 Semantic Scholar，未启动 A9 或最终 Reviewer，未 push。
+
+**未完成项：** A9 文档总合并尚未启动；本轮按要求不启动最终 Reviewer。真实外部检索未重新发起，部分失败与质量过滤使用已保存任务并在文档中明确标注。
+
+**风险：** 来源健康增加过滤原因明细后侧栏高度上升，后续若新增多类过滤原因或超长错误文案，仍需在 310px 侧栏和 935px 单列重复本轮重叠/裁切扫描。`/mobile` 作为未知 SPA 深链仍返回完整 Web 工作台，这是通用 fallback 行为，不代表移动自检页存在。A6 历史入口只可从归档读取，后续文档不得重新链接为当前能力。
+
+**下一批前提：** A8 本地提交存在、工作树干净且未 push。A9 只做活动文档总合并、死链和事实去重，不修改产品行为、`thesis/` 或归档历史结论；A9 完成后等待用户批准进入阶段 B。
 
 ## A7. 阶段 A 总验收与收尾
 
@@ -626,7 +724,7 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27384-e38d-75f0-9354-6a714fcd410
 
 工作台既有矩阵证据位于同一 A6 目录下的 `workbench-regression\batch32-single-port-report.json` 与 59 张截图。
 
-本机当前网络配置文件为 `Public`；执行用户不具备管理员权限，`cloudflared` 命令也不可用，因此防火墙规则和公网临时隧道没有实际执行。可执行命令、前置条件和回退已写入 `doc/MOBILE_ACCESS.md`，不能把未执行项表述为已验收。
+本机当前网络配置文件为 `Public`；执行用户不具备管理员权限，`cloudflared` 命令也不可用，因此防火墙规则和公网临时隧道没有实际执行。可执行命令、前置条件和回退已写入 `doc/archive/history/MOBILE_ACCESS_A6.md`，不能把未执行项表述为已验收。
 
 ## 21. A6 交接块
 
@@ -636,13 +734,13 @@ C:\Users\JJ\.codex\visualizations\2026\12\14\01a27384-e38d-75f0-9354-6a714fcd410
 
 **风险：** `-Lan` 没有账号、权限或公网加固系统，只能短时用于可信局域网；二维码依赖 `qrcode[pil]`，缺失时只生成文字 URL；`/mobile` 时钟差依赖秒级 HTTP Date header，不是精确授时。二维码位于被忽略的 `code/.tmp/`，不会进入提交。真实手机仍需在最终答辩网络上复核同网段、Private 配置和防火墙，不能仅凭本机 LAN IP health 代替手机实机。
 
-**下一批前提：** A6 本地提交 `feat: add A6 mobile access diagnostics` 存在，提交后工作树干净且未 push；调度员再启动 A7。A7 可复核本批 `start.ps1`、`scripts/mobile-access.ps1`、`/mobile`、`tests/test_a6_contracts.py`、`tests/test_start_scripts.py`、`frontend/tests/a6-contracts.test.mjs` 和 `doc/MOBILE_ACCESS.md`。A7 不得恢复 Semantic Scholar，不得修改 `doc/archive/`，不得把临时 cloudflared 通道或 `0.0.0.0` 监听写成长期部署。
+**下一批前提：** A6 本地提交 `feat: add A6 mobile access diagnostics` 存在，提交后工作树干净且未 push；调度员再启动 A7。A7 曾复核 `start.ps1`、`scripts/mobile-access.ps1`、`/mobile`、`tests/test_a6_contracts.py`、`tests/test_start_scripts.py`、`frontend/tests/a6-contracts.test.mjs` 和 `doc/archive/history/MOBILE_ACCESS_A6.md`；这些 A6 手机部署入口已在 A8 下线，仅保留历史记录。
 
 ## 22. A7 交接块
 
 **完成项：** 阶段 A 总验收完成；真实 `force_refresh=true` 三源任务、缓存参考任务、父/子一次重试和最终 `partial` 已分开记录；六档 × 六视图、高级设置、详情抽屉、待办 v2、42 组连续 Tab、`/mobile` 六档、A2/A4 专项和 7 类异常路径通过；移动待办 36px 和方向证据行数裁切两个产品缺陷已按失败测试修复；Reviewer A/B 的 6 Important、7 Minor 全部关闭；最终 `pytest 590 passed`、`npm test 101 passed`，typecheck/build/compileall/pyflakes/vulture/diff check 和文档/安全/端口收口通过。A7 代码与文档使用单次本地提交 `chore: complete A7 stage A acceptance`，随后只执行一次 push。
 
-**未完成项：** 当前用户无管理员权限、WLAN 为 Public、`cloudflared` 不可用，因此防火墙规则、Private 网络修改、公网隧道和真实手机实机访问未执行；这些不是 A7 push 阻断项，但已在最终验收和 `MOBILE_ACCESS.md` 明确为未验证边界。B0 未启动，按要求留给调度员另开对话。
+**未完成项：** 当前用户无管理员权限、WLAN 为 Public、`cloudflared` 不可用，因此 A7 时防火墙规则、Private 网络修改、公网隧道和真实手机实机访问未执行；这些历史边界已归档，且 A8 已下线对应手机部署入口。B0 未启动，按要求留给调度员另开对话。
 
 **风险：** 本批真实 OpenAlex 首次与一次重试均为 429，最终不是三源完整 `completed`；`force_refresh=false` 的缓存任务只作参考。方向证据取消行数裁切后卡片正文可能更长，后续若新增极限长文本仍需在六档矩阵观察。验收器对滚动中的 sticky/fixed 跨层遮挡采用受控例外，但仍会在页面顶部检查 header 自身和首屏布局。提交 SHA 与远端 SHA 由 push 后 `git rev-parse HEAD` 和 `git ls-remote origin refs/heads/main` 在最终门禁交接中报告；Git 提交不能自包含最终提交 SHA。
 

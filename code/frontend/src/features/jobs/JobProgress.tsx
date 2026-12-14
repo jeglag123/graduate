@@ -68,7 +68,7 @@ export function JobProgress({
               <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="mt-3 break-words text-[24px] font-semibold leading-tight tracking-[-0.025em] text-ink outline-none sm:text-[28px]"
+                className="app-focus-heading mt-3 break-words text-[24px] font-semibold leading-tight tracking-[-0.025em] text-ink outline-none sm:text-[28px]"
               >
                 正在检索「{job.topic}」
               </h1>

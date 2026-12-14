@@ -1,14 +1,14 @@
 # 最终验收记录
 
-**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检 + A7 阶段 A 总验收修复
+**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与响应式 Web 工作流 + A7 总验收修复 + A8 Web-only 收敛与来源健康重构
 
-**当前文档批次：** A7 阶段 A 总验收与收尾
+**当前文档批次：** A8 Web-only 收敛、截图缺陷修复与来源健康重构
 
 **更新日期：** 2026-12-14
 
 ## 1. 适用范围
 
-本文件只保留当前产品最终验收事实、固定入口、有效任务号、真实检索、浏览器矩阵、异常路径和证据边界。A4 已补充批量 BibTeX、GB/T 7714 复制和移动端触控工作流；早期 Batch 18-31 过程见 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
+本文件只保留当前产品最终验收事实、固定入口、有效任务号、真实检索、浏览器矩阵、异常路径和证据边界。A4 已补充批量 BibTeX、GB/T 7714 复制和响应式触控工作流；A8 将产品收敛为 Web-only，并重建来源健康单一视图模型。早期 Batch 18-31 过程见 [最终验收历史](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)。
 
 ## 2. 固定入口与身份
 
@@ -29,7 +29,72 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 正式交付只使用 FastAPI 8000；5173 只用于显式 Vite 热更新，8043 只用于假 fetcher 验收。
 - 活动来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
 
-## 2A. A7 阶段 A 总验收
+## 2A. A8 Web-only 与来源健康
+
+A8 在保留 B0 `thesis/` 骨架提交 `4f32c26` 的前提下重新开启阶段 A，只处理 Web-only 收敛、两张截图暴露的界面缺陷、来源健康结构和验收；B01 保持暂停，未修改 `thesis/`，未启动 A9 或最终 Reviewer，未 push。
+
+### 移动部署入口下线
+
+- `start.ps1` 删除 `-Lan`，固定由 Uvicorn 监听 `127.0.0.1:8000`。
+- 删除内网 IPv4/URL 打印、二维码生成、`scripts/mobile-access.ps1`、`scripts/generate_qr.py` 和 `qrcode[pil]` 依赖。
+- 删除 React `/mobile` 诊断页面、侧栏/顶部入口、A6 浏览器脚本与 A6 专项测试。
+- 保留通用 `/api/health`、`/api/capabilities`、SPA 深链、静态资源和响应式 Web 契约；`test_a6_contracts.py` 转为 `test_web_health_contracts.py`。
+- `doc/MOBILE_ACCESS.md` 移至 [A6 历史说明](archive/history/MOBILE_ACCESS_A6.md)，文首标注入口已下线，其他历史结论未改写。
+
+### 截图缺陷修复
+
+- sticky 标题遮挡：改前在 1440 宽度执行标题定位时与 65px 顶栏重叠 65px，在 935 宽度与 122px 顶栏重叠 121px。结果与任务标题新增 `app-focus-heading` 滚动净空，改后六档遮挡均为 0。
+- 空白工具栏图标：复现为 `/mobile` 自检入口的浅色手机轮廓；入口已随 Web-only 收敛删除。顶部剩余 API、待办和新建检索控件均有可见 SVG、tooltip、`aria-label` 和至少 40px 点击区。
+- 来源健康语义：新增 `lib/sourceHealth.ts`，统一四状态色、图例、状态文案、抓取/保留/过滤/去重计数、错误层级、tooltip 和概览统计。
+- 成功、空结果、失败、质量过滤分别使用绿、琥珀、珊瑚、蓝；质量过滤不再与空结果共用近似色。
+- 图表改为每源单行堆叠：质量保留段按成功/空结果/失败着色，质量过滤段使用蓝色。数值标签设置 `pointer-events: none`，修复首次验收中标签拦截 tooltip 悬停的真实缺陷。
+- 图表读数表和列表统一使用 `抓取 N · 保留 N · 过滤 N · 去重贡献 N`；部分失败汇总明确为 `2 个来源已完成 · 0 个空结果 · 1 个来源失败`。
+
+### 浏览器验收
+
+正式 `http://127.0.0.1:8000` 六档矩阵 demo 任务 `cb22ded5e6664e0e8000ea4c762855ab`：
+
+| 检查 | 结果 |
+|---|---|
+| Web-only 表面 | `/mobile` 不再渲染自检页；0 个移动入口；3 个顶部操作均有名称、tooltip 和 SVG |
+| 六档 × 六视图 | 36/36 通过 |
+| 高级设置、详情、待办、Tab、sticky 标题 | 每档 5 项通过，共 30/30 |
+| 截图与错误 | 59 张唯一 PNG，console error 0 |
+| 布局 | 页面横向溢出、越界控件、文字裁切、控件/文本重叠均为 0 |
+| 标题净空 | 1440/1280/1160/1024/935/390 六档 overlap 均为 0 |
+
+来源健康专项使用离线 demo `08f05d3438f646928684573944dc9a48`、部分失败复用任务 `8a279d0f212449ffb49791661042c735` 和质量过滤明显复用任务 `014d80b4084f4ca5a45481c93adb029d`。三状态在 1440×900、935×900 下各完成 1 项检查，共 6/6；清理截图与 tooltip 截图共 12 张，console error 0。
+
+| 状态 | 来源汇总 | 语义重点 |
+|---|---|---|
+| 全成功 | `3 个来源已完成 · 0 个空结果 · 0 个来源失败` | 三个来源各自显示抓取、保留、过滤和去重贡献 |
+| 部分失败 | `2 个来源已完成 · 0 个空结果 · 1 个来源失败` | OpenAlex 徽标为“上游限流”，说明“稍后可重试；当前结果不包含该来源数据” |
+| 质量过滤 | `3 个来源已完成 · 0 个空结果 · 0 个来源失败` | Crossref 单行显示绿色保留 10 + 蓝色过滤 10，并显示过滤原因“占位题名 10” |
+
+### A8 自动化回归
+
+| 命令或检查 | 结果 |
+|---|---|
+| `python -m pytest` | 592 passed，1 个既有 Starlette/httpx 警告，30.40 s |
+| `npm test` | 102 passed，0 failed，1.77 s |
+| `npm run typecheck` | exit 0，0.57 s |
+| `python -m compileall src web app.py` | exit 0，0.12 s |
+| `python -m pyflakes src web app.py` | exit 0，0.49 s |
+| `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出，0.31 s |
+| `npm run build` | exit 0，2929 modules |
+| `npm run acceptance:a8` | 六档矩阵 59 PNG，console error 0 |
+| `npm run acceptance:a8-source-health` | 三状态 × 两档 12 PNG，console error 0 |
+
+证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a273ed-359d-7eb1-9379-0e209f9492d9\a8-matrix\
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a273ed-359d-7eb1-9379-0e209f9492d9\a8-source-health\
+```
+
+本批未重新发起外部检索；部分失败和质量过滤截图明确来自复用任务，全成功截图明确来自离线 demo。正式 8000 仍只监听回环地址。
+
+## 2B. A7 阶段 A 总验收
 
 A7 在 A6 提交 `62a928e` 上执行，只修复总验收发现的问题，不新增产品能力、不修改归档历史、不恢复 Semantic Scholar、不启动 B0。
 
@@ -306,6 +371,8 @@ A5 没有修改 `code/`、`doc/archive/` 或 `thesis/`，没有启动 A6。
 ## 6A. A6 手机入口与 `/mobile`
 
 A6 新增可信局域网短时访问入口和 React 设备自检页，不扩大为远程部署系统。正式入口仍为单端口 `http://127.0.0.1:8000`，版本保持 `batch-32` / `0.32.0`，活动来源仍为 Crossref、OpenAlex、arXiv。
+
+> A8 状态：以下 A6 手机部署、二维码和 `/mobile` 自检能力已下线，仅作为历史验收记录保留。当前 Web-only 边界见 2A。
 
 ### 启动与二维码
 

@@ -10,20 +10,25 @@ import {
   YAxis,
 } from "recharts";
 
-import { sourceStatusLabel } from "../lib/format";
-import { getSourceDefinition } from "../lib/sources";
-import type { SourceProgress } from "../types/api";
+import {
+  sourceHealthLegend,
+  type SourceHealthChartRow,
+} from "../lib/sourceHealth";
 import {
   CHART_AXIS_TICK,
   CHART_COLORS,
   CHART_GRID_STROKE,
   CHART_TOOLTIP_STYLE,
-  SOURCE_FILTER_COLOR,
-  SOURCE_STATUS_COLORS,
 } from "./chartTokens";
 
+
 interface SourceHealthBarChartProps {
-  rows: SourceProgress[];
+  rows: SourceHealthChartRow[];
+}
+
+interface SourceHealthTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: SourceHealthChartRow }>;
 }
 
 export function SourceHealthBarChart({
@@ -31,28 +36,26 @@ export function SourceHealthBarChart({
 }: SourceHealthBarChartProps) {
   const data = rows.map((row) => ({
     ...row,
-    label: getSourceDefinition(row.source).shortLabel,
-    statusLabel: sourceStatusLabel(row.status),
+    label: row.shortLabel,
+    retainedCount: row.retainedCount,
+    filteredCount: row.filteredCount,
   }));
-  const statusLegend = [
-    { label: "成功", color: SOURCE_STATUS_COLORS.success },
-    { label: "空结果", color: SOURCE_STATUS_COLORS.empty },
-    { label: "失败", color: SOURCE_STATUS_COLORS.failed },
-    { label: "过滤", color: SOURCE_FILTER_COLOR },
-  ];
 
   return (
-    <div className="mt-4 border-t border-line pt-4">
+    <div
+      className="mt-4 border-t border-line pt-4"
+      data-source-health-chart
+    >
       <div
-        className="h-[174px] w-full"
+        className="h-[168px] w-full"
         role="img"
-        aria-label="各数据来源保留与质量过滤论文数，状态色区分成功、空结果、失败与过滤"
+        aria-label="各数据来源质量保留与质量过滤论文数；保留段颜色表示成功、空结果或失败，蓝色段表示质量过滤"
       >
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={data}
             layout="vertical"
-            margin={{ top: 2, right: 22, bottom: 2, left: 0 }}
+            margin={{ top: 2, right: 24, bottom: 2, left: 0 }}
           >
             <CartesianGrid
               horizontal={false}
@@ -69,49 +72,49 @@ export function SourceHealthBarChart({
             <YAxis
               type="category"
               dataKey="label"
-              width={68}
+              width={62}
               tick={CHART_AXIS_TICK}
               tickLine={false}
               axisLine={false}
             />
             <Tooltip
-              contentStyle={CHART_TOOLTIP_STYLE}
+              content={<SourceHealthTooltip />}
               cursor={{ fill: CHART_COLORS.surfaceStrong }}
             />
             <Bar
-              dataKey="quality_retained_count"
+              dataKey="retainedCount"
               name="质量保留"
               unit="篇"
+              stackId="composition"
               minPointSize={3}
-              radius={[0, 3, 3, 0]}
               isAnimationActive={false}
             >
               {data.map((row) => (
                 <Cell
-                  key={row.source}
-                  fill={SOURCE_STATUS_COLORS[row.status]}
+                  key={`${row.source}-retained`}
+                  fill={row.statusColor}
                 />
               ))}
               <LabelList
-                dataKey="quality_retained_count"
-                position="right"
-                fill={CHART_COLORS.inkMuted}
-                fontSize={11}
+                dataKey="retainedCount"
+                position="center"
+                fill="#ffffff"
+                fontSize={10}
               />
             </Bar>
             <Bar
-              dataKey="filtered_count"
+              dataKey="filteredCount"
               name="质量过滤"
               unit="篇"
-              fill={SOURCE_FILTER_COLOR}
-              radius={[0, 3, 3, 0]}
+              stackId="composition"
+              fill={sourceHealthLegend[3].color}
               isAnimationActive={false}
             >
               <LabelList
-                dataKey="filtered_count"
-                position="right"
-                fill={CHART_COLORS.inkMuted}
-                fontSize={11}
+                dataKey="filteredCount"
+                position="center"
+                fill="#ffffff"
+                fontSize={10}
               />
             </Bar>
           </BarChart>
@@ -121,8 +124,11 @@ export function SourceHealthBarChart({
         className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 px-2 text-[10px] leading-4 text-ink-muted"
         aria-label="来源状态图例"
       >
-        {statusLegend.map((item) => (
-          <li key={item.label} className="inline-flex items-center gap-1.5">
+        {sourceHealthLegend.map((item) => (
+          <li
+            key={item.state}
+            className="inline-flex items-center gap-1.5"
+          >
             <span
               className="h-1.5 w-1.5 rounded-[2px]"
               style={{ backgroundColor: item.color }}
@@ -132,17 +138,25 @@ export function SourceHealthBarChart({
           </li>
         ))}
       </ul>
-      <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 px-2 text-[10px] leading-4 text-ink-muted">
-        {data.map((row) => (
-          <li key={row.source} className="min-w-0">
-            <span className="font-medium text-ink">{row.label}</span>
-            <span className="ml-1">
-              {row.statusLabel} · {row.quality_retained_count} /{" "}
-              {row.filtered_count}
-            </span>
-          </li>
-        ))}
-      </ul>
+    </div>
+  );
+}
+
+function SourceHealthTooltip({
+  active,
+  payload,
+}: SourceHealthTooltipProps) {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) {
+    return null;
+  }
+  return (
+    <div style={CHART_TOOLTIP_STYLE} className="max-w-[260px]">
+      <p className="font-semibold text-ink">{row.summaryText}</p>
+      <p className="mt-1 text-ink-muted">{row.metricText}</p>
+      {row.detailText ? (
+        <p className="mt-1 text-ink-muted">{row.detailText}</p>
+      ) : null}
     </div>
   );
 }

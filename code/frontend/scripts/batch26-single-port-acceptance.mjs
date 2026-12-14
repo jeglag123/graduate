@@ -31,16 +31,16 @@ const OUTPUT_DIR =
     "visualizations",
     "2026",
     "12",
-    "13",
-    "01a26b59-f0d6-74d2-9dca-4bae0286187a",
-    "batch32",
+    "14",
+    "01a273ed-359d-7eb1-9379-0e209f9492d9",
+    "a8-matrix",
   );
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
   { id: "1280x800", width: 1280, height: 800 },
   { id: "1160x800", width: 1160, height: 800 },
   { id: "1024x768", width: 1024, height: 768 },
-  { id: "768x1024", width: 768, height: 1024 },
+  { id: "935x900", width: 935, height: 900 },
   { id: "390x844", width: 390, height: 844 },
 ];
 const VIEWS = [
@@ -103,10 +103,24 @@ async function main() {
   });
 
   try {
-    const navigation = await page.goto(BASE_URL, {
+    const navigation = await page.goto(`${BASE_URL}/mobile`, {
       waitUntil: "networkidle",
     });
     assert.equal(navigation?.status(), 200);
+    await page.getByRole("heading", { name: "检索研究方向" }).waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "移动端自检" }).count(),
+      0,
+    );
+    const webOnlySurface = await verifyWebOnlySurface(page);
+    report.checks.push({
+      name: "web-only-surface",
+      status: "passed",
+      ...webOnlySurface,
+    });
+    await page.goto(BASE_URL, {
+      waitUntil: "networkidle",
+    });
     await page.getByRole("heading", { name: "检索研究方向" }).waitFor();
     assert.equal(
       await page.getByText("检索失败", { exact: true }).count(),
@@ -124,6 +138,12 @@ async function main() {
     await waitForDemoResult(page);
     await page.getByText("去重论文", { exact: true }).waitFor();
     await page.getByText("检索完成", { exact: true }).waitFor();
+    const sourceHealth = await verifySourceHealthSurface(page);
+    report.checks.push({
+      name: "source-health-surface",
+      status: "passed",
+      ...sourceHealth,
+    });
     assert.equal(
       await page.getByText("检索失败", { exact: true }).count(),
       0,
@@ -221,6 +241,15 @@ async function main() {
       );
       await page.goto(jobUrl, { waitUntil: "networkidle" });
       await waitForDemoResult(page);
+      const stickyHeader = await verifyStickyHeaderClearance(
+        page,
+        viewport.id,
+      );
+      viewportChecks.push({
+        viewport: viewport.id,
+        view: "sticky-header",
+        ...stickyHeader,
+      });
 
       for (const view of VIEWS) {
         await selectView(page, view);
@@ -309,7 +338,7 @@ async function main() {
       "utf8",
     );
     console.log(
-      `Batch 32 single-port acceptance passed: ` +
+      `Web single-port acceptance passed: ` +
         `${report.screenshots.length} screenshots`,
     );
   }
@@ -722,6 +751,171 @@ async function waitForDemoResult(page) {
     exact: true,
   }).waitFor();
   await page.getByText("检索完成", { exact: true }).waitFor();
+}
+
+async function verifyWebOnlySurface(page) {
+  const surface = await page.evaluate(() => {
+    const actions = document.querySelector(
+      "header > div > div:last-child",
+    );
+    const controls = Array.from(
+      actions?.querySelectorAll("button, a[href]") ?? [],
+    )
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 1 && box.height > 1;
+      })
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        href: element.getAttribute("href"),
+        ariaLabel: element.getAttribute("aria-label"),
+        title: element.getAttribute("title"),
+        text: (element.textContent ?? "").trim(),
+        svgCount: element.querySelectorAll("svg").length,
+      }));
+    return {
+      pathname: window.location.pathname,
+      mobileLinks: Array.from(
+        document.querySelectorAll('a[href="/mobile"]'),
+      ).length,
+      diagnosticsHeadings: Array.from(
+        document.querySelectorAll("h1, h2"),
+      ).filter(
+        (element) => element.textContent?.trim() === "移动端自检",
+      ).length,
+      controls,
+    };
+  });
+  assert.equal(surface.mobileLinks, 0);
+  assert.equal(surface.diagnosticsHeadings, 0);
+  assert.ok(surface.controls.length >= 3);
+  assert.deepEqual(
+    surface.controls.filter(
+      (control) =>
+        !control.ariaLabel
+        || !control.title
+        || (!control.text && control.svgCount === 0),
+    ),
+    [],
+  );
+  return {
+    pathname: surface.pathname,
+    toolbarControls: surface.controls.length,
+    namedIconControls: surface.controls.filter(
+      (control) => control.svgCount > 0,
+    ).length,
+    mobileLinks: 0,
+    diagnosticsRoute: false,
+  };
+}
+
+async function verifySourceHealthSurface(page) {
+  const surface = await page.evaluate(() => {
+    const section = Array.from(
+      document.querySelectorAll("main section"),
+    ).find(
+      (item) => item.querySelector("h2")?.textContent?.trim() === "来源健康",
+    );
+    const legend = Array.from(
+      section?.querySelectorAll(
+        '[data-source-health-chart] [aria-label="来源状态图例"] li',
+      ) ?? [],
+    );
+    const colors = Array.from(
+      section?.querySelectorAll(
+        '[data-source-health-chart] [aria-label="来源状态图例"] li span',
+      ) ?? [],
+    ).map((item) => getComputedStyle(item).backgroundColor);
+    const summaries = Array.from(
+      section?.querySelectorAll("[data-source-summary]") ?? [],
+    ).map((item) => (item.textContent ?? "").trim());
+    const rows = Array.from(
+      section?.querySelectorAll(".source-health-row") ?? [],
+    );
+    return {
+      legend: legend.map((item) => (item.textContent ?? "").trim()),
+      colors,
+      summaries,
+      summaryText: (
+        section?.querySelector("[data-source-health-summary] > p")
+          ?.textContent ?? ""
+      ).trim(),
+      rowCount: rows.length,
+      chartVisible: Boolean(
+        section?.querySelector("[data-source-health-chart]"),
+      ),
+      summaryOutside: rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        return (
+          box.left < -1
+          || box.right > document.documentElement.clientWidth + 1
+        );
+      }).length,
+    };
+  });
+  assert.deepEqual(
+    surface.legend,
+    ["成功", "空结果", "失败", "质量过滤"],
+  );
+  assert.equal(new Set(surface.colors).size, 4);
+  assert.equal(surface.rowCount, 3);
+  assert.equal(surface.summaries.length, 3);
+  assert.equal(surface.chartVisible, true);
+  assert.equal(surface.summaryOutside, 0);
+  assert.match(surface.summaryText, /3 个来源已完成/);
+  assert.match(surface.summaryText, /0 个空结果/);
+  assert.match(surface.summaryText, /0 个来源失败/);
+  assert.ok(surface.summaries.every((item) => /抓取 \d+/.test(item)));
+  assert.ok(surface.summaries.every((item) => /保留 \d+/.test(item)));
+  assert.ok(surface.summaries.every((item) => /过滤 \d+/.test(item)));
+  return surface;
+}
+
+async function verifyStickyHeaderClearance(page, viewportId) {
+  await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await page.waitForTimeout(50);
+  await page.evaluate(() => {
+    document
+      .querySelector(".app-focus-heading")
+      ?.scrollIntoView({
+        behavior: "instant",
+        block: "start",
+      });
+  });
+  await page.waitForTimeout(50);
+  const clearance = await page.evaluate(() => {
+    const header = document.querySelector("header");
+    const heading = document.querySelector(".app-focus-heading");
+    const headerBox = header?.getBoundingClientRect();
+    const headingBox = heading?.getBoundingClientRect();
+    return {
+      scrollY: window.scrollY,
+      headerBottom: headerBox?.bottom ?? null,
+      headingTop: headingBox?.top ?? null,
+      overlap:
+        headerBox && headingBox
+          ? Math.max(0, headerBox.bottom - headingBox.top)
+          : null,
+    };
+  });
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.style.removeProperty("scroll-behavior");
+  });
+  assert.ok(clearance.headerBottom !== null);
+  assert.ok(clearance.headingTop !== null);
+  assert.equal(
+    clearance.overlap,
+    0,
+    `${viewportId}: sticky header overlaps focusable heading`,
+  );
+  return {
+    status: "passed",
+    ...clearance,
+  };
 }
 
 

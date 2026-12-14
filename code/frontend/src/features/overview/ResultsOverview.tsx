@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 
 import { formatNumber, formatPercent } from "../../lib/format";
+import { buildSourceHealthView } from "../../lib/sourceHealth";
 import type {
   AnalysisViewId,
   Paper,
@@ -26,6 +27,11 @@ export function ResultsOverview({
   onSelectPaper,
 }: ResultsOverviewProps) {
   const summary = result.summary;
+  const sourceHealth = buildSourceHealthView(result.sources);
+  const sourceDetail =
+    sourceHealth.rows.length > 0
+      ? sourceHealth.summaryText
+      : "含成功、空结果与失败";
   const metrics = [
     {
       label: "去重论文",
@@ -43,7 +49,7 @@ export function ResultsOverview({
     {
       label: "数据来源",
       value: formatNumber(summary.source_count),
-      detail: "含成功、空结果与失败",
+      detail: sourceDetail,
       icon: Database,
       tone: "text-growth-strong",
     },

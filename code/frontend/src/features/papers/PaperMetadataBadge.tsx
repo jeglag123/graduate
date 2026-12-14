@@ -8,6 +8,7 @@ import {
   paperMetadataComplete,
   paperMetadataMissingFields,
 } from "../../lib/paperMetadata";
+import { qualityLabel } from "../../lib/qualityLabels";
 import type { Paper } from "../../types/api";
 
 export function PaperMetadataBadge({ paper }: { paper: Paper }) {
@@ -38,19 +39,6 @@ export function PaperMetadataBadge({ paper }: { paper: Paper }) {
   );
 }
 
-const QUALITY_FLAG_LABELS: Record<string, string> = {
-  low_quality_included: "低质量记录",
-  cover_page: "封面页",
-  table_of_contents: "目录",
-  editorial_board: "编委会",
-  front_matter: "前页",
-  index_page: "索引页",
-  isbn_page: "ISBN 页",
-  publisher_note: "出版说明",
-  ieee_computer_society_front_matter: "IEEE 前页",
-  placeholder_title: "占位题名",
-};
-
 export function PaperQualityFlags({ paper }: { paper: Paper }) {
   const flags = (paper.quality_flags ?? []).filter(
     (flag) => !["metadata_incomplete", "authors_missing"].includes(flag),
@@ -71,7 +59,7 @@ export function PaperQualityFlags({ paper }: { paper: Paper }) {
             strokeWidth={1.9}
             aria-hidden="true"
           />
-          {QUALITY_FLAG_LABELS[flag] ?? flag}
+          {qualityLabel(flag)}
         </span>
       ))}
     </>

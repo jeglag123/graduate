@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 
 import type { TrendCategory } from "../lib/analysis";
-import type { SourceStatus } from "../types/api";
 
 export const CHART_COLORS = {
   accent: "#0f766e",
@@ -35,18 +34,6 @@ export const KEYWORD_CATEGORY_COLORS: Record<TrendCategory, string> = {
   insufficient: CHART_COLORS.inkFaint,
   unclassified: "#728b82",
 };
-
-export const SOURCE_STATUS_COLORS: Record<SourceStatus, string> = {
-  queued: CHART_COLORS.inkMuted,
-  running: CHART_COLORS.accent,
-  success: CHART_COLORS.growth,
-  empty: CHART_COLORS.warning,
-  failed: CHART_COLORS.danger,
-  cancelled: CHART_COLORS.inkMuted,
-  timed_out: CHART_COLORS.danger,
-};
-
-export const SOURCE_FILTER_COLOR = CHART_COLORS.amber;
 
 export const CHART_TOOLTIP_STYLE: CSSProperties = {
   border: `1px solid ${CHART_COLORS.line}`,

@@ -26,8 +26,7 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 检查已占用端口的 `/api/health`，只复用严格匹配当前版本的 `runtime=production` 服务；
 - 必要时在隐藏进程中启动 Uvicorn，并把运行日志放入 `code/.runtime/`；
 - 拒绝把 `runtime=acceptance`、缺少 `runtime` 或版本不一致的服务当作正式后端。
-- 默认由 Uvicorn 监听 `127.0.0.1:8000`；只有显式 `-Lan` 才监听 `0.0.0.0:8000`。
-- `-Lan` 从带默认网关的物理网卡选择实际 RFC1918 IPv4，打印手机 URL，并尝试在 `code/.tmp/wenmai-mobile-qr.png` 重新生成二维码；依赖缺失只提示回退，不阻断服务。
+- Uvicorn 固定监听 `127.0.0.1:8000`；A8 已删除 `-Lan`、内网地址发现、二维码和手机部署入口。
 
 只启动后端：
 
@@ -91,7 +90,7 @@ code/
 | `src/analysis/` | 关键词、趋势、共现图、引用图、选题和方向推荐 |
 | `web/job_models.py`、`job_store.py`、`job_runner.py`、`jobs.py` | FastAPI 后台任务生命周期 |
 | `web/schemas.py`、`serializers.py`、`app.py` | 请求校验、公开 JSON、API 和单端口静态服务 |
-| `frontend/src/` | React 检索、任务、六视图、导出、详情和移动端交互 |
+| `frontend/src/` | React 检索、任务、六视图、导出、详情和窄窗口响应式 Web 交互 |
 
 活动来源只在 `src/models/__init__.py` 定义为 Crossref、OpenAlex、arXiv。Semantic Scholar 属于退役来源，只允许旧任务和旧结果的只读兼容，不恢复 Adapter、请求字段或环境变量。
 
@@ -304,7 +303,7 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - 旧结果恢复时先应用同一公开窗口，再从任务来源回退空 `result.sources`。
 - 失败来源重试只保存分析所需快照，不持久化完整 `raw` 和 `source_records`。
 
-## 9. A4 导出、引用与移动端契约
+## 9. A4 导出、引用与响应式触控契约
 
 ### BibTeX
 
@@ -321,7 +320,7 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - `clipboard.ts` 先尝试 `navigator.clipboard.writeText`，失败或无 API 时使用隐藏 textarea 与 `document.execCommand("copy")`；两者都失败才显示错误。
 - 成功使用 `role=status`，失败使用 `role=alert`，均提供中文和 `aria-live`。
 
-### 移动端
+### 窄窗口与触摸
 
 - `useVisibleItems(..., { autoLoadOnMobile: true })` 在宽度不超过 767px 且 `IntersectionObserver` 存在时观察分页 sentinel 并追加下一页。
 - observer 不可用、桌面或非论文列表继续显示原“加载更多”；页大小仍为 20/50/100。
@@ -330,16 +329,15 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - `WorkspaceController.refreshResult` 不进入 blocking skeleton，也不先清空 result；响应必须匹配当前 job 且包含 papers，否则抛给本地失败提示并保留旧数据。
 - 刷新只读取 `GET /api/jobs/{job_id}/result`，不触发上游学术 API 重检。
 
-### A6 手机入口与 `/mobile`
+### A8 Web-only 与来源健康
 
-- `start.ps1 -Lan` 是显式局域网模式；默认不带 `-Lan` 时仍只绑定 `127.0.0.1`。`-Lan` 与 `-Dev` 不能同时使用。
-- 内网 IP 选择优先使用带默认网关的物理网卡私有地址，避免 VMware/VirtualBox Host-Only 适配器抢先成为手机 URL。
-- 二维码输出固定在 `code/.tmp/wenmai-mobile-qr.png`，每次 `-Lan` 启动重新生成；依赖缺失或生成失败只打印 `python -m pip install "qrcode[pil]"` 与手动打开回退。
-- `/mobile` 是 React 真实页面。健康请求使用 `/api/health`，三源布尔来自 `/api/capabilities.source_capabilities`；不展示邮箱、Key、完整环境或 OpenAlex mailto 值。
-- `/api/health` 没有独立服务端时间字段，因此页面使用 HTTP `Date` header 与请求往返中点计算时间差，并明确标注秒级精度；缺少可解析 header 时显示不可用，不伪造时间。
-- 触控目标检查读取带 `data-mobile-touch-target` 的真实 DOM 尺寸，要求宽高均不少于 40px；viewport、触屏和 DPR 来自当前浏览器。
-- 健康或能力请求失败时仍显示设备环境，身份/能力卡片分别提供重试；`390x844` 无页面横向溢出，并处理底部安全区。
-- `acceptance:a6` 现在覆盖 `1440x900`、`1280x800`、`1160x800`、`1024x768`、`768x1024`、`390x844` 六档 `/mobile`，并保留 390px 健康/能力 503 与恢复截图。
+- 正式服务只绑定 `127.0.0.1:8000`；生产源码、依赖和前端入口中不存在 `-Lan`、二维码、`qrcode` 或 `/mobile` 页面。
+- `/api/health`、`/api/capabilities` 和通用 SPA 深链继续由 FastAPI 单端口提供；`source_capabilities` 只返回三个活动来源的布尔能力，不泄露环境值。
+- `lib/sourceHealth.ts` 是来源状态颜色、图例、计数文案、错误层级和图表行数据的单一视图模型；列表、图表 tooltip、图表读数表与概览来源统计共同消费。
+- 状态固定为成功、空结果、失败和质量过滤；质量过滤使用蓝色，空结果使用琥珀色，二者不得共用无法区分的色值。
+- 来源摘要明确写为 `抓取 N · 保留 N · 过滤 N · 去重贡献 N`；图表使用单行“质量保留 + 质量过滤”堆叠条，不使用易误读的双柱或双数字坐标。
+- 结果和运行中标题使用 `app-focus-heading` 的 sticky 头栏滚动净空；1440、1280、1160、1024、935 和 390 六档验证标题遮挡为 0。
+- `390×844` 仍作为响应式 Web 窄窗口回归，不再作为手机部署或独立移动端产品承诺。
 
 ### A7 总验收边界
 
@@ -348,7 +346,7 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - 方向证据摘要不得使用 `line-clamp` 隐藏正文；A7 加强扫描已移除该裁切并加入 SSR 契约。
 - 验收器用原始 DOM 尺寸而非四舍五入结果执行 40px 判断；裁切、文本/控件重叠和连续 Tab 序列均由 `acceptanceChecks.mjs` 与浏览器脚本共同断言。
 - `ApiTimeoutError` 映射为来源 `timed_out` / `api_timeout`；OpenAlex transport 错误先脱敏联系信息再保留受限网络标记；全源失败只有错误类别一致时才使用顶层 network/rate-limit 文案。
-- 正式 8000 的六档 × 六视图矩阵仍使用 `acceptance:a3-final`；`/mobile` 六档使用 `acceptance:a6`；A4 专项使用至少 21 篇公开论文的真实任务。
+- 正式 8000 的六档 × 六视图矩阵使用 `acceptance:a8`；来源健康三状态组合使用 `acceptance:a8-source-health`；A4 专项仍使用至少 21 篇公开论文的真实任务。
 - `force_refresh=false` 的毫秒级多源任务只能作为缓存参考；真实检索结论必须检查 `force_refresh`、逐源状态和耗时。部分失败可如实保留，失败来源按门禁只重试一次。
 - 正式回归还要求 5173/8043 关闭、仅 `127.0.0.1:8000` 监听、health 为 `wenmai-api / production / batch-32`。
 
@@ -370,16 +368,16 @@ cd ../..
 git diff --check
 ```
 
-A7 统一审查前在 2026-12-14 的现场结果：
+A8 最终回归在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest` | 590 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 101 passed |
+| `python -m pytest` | 592 passed，1 个既有 Starlette/httpx 警告 |
+| `npm test` | 102 passed |
 | `npm run typecheck` | exit 0 |
-| `npm run build` | exit 0，2930 modules，构建后无额外跟踪改动 |
-| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 |
-| `python -m pyflakes src web app.py scripts\generate_qr.py` | exit 0 |
+| `npm run build` | exit 0，2929 modules，构建后无额外跟踪改动 |
+| `python -m compileall src web app.py` | exit 0 |
+| `python -m pyflakes src web app.py` | exit 0 |
 | `python -m vulture src web app.py --min-confidence 80` | exit 0，无输出 |
 | `git diff --check` | exit 0，仅文本 LF/CRLF 提示 |
 
@@ -388,8 +386,10 @@ A7 统一审查前在 2026-12-14 的现场结果：
 - `tests/test_*contracts.py`、`test_final_repair.py` 和 `test_start_scripts.py` 约束跨模块行为与运行入口；
 - `tests/test_pipeline.py`、`test_deduplicate.py`、`test_graph.py`、`test_trends.py`、`test_topic_suggestion.py` 覆盖数据和处理算法；
 - `tests/test_frontend_build.py` 约束前端构建契约和 TSX 文件规模；
+- `tests/test_a8_web_only_contracts.py`、`tests/test_web_health_contracts.py` 约束 Web-only 启动、依赖、通用 SPA/health 契约和移动入口下线；
 - `frontend/tests/ui-contracts.test.mjs` 覆盖既有视图、状态、恢复、CSV、可访问性、分页、方向相关度和待办；
 - `frontend/tests/a4-contracts.test.mjs` 覆盖选择/job 隔离、citekey、DOI/arXiv 字段、缺失字段、转义、GB/T 降级、剪贴板成功与失败、observer 模式和下拉阈值；
+- `frontend/tests/a8-contracts.test.mjs` 覆盖来源健康单一视图模型、四状态区分、明确计数、概览同口径和 sticky 标题净空；
 - fake fetcher 验收必须使用隔离端口和 `runtime=acceptance`。
 
 浏览器验收：
@@ -397,10 +397,24 @@ A7 统一审查前在 2026-12-14 的现场结果：
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-npm run acceptance:a3-final
+$env:WENMAI_BATCH32_OUTPUT='<本轮六档 Web 矩阵证据目录>'
+npm run acceptance:a8
 ```
 
-`acceptance:a3-final` 使用正式 8000，创建离线 demo 后检查六档视口 × 六视图、高级设置、论文详情、方向待办和 Tab 焦点。
+`acceptance:a8` 使用正式 8000，检查 `/mobile` 不再渲染自检页、顶部控件名称、sticky 标题净空、六档视口 × 六视图、高级设置、论文详情、方向待办和 Tab 焦点。
+
+来源健康专项：
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
+$env:WENMAI_A8_OUTPUT='<本轮来源健康证据目录>'
+$env:WENMAI_A8_FILTERED_JOB_ID='<三源成功且有质量过滤的复用任务号>'
+$env:WENMAI_A8_PARTIAL_JOB_ID='<部分失败复用任务号>'
+npm run acceptance:a8-source-health
+```
+
+`acceptance:a8-source-health` 创建离线 demo 验证全成功，并对两份复用任务分别验证部分失败和质量过滤明显状态；每份在 1440×900、935×900 下检查四色图例、明确计数、tooltip、行内重叠、页面横向溢出和概览同口径。
 
 异常路径使用隔离 8043：
 
@@ -443,15 +457,6 @@ npm run acceptance:a4
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
-$env:WENMAI_A6_OUTPUT='<本轮 /mobile 证据输出目录>'
-npm run acceptance:a6
-```
-
-未设置 `WENMAI_A6_OUTPUT` 时，默认写入被 Git 忽略的 `code/.tmp/a6-mobile-acceptance/`；正式验收应显式指定本轮证据目录，避免覆盖历史结果。
-
-```powershell
-cd code/frontend
-$env:WENMAI_HEADLESS='true'
 npm run acceptance:live-search
 ```
 
@@ -471,6 +476,5 @@ npm run acceptance:live-search
 - 下拉刷新只读取当前任务已保存的公开结果，不重新请求活动学术来源；需要更新上游数据时应新建检索或重试失败来源。
 - 统一 Paper 当前没有卷、期、页码和出版社字段，GB/T 7714 不生成这些缺失项；会议类型根据 venue 文本和 arXiv 标识降级判断。
 - 剪贴板回退依赖浏览器 `execCommand("copy")`；现代浏览器和权限失败路径已覆盖，但完全禁用复制能力的嵌入环境仍会显示失败状态。
-- `-Lan` 没有账号、权限或公网加固系统，只应短时用于可信局域网；Windows 网络配置文件为 Public、防火墙、代理/VPN、访客网络隔离和端口占用都可能阻断手机访问。
-- `/mobile` 的时钟差依赖秒级 HTTP Date header，只用于诊断；需要高精度授时或多设备一致性时应使用专门 NTP/时间服务。
+- 正式服务固定绑定 `127.0.0.1`，不提供局域网或公网访问；需要跨设备演示时应在本机浏览器完成，或另立经过安全评审的部署需求。
 - 历史计划和长批次过程只用于追溯，不能作为当前任务或状态源。对应归档入口见 [文档索引](../doc/DOC_INDEX.md)。

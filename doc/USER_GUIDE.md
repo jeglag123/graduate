@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [5 分钟演示脚本](DEMO_SCRIPT.md) · [项目当前状态](PROJECT_STATUS.md)
 
-本手册按实际界面顺序说明检索、六类分析、论文、待办、导出和移动端操作。截图全部来自 2026-12-14 A3/A4 的正式 `http://127.0.0.1:8000` 验收，不使用生成式界面图，也不使用 Batch 32 旧截图代替 A4 功能。
+本手册按实际界面顺序说明检索、六类分析、论文、待办、导出和窄窗口操作。截图全部来自 2026-12-14 A3/A4 的正式 `http://127.0.0.1:8000` 验收，不使用生成式界面图，也不使用 Batch 32 旧截图代替 A4 功能。
 
 ## 截图来源
 
@@ -182,16 +182,9 @@
 
 *可见结果：Markdown、CSV、分享链接、重试后来源健康和合并结果边界。*
 
-## 11. 移动端访问、触底加载和下拉刷新
+## 11. 窄窗口、触底加载和下拉刷新
 
-默认 `.\start.ps1 -SkipInstall` 只允许本机访问。需要同一可信局域网内的手机访问时：
-
-```powershell
-cd "F:\vscode code\毕业设计\云端api选题\code"
-.\start.ps1 -Lan -SkipInstall
-```
-
-脚本会打印实际内网 IPv4、手机工作台 URL 和 `/mobile` 自检页 URL，并尝试生成 `code/.tmp/wenmai-mobile-qr.png`。手机先打开 `/mobile`，确认服务身份、Crossref/OpenAlex/arXiv 布尔能力、viewport、触屏、DPR、时间差和关键触控目标检查；再打开工作台。防火墙、网络配置文件、代理和端口排查见 [手机与可信局域网访问](MOBILE_ACCESS.md)。
+正式服务固定监听 `127.0.0.1:8000`，只在运行服务的电脑上访问。项目不提供 `-Lan`、局域网二维码、`/mobile` 自检页或其他手机部署入口；窄窗口布局、触控目标和触摸交互仍作为响应式 Web 能力保留。
 
 在 768px 以下打开论文视图：
 
@@ -201,11 +194,11 @@ cd "F:\vscode code\毕业设计\云端api选题\code"
 - 刷新中再次下拉会被阻止；失败时保留旧论文、筛选和当前内容。
 - 刷新只重新读取当前任务已保存的公开结果，不会重新请求 Crossref、OpenAlex 或 arXiv；需要更新上游数据请新建检索或重试失败来源。
 
-![移动端触底自动加载](assets/user-guide/13-mobile-auto-load.png)
+![窄窗口触底自动加载](assets/user-guide/13-mobile-auto-load.png)
 
 *可见结果：论文已超过首屏 20 篇，底部继续加载区域和移动导航保持可用。*
 
-![移动端下拉刷新完成](assets/user-guide/14-mobile-pull-refresh.png)
+![窄窗口下拉刷新完成](assets/user-guide/14-mobile-pull-refresh.png)
 
 *可见结果：“结果已刷新”、部分来源提示、重试、分享和报告按钮。*
 

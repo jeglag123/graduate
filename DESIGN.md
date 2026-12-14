@@ -166,14 +166,17 @@
 - 来源健康底部只显示 OpenAlex mailto 是否配置；只读取布尔状态，不显示邮箱。
 - OpenAlex 未配置时提示服务端 `OPENALEX_MAILTO`。
 - 历史任务中的 `semantic_scholar` 只显示为“已停用来源（历史记录）”，说明“仅保留历史记录，不再请求或重试”，不显示旧 429 或重试入口。
+- 来源健康四状态固定为“成功 / 空结果 / 失败 / 质量过滤”，分别使用绿、琥珀、珊瑚和蓝；颜色、图例、统计文案和图表行来自同一个 `sourceHealth` 视图模型。
+- 每个来源的图表使用单行堆叠条：质量保留段按来源成功、空结果或失败着色，质量过滤段单独使用蓝色；不得拆成两条易混柱。
+- 图表下方汇总必须明确写出“抓取 / 保留 / 过滤”，并另列状态总结；禁止使用无法解释的“已完成 · 0 / 20”式双数字。
 
 ### 图表系统
 
 - Recharts 只承担趋势面积图、关键词散点图和来源健康横向条形图；关键词/引用网络使用确定性轻量 SVG。
-- 图表颜色来自 `charts/chartTokens.ts`，与页面语义色一致。成功、空结果、失败必须同时有文字标签，颜色不能单独承担含义。
+- 图表颜色来自 `charts/chartTokens.ts`，与页面语义色一致；来源健康四状态颜色和文案再由 `lib/sourceHealth.ts` 集中派生。成功、空结果、失败和质量过滤必须同时有文字标签，颜色不能单独承担含义。
 - 趋势图从查询起始年到结束年生成完整年份轴；缺失年份使用 `null` 与 `connectNulls={false}` 断线，不按 0 补齐。
 - 趋势图使用青绿到透明的面积渐变、虚线网格、可见轴线和最新观测标记；Tooltip 统一显示年份与“篇”单位。
-- 来源健康条形图保留所有来源行。保留数按 `success/empty/failed` 状态着色，质量过滤数固定使用琥珀色；图例同时解释成功、空结果、失败和过滤，零结果使用最小可见基线。
+- 来源健康条形图保留所有来源行。质量保留段按 `success/empty/failed` 状态着色，质量过滤段固定使用蓝色并采用同一行堆叠；tooltip、图例、表格替代和汇总共享同一计数文案，零结果使用最小可见基线。
 - 关键词气泡图按 `emerging/rising/stable/declining/insufficient` 分组着色，颜色与关键词网络节点完全一致，不使用单一绿色。
 - 每个网络图都提供可选节点、键盘焦点、节点详情和表格替代；移动端表格替代改为逐条列表。
 - 关键词网络最多展示 16 个节点和 24 条边，引用网络最多展示 16 个节点和 36 条边；超出上限时按权重降序保留，并在图例显示“可见边 / 候选边”。
@@ -216,7 +219,7 @@
 - 期刊、会议、预印本、DOI-only 和缺失 venue 使用 `[J]`、`[C]`、`[EB/OL]`、`[J/OL]`、`[Z]` 降级；缺少卷期页或出版社时省略。
 - Clipboard API 失败或不可用时回退到临时 textarea + `execCommand("copy")`；成功和失败均写入中文 `aria-live` 状态，不抢焦点。
 
-### 移动端加载与刷新
+### 窄窗口加载与刷新
 
 - 768px 以下论文列表使用 `IntersectionObserver` 触底加载；首页仍显示共享“当前显示 X / 共 Y”，不另建状态库。
 - 浏览器不支持 observer 时回退为原有“加载更多”按钮；桌面始终保留按钮和 20/50/100 页大小控制。
@@ -225,15 +228,11 @@
 - 刷新失败必须保留当前论文、筛选和滚动内容；刷新请求进行中锁住第二次触发。刷新只读取当前 job 已保存结果，不伪装成重新检索。
 - 390px 下选择控件、导出按钮和加载控件不小于 40px；详情抽屉、方向待办与页面级横向滚动不得互相冲突。
 
-### 移动端自检
+### Web-only 边界
 
-- 工作台顶部提供固定 `/mobile` 图标入口，自检页顶部只保留返回工作台与当前服务状态，不重复六视图导航。
-- 自检页使用单层双列面板：桌面分四区，移动端单列；服务值、viewport 和 DPR 使用稳定右列，长值可换行，不允许拆成不可读的单字列。
-- 服务身份显示 `service`、`runtime`、`version`；三源以 `true/false + 可用/不可用 + 图标` 同时表达，不使用颜色作为唯一含义。
-- 时间差标注 `HTTP Date header（秒级）`；header 缺失时显示不可用，不展示邮箱、API Key、完整环境或推测时间。
-- 触控目标结果必须来自当前 DOM 的实测尺寸，显示目标数、最小宽高与失败项；`data-mobile-touch-target` 至少覆盖返回、重试和重新测量入口。
-- 健康或能力失败时对应区域使用 `role="alert"` 和重试按钮，设备环境继续可见；页面底部使用 `env(safe-area-inset-bottom)`。
-- 390×844 页面 `scrollWidth` 必须等于 viewport；可见按钮和链接宽高均不小于 40px。
+- 产品不提供 `/mobile` 自检页、手机部署入口、二维码或局域网绑定。
+- 390px 仍属于响应式 Web 回归视口，用于确认窄窗口无横向溢出、触控加载可用、文本不被裁切；它不是独立移动端产品。
+- 工作台顶部只保留 API 状态、方向待办和新建检索等 Web 操作；每个图标按钮必须有可见图标、tooltip 和可访问名称。
 
 ## 状态设计
 
@@ -419,7 +418,7 @@
 8. 正式 8000 三源真实样本：`software testing`，2021–2026，每源 20 条；三源各成功 20 条，去重 48 篇，论文首屏 20/48、关键词 30/200、核心论文 6/48，方向 6 个、相关论文 30 条。
 9. 版本更新为 `batch-31` / `0.31.0`；保留正式 8000 单端口，不启动 5173/8043。
 
-## A4 引用导出与移动端工作流实现状态
+## A4 引用导出与响应式触控工作流实现状态
 
 1. `PaperResultsList` 管理当前 job 的选择状态，提供单篇、本页可见、清空和导出；`paperSelection.ts` 的纯函数保证 job 不匹配时返回空选择。
 2. `bibtex.ts` 使用 DOI、arXiv ID 或作者/年份/题名生成可读前缀，附加 FNV-1a 身份哈希；字段级转义覆盖换行、花括号和常用 TeX 特殊字符。
@@ -430,13 +429,13 @@
 7. A4 专项在 1440×900 与 390×844 通过，移动 20→29 篇、无 observer 手动 20→29、失败刷新保留 29 篇、重复请求被阻止；console error 0。
 8. 既有 60 项六档视口矩阵重跑通过，59 张截图，页面横向溢出、小于 40px 控件和控制台错误均为 0。
 
-## A6 手机入口与移动端自检实现状态
+## A8 Web-only 与来源健康实现状态
 
-1. `start.ps1` 新增显式 `-Lan`：默认仍监听 `127.0.0.1`，`-Lan` 才监听 `0.0.0.0`；`-Dev` 与 `-Lan` 的组合被拒绝。
-2. 内网 IP 优先从带默认网关的物理网卡选择 RFC1918 地址，本机实测为 `192.168.1.49`，未被 VMware Host-Only 地址抢占。
-3. `-Lan` 输出手机工作台与 `/mobile` URL，并在 `code/.tmp/wenmai-mobile-qr.png` 重新生成二维码；依赖缺失只显示安装/手动回退。
-4. `/mobile` 使用既有 React 设计令牌，展示服务身份、三源布尔、viewport、触屏、DPR、HTTP Date 时钟差和真实触控目标测量。
-5. 健康与能力请求独立失败/重试；`390x844` 与 `1440x900` 浏览器通过，页面横向溢出 0，关键目标最小高度 40px。
+1. `start.ps1` 只绑定 `127.0.0.1:8000`，删除 `-Lan`、内网地址发现、二维码生成和 `qrcode` 依赖。
+2. 删除 React 移动诊断页、顶部/侧栏入口、A6 验收脚本和移动专用测试；通用 health、capabilities、SPA 深链和静态路由契约保留。
+3. 来源健康拆为 `lib/sourceHealth.ts`、列表行、表格替代和图表四层；四状态颜色、图例、计数、tooltip 和首屏来源统计共享同一视图模型。
+4. 首屏结果标题和运行中任务标题增加 sticky 头栏滚动净空；1440、1280、1160、1024、935 和 390 六档验证遮挡为 0。
+5. 390px 继续作为响应式 Web 边界保留；A8 不以手机部署、局域网访问或二维码作为验收目标。
 
 ## 实现文件
 
@@ -459,9 +458,8 @@
 - `code/frontend/src/features/todos/DirectionTodoPanel.tsx`：待办面板壳、筛选/排序、撤销时序、焦点循环、背景锁和导出入口。
 - `code/frontend/src/features/todos/DirectionTodoItem.tsx`、`DirectionTodoAvailabilityNotice.tsx`：待办项、状态切换、关键词复制、失效/离线反馈和键盘激活。
 - `code/frontend/src/features/todos/DirectionTodoToolbar.tsx`、`DirectionTodoClearAction.tsx`、`DirectionTodoUndoBar.tsx`、`DirectionTodoEmptyState.tsx`：搜索排序、清空确认、五秒撤销和空态入口。
-- `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
-- `code/frontend/src/features/mobile/`：`/mobile` 页面控制器、四区诊断面板、健康/能力/设备/触控详情和失败重试。
-- `code/frontend/src/hooks/useMobileDiagnostics.ts`、`lib/mobileDiagnostics.ts`：健康快照、HTTP Date 时钟差、viewport、三源布尔和 40px 触控目标汇总。
+- `code/frontend/src/features/search/`：检索表单、验证、来源选择、最近查询、来源健康行和表格替代。
+- `code/frontend/src/lib/sourceHealth.ts`：来源健康四状态颜色、图例、计数文案、错误层级和图表数据单一视图模型。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
 - `code/frontend/src/lib/paperMetadata.ts`：可空作者、DOI、来源、展示标题和元数据完整度。

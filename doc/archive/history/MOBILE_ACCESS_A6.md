@@ -1,5 +1,7 @@
 # 手机与可信局域网访问
 
+> A8 状态：手机部署、`-Lan`、二维码、`/mobile` 自检页和 `qrcode` 依赖已下线。本文只保留 A6 历史实现与网络排错记录，不再代表当前产品入口。
+
 本文说明如何让同一局域网内的手机访问正式单端口工作台、如何检查 `/mobile` 自检页，以及防火墙、网络配置文件、代理、端口和临时公网隧道的排错边界。
 
 正式入口仍是 FastAPI 单端口。项目没有账号、权限和公网加固系统，因此只应在可信局域网短时演示；不要把 8000 端口长期暴露到公网。
@@ -189,8 +191,8 @@ cloudflared tunnel --url http://127.0.0.1:8000
 
 ## 11. 相关文档
 
-- [项目 README](../README.md)
-- [用户手册](USER_GUIDE.md)
-- [代码、API 与运行说明](../code/README.md)
-- [项目当前状态](PROJECT_STATUS.md)
-- [最终验收记录](FINAL_ACCEPTANCE.md)
+- [项目 README](../../../README.md)
+- [用户手册](../../USER_GUIDE.md)
+- [代码、API 与运行说明](../../../code/README.md)
+- [项目当前状态](../../PROJECT_STATUS.md)
+- [最终验收记录](../../FINAL_ACCEPTANCE.md)

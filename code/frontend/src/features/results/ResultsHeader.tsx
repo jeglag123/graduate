@@ -80,7 +80,7 @@ export function ResultsHeader({
             <h1
               ref={headingRef}
               tabIndex={-1}
-              className="mt-3 break-words text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink outline-none sm:text-[32px]"
+              className="app-focus-heading mt-3 break-words text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink outline-none sm:text-[32px]"
             >
               {result.query.topic}
             </h1>

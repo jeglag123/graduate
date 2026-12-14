@@ -52,8 +52,9 @@ def test_start_script_defaults_to_one_port_and_keeps_vite_for_dev_only():
     script = (CODE_DIR / "start.ps1").read_text(encoding="utf-8")
 
     assert "[switch]$Dev" in script
-    assert "$needsDevServer = $Dev" in script
-    assert "$needsDevServer = -not $ServeBuilt" not in script
+    assert "$needsNpm = $Dev -or $Build" in script
+    assert '"--host",' in script
+    assert '"127.0.0.1",' in script
     assert "http://127.0.0.1:8000" in script
     assert "开发模式（非最终入口）" in script
     assert "最终入口：http://127.0.0.1:8000" in script

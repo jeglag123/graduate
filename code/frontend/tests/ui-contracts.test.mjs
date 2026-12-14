@@ -1812,8 +1812,8 @@ test("source health translates structured API rate limits", async () => {
     }),
   );
 
-  assert.match(markup, /上游限流，稍后可重试/);
   assert.match(markup, />上游限流<\/span>/);
+  assert.match(markup, /稍后可重试；当前结果不包含该来源数据。/);
 });
 
 test("source health shows compact OpenAlex configuration state only", async () => {
