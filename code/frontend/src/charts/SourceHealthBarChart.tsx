@@ -11,8 +11,9 @@ import {
 } from "recharts";
 
 import {
+  SOURCE_HEALTH_STATE_STYLES,
   sourceHealthLegend,
-  type SourceHealthChartRow,
+  type SourceHealthRow,
 } from "../lib/sourceHealth";
 import {
   CHART_AXIS_TICK,
@@ -23,12 +24,12 @@ import {
 
 
 interface SourceHealthBarChartProps {
-  rows: SourceHealthChartRow[];
+  rows: SourceHealthRow[];
 }
 
 interface SourceHealthTooltipProps {
   active?: boolean;
-  payload?: Array<{ payload?: SourceHealthChartRow }>;
+  payload?: Array<{ payload?: SourceHealthRow }>;
 }
 
 export function SourceHealthBarChart({
@@ -107,7 +108,7 @@ export function SourceHealthBarChart({
               name="质量过滤"
               unit="篇"
               stackId="composition"
-              fill={sourceHealthLegend[3].color}
+              fill={SOURCE_HEALTH_STATE_STYLES.filtered.color}
               isAnimationActive={false}
             >
               <LabelList

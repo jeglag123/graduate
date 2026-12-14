@@ -124,8 +124,8 @@ export function sourceStatusLabel(status: SourceStatus): string {
   const labels: Record<SourceStatus, string> = {
     queued: "等待中",
     running: "检索中",
-    success: "已完成",
-    empty: "无结果",
+    success: "成功",
+    empty: "空结果",
     failed: "失败",
     cancelled: "已取消",
     timed_out: "已超时",

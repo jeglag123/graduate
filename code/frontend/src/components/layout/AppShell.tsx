@@ -171,7 +171,7 @@ export function AppShell({
                   type="button"
                   onClick={onOpenTodos}
                   className="relative inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-[6px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
-                  data-testid="mobile-direction-todo"
+                  data-testid="narrow-direction-todo"
                   aria-label="打开方向待办"
                   title="方向待办"
                 >
@@ -202,7 +202,7 @@ export function AppShell({
 
             <nav
               className="grid grid-cols-6 border-t border-line bg-surface/80 px-2 py-1.5 lg:hidden"
-              aria-label="移动端结果导航"
+              aria-label="窄窗口结果导航"
             >
               {RESULT_VIEW_DEFINITIONS.map((item) => {
                 const Icon = item.icon;
@@ -216,8 +216,8 @@ export function AppShell({
                     onClick={() => onSelectView(item.id)}
                     disabled={disabled}
                     className={[
-                      "mobile-nav-item",
-                      active ? "mobile-nav-item-active" : "",
+                      "compact-nav-item",
+                      active ? "compact-nav-item-active" : "",
                     ].join(" ")}
                     aria-current={active ? "page" : undefined}
                     aria-label={

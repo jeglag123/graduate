@@ -2909,7 +2909,7 @@ test("mobile direction todo entry reserves a 40px touch target", async () => {
   );
 
   const mobileTodoButton = markup.match(
-    /<button\b[^>]*data-testid="mobile-direction-todo"[^>]*>/,
+    /<button\b[^>]*data-testid="narrow-direction-todo"[^>]*>/,
   );
   assert.ok(mobileTodoButton);
   assert.match(mobileTodoButton[0], /\bmin-w-10\b/);

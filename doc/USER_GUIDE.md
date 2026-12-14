@@ -194,11 +194,11 @@
 - 刷新中再次下拉会被阻止；失败时保留旧论文、筛选和当前内容。
 - 刷新只重新读取当前任务已保存的公开结果，不会重新请求 Crossref、OpenAlex 或 arXiv；需要更新上游数据请新建检索或重试失败来源。
 
-![窄窗口触底自动加载](assets/user-guide/13-mobile-auto-load.png)
+![窄窗口触底自动加载](assets/user-guide/13-narrow-auto-load.png)
 
-*可见结果：论文已超过首屏 20 篇，底部继续加载区域和移动导航保持可用。*
+*可见结果：论文已超过首屏 20 篇，底部继续加载区域和窄窗口导航保持可用。*
 
-![窄窗口下拉刷新完成](assets/user-guide/14-mobile-pull-refresh.png)
+![窄窗口下拉刷新完成](assets/user-guide/14-narrow-pull-refresh.png)
 
 *可见结果：“结果已刷新”、部分来源提示、重试、分享和报告按钮。*
 

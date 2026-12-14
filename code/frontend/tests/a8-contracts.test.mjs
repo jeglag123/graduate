@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import React from "react";
@@ -68,7 +69,7 @@ test("A8 source health view states fetched, retained, filtered, and dedup counts
   );
   assert.equal(
     view.rows[0].summaryText,
-    "Crossref 已完成 · 抓取 20 · 保留 10 · 过滤 10",
+    "Crossref 成功 · 抓取 20 · 保留 10 · 过滤 10",
   );
   assert.equal(
     view.rows[0].detailText,
@@ -108,6 +109,105 @@ test("A8 source health legend keeps success, empty, failed, and filtered visuall
     SOURCE_HEALTH_STATE_STYLES.empty.color,
     SOURCE_HEALTH_STATE_STYLES.filtered.color,
   );
+});
+
+test("A8 source health acceptance exercises a real empty-source job", async () => {
+  const script = await readFile(
+    new URL("../scripts/a8-source-health-acceptance.mjs", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(script, /WENMAI_A8_EMPTY_JOB_ID/);
+  assert.match(
+    script,
+    /for \(const state of \["demo", "empty", "partial", "filtered"\]\)/,
+  );
+  assert.match(
+    script,
+    /report\.jobs\.empty = await fetchJob\(EMPTY_JOB_ID\)/,
+  );
+  assert.match(
+    script,
+    /report\.checks\.length,\s*8/,
+  );
+  assert.match(script, /async function hoverSourceHealthBar/);
+  assert.match(script, /filteredIndex/);
+  assert.match(script, /占位题名 10/);
+  assert.doesNotMatch(
+    script,
+    /const bar = section\.locator\("\.recharts-rectangle"\)\.first\(\)/,
+  );
+});
+
+test("A8 source health labels and failure tones share one state vocabulary", async () => {
+  const {
+    buildSourceHealthView,
+    SOURCE_HEALTH_STATE_STYLES,
+  } = await loadModule("/src/lib/sourceHealth.ts");
+  const view = buildSourceHealthView([
+    source({ filtered_count: 0, filter_reasons: {} }),
+    source({
+      source: "arxiv",
+      status: "empty",
+      fetched_count: 0,
+      quality_retained_count: 0,
+      deduplicated_count: 0,
+      filtered_count: 0,
+      filter_reasons: {},
+    }),
+    source({
+      source: "openalex",
+      status: "cancelled",
+      fetched_count: 0,
+      quality_retained_count: 0,
+      deduplicated_count: 0,
+      filtered_count: 0,
+      filter_reasons: {},
+      retryable: false,
+    }),
+  ]);
+
+  assert.deepEqual(
+    view.rows.map((row) => row.statusLabel),
+    ["成功", "空结果", "已取消"],
+  );
+  assert.equal(view.rows[2].statusTone, "danger");
+  assert.equal(
+    view.rows[2].detailText,
+    "任务已取消；当前结果不包含该来源数据。",
+  );
+  assert.equal(view.counts.failed, 1);
+  assert.equal(
+    view.rows[0].statusColor,
+    SOURCE_HEALTH_STATE_STYLES.success.color,
+  );
+  assert.equal(
+    view.rows[1].statusColor,
+    SOURCE_HEALTH_STATE_STYLES.empty.color,
+  );
+  assert.equal(
+    view.rows[2].statusColor,
+    SOURCE_HEALTH_STATE_STYLES.failed.color,
+  );
+});
+
+test("A8 source health chart uses direct state tokens without dead fields", async () => {
+  const sourceHealth = await readFile(
+    new URL("../src/lib/sourceHealth.ts", import.meta.url),
+    "utf8",
+  );
+  const chart = await readFile(
+    new URL("../src/charts/SourceHealthBarChart.tsx", import.meta.url),
+    "utf8",
+  );
+
+  assert.doesNotMatch(sourceHealth, /filterColor/);
+  assert.match(
+    sourceHealth,
+    /SOURCE_HEALTH_STATE_STYLES\[state\]\.tone/,
+  );
+  assert.doesNotMatch(chart, /sourceHealthLegend\[3\]/);
+  assert.match(chart, /SOURCE_HEALTH_STATE_STYLES\.filtered\.color/);
 });
 
 test("A8 source health summary reports 2 completed and 1 failed without inventing empties", async () => {
@@ -168,11 +268,11 @@ test("A8 source health rows render the shared explicit-count copy", async () => 
   );
   assert.match(
     markup,
-    /Crossref 已完成 · 抓取 20 · 保留 10 · 过滤 10/,
+    /Crossref 成功 · 抓取 20 · 保留 10 · 过滤 10/,
   );
   assert.match(
     markup,
-    /OpenAlex 无结果 · 抓取 0 · 保留 0 · 过滤 0/,
+    /OpenAlex 空结果 · 抓取 0 · 保留 0 · 过滤 0/,
   );
   assert.doesNotMatch(markup, /已完成 · 10 \/ 10/);
 });
@@ -264,6 +364,12 @@ test("A8 app shell removes the mobile diagnostics entry and keeps named toolbar 
 
   assert.doesNotMatch(markup, /href="\/mobile"/);
   assert.doesNotMatch(markup, /移动端自检/);
+  assert.doesNotMatch(markup, /移动端结果导航/);
+  assert.doesNotMatch(markup, /mobile-direction-todo/);
+  assert.doesNotMatch(markup, /mobile-nav-item/);
+  assert.match(markup, /窄窗口结果导航/);
+  assert.match(markup, /data-testid="narrow-direction-todo"/);
+  assert.match(markup, /compact-nav-item/);
   assert.match(markup, /aria-label="打开方向待办"/);
   assert.match(markup, /title="方向待办"/);
   assert.match(markup, /aria-label="开始新的检索"/);

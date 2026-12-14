@@ -1,5 +1,28 @@
 # 文档结构变更记录
 
+## 2026-12-14 - A9 文档收敛与 Web-only 收口
+
+- 活动 Markdown 白名单由 A8 的 13 份收敛为 10 份：`AGENT.md`、`README.md`、`DESIGN.md`、`code/README.md`、`doc/PROJECT_STATUS.md`、`doc/FINAL_ACCEPTANCE.md`、`doc/USER_GUIDE.md`、`doc/DEMO_SCRIPT.md`、`doc/DOC_INDEX.md`、`doc/CHANGELOG.md`。
+- 移动 `PRODUCT.md` -> `doc/archive/history/PRODUCT_A8.md`。产品定位、受众、核心任务、30 秒检索、来源区分、桌面与窄窗口成功标准、非目标和产品名已并入根 `README.md`，归档原文保留完整旧文。
+- 移动 `doc/DEVELOPMENT_WORKFLOW.md` -> `doc/archive/history/DEVELOPMENT_WORKFLOW_A8.md`。改前基线命令、失败优先测试、浏览器验收、数据证据、交接和完成标准并入 `AGENT.md`；运行与测试入口、API/数据契约保留在 `code/README.md`。
+- 移动 `doc/SKILL_EXECUTION_GUIDE.md` -> `doc/archive/history/SKILL_EXECUTION_GUIDE_A8.md`。通用技能发现与回退规则保留在 `AGENT.md`；具体清单字段、能力类别、冒烟步骤和回退路径保留在归档；阶段 B 未来权威明确为 `thesis/plan/skills-inventory.md`。
+- 移动 `doc/PROJECT_STATUS.md` -> `doc/archive/history/PROJECT_STATUS_A5_A8.md`，再新建活动状态。A5-A8 的详细实现、真实任务号、浏览器过程、风险和历史交接原文全部保留在归档；活动文件只保留当前产品基线、A9 基线与最终验证、A9 文档分工、已知限制、B01 门禁、历史索引和交接。
+- 移动 `doc/FINAL_ACCEPTANCE.md` -> `doc/archive/history/FINAL_ACCEPTANCE_A6_A8.md`，再新建活动验收。A6-A8 的详细过程、旧移动入口、A7/A8 重复边界、任务号和证据原文全部保留在归档；活动文件只保留当前 Web-only 验收入口、六档矩阵、来源健康四态、A4 回归、A8 继承证据、A9 最终证据和限制。
+- 移动 `DESIGN.md` -> `doc/archive/design/DESIGN_A8_FULL.md`，再新建活动设计系统。归档保留 A8 时期视觉规范、Batch 18/20/21/22/23/24 实现状态和前端文件清单；活动文件只保留视觉、状态、响应式、组件、可访问性和 Web-only 边界。
+- 移动 `code/README.md` -> `doc/archive/audit/CODE_README_A8.md`，再新建活动代码说明。归档保留 A4/A7/A8 过程、精确测试数字和历史验收说明；活动文件只保留运行、API、数据契约、模块边界、测试入口和长期限制。
+- 根 `README.md` 合并产品定义并保持 148 行，低于 200 行上限；删除独立 `PRODUCT.md` 活动入口，新增项目宪法、文档索引和变更记录导航。
+- `doc/DOC_INDEX.md` 重写为 51 行，逐项记录 10 份活动文档的一句话职责、读者和更新时机；归档按目录汇总。
+- `doc/USER_GUIDE.md` 与 `doc/DEMO_SCRIPT.md` 统一为“窄窗口 Web”措辞；截图资产 `13-mobile-auto-load.png` -> `13-narrow-auto-load.png`、`14-mobile-pull-refresh.png` -> `14-narrow-pull-refresh.png`，图片内容和历史来源映射不变。
+- 扩展 `a8-source-health-acceptance.mjs` 为真实空结果、部分失败、质量过滤和全成功四态；新增失败优先契约要求 4 个状态乘 2 档视口共 8 项检查，并记录空态“空结果”和数值标签不拦截 tooltip。
+- 修复 Reviewer A 发现的过滤态 tooltip 假阳性：验收器改为按来源定位 Crossref 过滤柱，并断言 `Crossref`、`质量过滤 10`、`占位题名 10`；A9 最终报告已证明实际悬停来源为 Crossref。
+- 统一来源健康状态文案为“成功 / 空结果 / 失败 / 质量过滤”；限流、网络受限、超时和取消保留为失败子类型，取消态使用失败色和明确取消说明。
+- 移除来源健康冗余字段与魔法索引，图表直接引用 `SOURCE_HEALTH_STATE_STYLES.filtered.color`；窄窗口 `data-testid`、导航 ARIA 和 CSS 类由 `mobile-*` 改为 `narrow-*` / `compact-*`。
+- 修复 Reviewer B 发现的治理与归档问题：`AGENT.md` 恢复串行批次、保留无关改动、禁止破坏性回退、`.tmp/` 和干净工作树规则；删除最终验收中的重复 A8 证据块；归档状态改为“A8 当时开发流程”，不冒充当前流程。
+- A9 两次独立只读 Reviewer 共发现 0 Critical、2 Important、6 Minor；全部修复并以失败优先前端契约或 A9 文档静态契约关闭，未开启第三 Reviewer。
+- 最终门禁为 `pytest 597 passed`、`npm test 105 passed`、typecheck/build/compileall/pyflakes/vulture/diff check 通过；全仓 Markdown 相对链接与活动当前路径失效 0。
+- 新增归档快照均带明确“非当前事实源”说明。A6 手机入口、`-Lan`、二维码、局域网和公网说明只保留在历史归档，不再作为当前能力。
+- 原因：在不丢失独有事实的前提下，把产品、运行、状态、验收、设计和文档治理各自收敛到单一职责；减少 A5-A8 过程重复，使 README、索引、最终文档集合和 Web-only 产品边界一致。
+
 ## 2026-12-14 — A8 Web-only 收敛与来源健康重构
 
 - 移动 `doc/MOBILE_ACCESS.md` → `doc/archive/history/MOBILE_ACCESS_A6.md`，保留 A6 的 `-Lan`、二维码、局域网、防火墙和隧道历史说明，并在文首标注这些入口已由 A8 下线；不修改其余历史结论。

@@ -35,7 +35,7 @@
 1. 在 0:25–1:00 说明当前离线，但来源健康、逐源计数和任务口径仍来自本地 fixture。
 2. 跳过“重试失败来源”点击；用 [A3 部分完成验收截图](assets/user-guide/02-search-and-sources.png) 或 [最终验收记录](FINAL_ACCEPTANCE.md) 说明真实 8000 上的限流恢复事实。
 3. 概览、趋势、关键词、引用、方向、论文、BibTeX、GB/T、导出和分享按主路径继续。
-4. 若触摸手势不稳定，用 [窄窗口触底截图](assets/user-guide/13-mobile-auto-load.png) 和 [下拉刷新截图](assets/user-guide/14-mobile-pull-refresh.png) 展示已验收结果。
+4. 若触摸手势不稳定，用 [窄窗口触底截图](assets/user-guide/13-narrow-auto-load.png) 和 [下拉刷新截图](assets/user-guide/14-narrow-pull-refresh.png) 展示已验收结果。
 
 备用路径必须明确显示“离线演示数据”，不能把 fixture 结果说成一次新的真实三源检索。
 

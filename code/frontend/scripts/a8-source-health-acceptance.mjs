@@ -20,6 +20,9 @@ const FILTERED_JOB_ID =
 const PARTIAL_JOB_ID =
   process.env.WENMAI_A8_PARTIAL_JOB_ID ??
   "8a279d0f212449ffb49791661042c735";
+const EMPTY_JOB_ID =
+  process.env.WENMAI_A8_EMPTY_JOB_ID ??
+  "7de29614775c47c9a14d59fe668c4c3b";
 const VIEWPORTS = [
   { id: "1440x900", width: 1440, height: 900 },
   { id: "935x900", width: 935, height: 900 },
@@ -37,6 +40,7 @@ const report = {
 
 async function main() {
   report.jobs.demo = await createDemoJob();
+  report.jobs.empty = await fetchJob(EMPTY_JOB_ID);
   report.jobs.filtered = await fetchJob(FILTERED_JOB_ID);
   report.jobs.partial = await fetchJob(PARTIAL_JOB_ID);
   assert.equal(
@@ -55,6 +59,11 @@ async function main() {
     ),
   );
   assert.ok(
+    report.jobs.empty.sources.some(
+      (source) => source.status === "empty",
+    ),
+  );
+  assert.ok(
     report.jobs.partial.sources.some(
       (source) => source.status === "failed",
     ),
@@ -66,7 +75,7 @@ async function main() {
     headless: process.env.WENMAI_HEADLESS !== "false",
   });
   try {
-    for (const state of ["demo", "partial", "filtered"]) {
+    for (const state of ["demo", "empty", "partial", "filtered"]) {
       for (const viewport of VIEWPORTS) {
         const context = await browser.newContext({
           viewport: {
@@ -101,7 +110,7 @@ async function main() {
   }
 
   assert.deepEqual(report.consoleErrors, []);
-  assert.equal(report.checks.length, 6);
+  assert.equal(report.checks.length, 8);
   report.completedAt = new Date().toISOString();
   await writeFile(
     path.join(OUTPUT_DIR, "a8-source-health-report.json"),
@@ -161,6 +170,13 @@ async function verifyState(page, state, job, viewport) {
       ),
     );
   }
+  if (state === "empty") {
+    assert.ok(
+      layout.summaries.some(
+        (item) => /空结果/.test(item),
+      ),
+    );
+  }
   if (state === "filtered") {
     assert.ok(
       layout.summaries.some(
@@ -175,8 +191,11 @@ async function verifyState(page, state, job, viewport) {
   await section.screenshot({ path: filePath });
   await recordScreenshot(filename, filePath);
 
-  const bar = section.locator(".recharts-rectangle").first();
-  await bar.hover();
+  const hoveredSource = await hoverSourceHealthBar(
+    section,
+    state,
+    job,
+  );
   await section.locator(".recharts-tooltip-wrapper").waitFor();
   const tooltipText = await section
     .locator(".recharts-tooltip-wrapper")
@@ -184,6 +203,11 @@ async function verifyState(page, state, job, viewport) {
   assert.match(tooltipText, /抓取 \d+/);
   assert.match(tooltipText, /质量保留 \d+/);
   assert.match(tooltipText, /质量过滤 \d+/);
+  if (state === "filtered") {
+    assert.match(tooltipText, /Crossref/);
+    assert.match(tooltipText, /质量过滤 10/);
+    assert.match(tooltipText, /占位题名 10/);
+  }
   const tooltipFilename =
     `a8-${state}-source-health-tooltip-${viewport.id}.png`;
   const tooltipPath = path.join(OUTPUT_DIR, tooltipFilename);
@@ -217,7 +241,29 @@ async function verifyState(page, state, job, viewport) {
     screenshot: filename,
     tooltipScreenshot: tooltipFilename,
     tooltipText,
+    hoveredSource: hoveredSource.source,
   };
+}
+
+async function hoverSourceHealthBar(section, state, job) {
+  const activeSources = job.sources.filter(
+    (source) =>
+      !source.retired
+      && !["queued", "running"].includes(source.status),
+  );
+  const filteredIndex = activeSources.findIndex(
+    (source) => source.filtered_count > 0,
+  );
+  const barIndex = state === "filtered" ? 1 : 0;
+  const dataIndex = state === "filtered" ? filteredIndex : 0;
+  assert.ok(dataIndex >= 0, `missing ${state} source bar`);
+  const bars = section.locator(".recharts-bar");
+  assert.equal(await bars.count(), 2);
+  const rectangles = bars
+    .nth(barIndex)
+    .locator(".recharts-rectangle");
+  await rectangles.nth(dataIndex).hover();
+  return activeSources[dataIndex];
 }
 
 async function inspectSourceHealth(section) {

@@ -86,14 +86,9 @@ export interface SourceHealthRow {
   deduplicatedCount: number;
 }
 
-export interface SourceHealthChartRow extends SourceHealthRow {
-  statusColor: string;
-  filterColor: string;
-}
-
 export interface SourceHealthView {
   rows: SourceHealthRow[];
-  chartRows: SourceHealthChartRow[];
+  chartRows: SourceHealthRow[];
   counts: SourceHealthCounts;
   summaryText: string;
 }
@@ -150,7 +145,6 @@ export function buildSourceHealthView(
       )
       .map((row) => ({
         ...row,
-        filterColor: SOURCE_HEALTH_STATE_STYLES.filtered.color,
       })),
     counts,
     summaryText:
@@ -168,14 +162,16 @@ function buildSourceHealthRow(
     source.retired || isRetiredSource(source.source),
   );
   const state = sourceHealthState(source.status);
-  const statusLabel = sourceStatusLabelForRow(source, retired);
+  const statusLabel = sourceStatusLabelForRow(source, retired, state);
   const statusTone = retired
     ? "neutral"
     : source.error_code === "rate_limited"
       ? "warning"
       : source.error_code === "network_restricted"
         ? "danger"
-        : sourceStatusTone(source.status);
+        : state
+          ? SOURCE_HEALTH_STATE_STYLES[state].tone
+          : sourceStatusTone(source.status);
   const statusColor = state
     ? SOURCE_HEALTH_STATE_STYLES[state].color
     : CHART_COLORS.inkMuted;
@@ -234,6 +230,7 @@ function sourceHealthState(
 function sourceStatusLabelForRow(
   source: SourceHealthSource,
   retired: boolean,
+  state: Exclude<SourceHealthState, "filtered"> | null,
 ): string {
   if (retired) {
     return "已停用";
@@ -243,6 +240,15 @@ function sourceStatusLabelForRow(
   }
   if (source.error_code === "network_restricted") {
     return "网络受限";
+  }
+  if (source.status === "cancelled") {
+    return "已取消";
+  }
+  if (source.status === "timed_out") {
+    return "已超时";
+  }
+  if (state) {
+    return SOURCE_HEALTH_STATE_STYLES[state].label;
   }
   return sourceStatusLabel(source.status);
 }
@@ -301,7 +307,13 @@ function sourceDetailText(
   if (source.status === "empty") {
     return "未返回可用记录。";
   }
-  if (source.status === "failed" || source.status === "timed_out") {
+  if (source.status === "cancelled") {
+    return "任务已取消；当前结果不包含该来源数据。";
+  }
+  if (
+    source.status === "failed"
+    || source.status === "timed_out"
+  ) {
     if (source.error_code === "rate_limited") {
       return "稍后可重试；当前结果不包含该来源数据。";
     }

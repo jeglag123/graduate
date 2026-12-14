@@ -1,4 +1,6 @@
-# 文脉 Research Atlas
+# 文脉 Research Atlas（A8 归档快照）
+
+> 归档说明：本文件是 A9 合并前的产品定义原文，仅用于追溯。当前产品定位、用户、成功标准和边界以根目录 `README.md` 为准。
 
 ## Product Truth
 
