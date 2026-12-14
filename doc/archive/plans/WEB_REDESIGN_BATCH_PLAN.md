@@ -120,7 +120,7 @@ code/
 - 修改：`code/tests/test_keywords.py`
 - 修改：`code/tests/test_trends.py`
 - 修改：`code/tests/test_app_helpers.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **验收：**
 
@@ -151,7 +151,7 @@ code/
 - 修改：`code/src/analysis/topic_suggestion.py`
 - 修改：`code/src/utils/export.py`
 - 修改相关测试
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **验收：**
 
@@ -182,7 +182,7 @@ code/
 - 创建：`code/tests/test_web_jobs.py`
 - 修改：`code/requirements.txt`
 - 修改：`code/README.md`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 
@@ -226,7 +226,7 @@ code/
 - 修改：`code/web/app.py`
 - 修改：`code/README.md`
 - 创建：`DESIGN.md`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **首屏验收：**
 
@@ -260,7 +260,7 @@ code/
 - 修改：`code/src/utils/export.py`
 - 修改：`code/tests/test_web_api.py`
 - 修改：`code/tests/test_export.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **验收：**
 
@@ -285,7 +285,7 @@ code/
 - 修改：`README.md`
 - 修改：`code/README.md`
 - 修改：`doc/PROJECT_STATUS.md`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 - 修改：`DESIGN.md`
 - 创建：`doc/FINAL_ACCEPTANCE.md`
 
@@ -309,7 +309,7 @@ code/
 4. 运行当前测试和完整 `pytest`。
 5. 分模块阶段不单独开启 Reviewer。
 6. 修复当前 Batch 引入的问题。
-7. 更新 `doc/BATCH_STATUS.md`。
+7. 更新 `doc/archive/history/BATCH_STATUS.md`。
 8. 提交并保持工作树干净。
 9. 不执行 `git push`；由总调度员同步 GitHub。
 

@@ -4,7 +4,7 @@
 
 **远端：** `https://github.com/jeglag123/graduate.git`
 
-**计划：** `doc/OPTIMIZATION_BATCH_PLAN_V2.md`
+**计划：** `doc/archive/plans/OPTIMIZATION_BATCH_PLAN_V2.md`
 
 ## 状态说明
 
@@ -614,7 +614,7 @@ exit 0
 
 本批次按要求只在最后开启过一次双子代理 Reviewer，两个 Reviewer 均未发现 Critical 问题。
 
-- Reviewer A 发现：`doc/BATCH_STATUS.md` 尚未记录 Batch 11 完成状态；引用排序在 ID 仅大小写不同时依赖输入顺序。另指出线程完成顺序测试原先没有真实延迟，以及 Semantic Scholar 默认请求字段不包含 references。
+- Reviewer A 发现：`doc/archive/history/BATCH_STATUS.md` 尚未记录 Batch 11 完成状态；引用排序在 ID 仅大小写不同时依赖输入顺序。另指出线程完成顺序测试原先没有真实延迟，以及 Semantic Scholar 默认请求字段不包含 references。
 - Reviewer B 未发现 Critical、Important 或 Minor 功能缺陷；补充指出成功空态和部分分析组件失败缺少专门 AppTest 覆盖。
 - 上述 Important 与 Minor 问题均在本批次修复：先补大小写并列失败测试并加入完整 ID 决胜；线程完成顺序测试改用同步事件；新增成功空态与单组件失败测试；最终补齐本状态记录。
 - 修复后重新运行聚焦测试、完整测试、编译和差异检查；未开启第二次 Reviewer，无未处理 Review finding。
@@ -1534,7 +1534,7 @@ exit 0
 
 **代码审计：**
 
-- 审计结论和分类见 `doc/CODE_AUDIT.md`。
+- 审计结论和分类见 `doc/archive/audit/CODE_AUDIT.md`。
 - `python -m vulture --min-confidence 80` 与 pyflakes 无生产问题；`ts-prune` 无未引用生产文件。
 - Python 400 行以上模块主要为算法、legacy 图表或同一事务边界编排，本批不做无关大重构。
 
@@ -1544,7 +1544,7 @@ exit 0
 
 **最终审查入口：**
 
-- 代码与数据审查：从 `doc/CODE_AUDIT.md`、`src/apis/aggregator.py`、`web/serializers.py`、`web/job_runner.py` 和三视口验收报告开始。
+- 代码与数据审查：从 `doc/archive/audit/CODE_AUDIT.md`、`src/apis/aggregator.py`、`web/serializers.py`、`web/job_runner.py` 和三视口验收报告开始。
 - 端到端与视觉审查：运行 `python scripts\batch23_acceptance_server.py --port 8043`，再在 `frontend` 运行 `npm run acceptance:browser`；截图目录为 `C:\Users\JJ\.codex\visualizations\2026\12\12\01a2691f-4e61-7881-aafc-2484fd0be035\batch23\`。
 - 真实联网限制仍需在非受限网络复验，不与假 fetcher 验收混淆。
 

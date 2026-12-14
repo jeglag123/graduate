@@ -80,11 +80,13 @@ FastAPI + 后台任务
 ├── DESIGN.md
 ├── README.md
 ├── doc/
-│   ├── WEB_REDESIGN_BATCH_PLAN.md
-│   ├── REVIEW_FINDINGS_2026-12-11.md
-│   ├── BATCH_STATUS.md
 │   ├── PROJECT_STATUS.md
-│   └── FINAL_ACCEPTANCE.md
+│   ├── FINAL_ACCEPTANCE.md
+│   ├── DEVELOPMENT_WORKFLOW.md
+│   ├── DOC_INDEX.md
+│   ├── CHANGELOG.md
+│   ├── SKILL_EXECUTION_GUIDE.md
+│   └── archive/
 └── code/
     ├── start.ps1
     ├── start-backend.ps1
@@ -227,11 +229,14 @@ npm run acceptance:live-search
 ## 文档
 
 - [项目当前状态](doc/PROJECT_STATUS.md)
-- [文档结构变更](doc/CHANGELOG.md)
-- [Web 重构批次计划](doc/WEB_REDESIGN_BATCH_PLAN.md)
-- [Batch 执行状态](doc/BATCH_STATUS.md)
 - [最终验收记录](doc/FINAL_ACCEPTANCE.md)
-- [代码结构与冗余审计](doc/CODE_AUDIT.md)
+- [文档索引](doc/DOC_INDEX.md)
+- [开发工作流](doc/DEVELOPMENT_WORKFLOW.md)
+- [文档结构变更](doc/CHANGELOG.md)
+- [技能执行指南](doc/SKILL_EXECUTION_GUIDE.md)
+- [Batch 1-32 执行历史](doc/archive/history/BATCH_STATUS.md)
+- [Batch 18-31 最终验收历史](doc/archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md)
+- [历史代码审计](doc/archive/audit/CODE_AUDIT.md)
 - [产品定义](PRODUCT.md)
 - [设计系统](DESIGN.md)
 - [代码与 API 说明](code/README.md)

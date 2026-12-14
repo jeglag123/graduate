@@ -6,3 +6,23 @@
 - 删除 `code/AGENT.md`。其中仍有效的代码目标、模块接口、数据质量、测试覆盖、前端状态、逻辑自检、单端口运行和提交要求已迁入根 `AGENT.md` 第 1、5、9、10 节及 `doc/DEVELOPMENT_WORKFLOW.md` 第 3–8 节；Streamlit 主界面、Plotly 主可视化、旧推荐目录结构和过期技术栈描述未迁移。
 - 删除 `doc/AGENT.md`。其中仍有效的文档证据、三源检索记录、保守去重、作者对齐、分析文档、论文证据和文档验收要求已迁入根 `AGENT.md` 第 1、6、7 节及 `doc/DEVELOPMENT_WORKFLOW.md` 第 5、7 节；历史目录建议由 `doc/DOC_INDEX.md` 在 A1 统一重建，论文正文的详细阶段规则留待 B0 建立状态骨架。
 - 原因：消除多层 Agent 声明造成的事实漂移，使项目规则、阶段状态和论文进度分别拥有唯一事实源。
+
+## 2026-12-14 - A1 文档整合
+
+- 移动 `doc/01_开题方案_简版.md` → `doc/archive/thesis-input/01_开题方案_简版.md`；研究背景、内容、路线和预期成果原样保留，留给 B0 读取。
+- 移动 `doc/02_执行计划与实施流程.md` → `doc/archive/plans/02_执行计划与实施流程.md`；作为初始执行计划历史保留。
+- 移动 `doc/03_论文框架与参考文献方向.md` → `doc/archive/thesis-input/03_论文框架与参考文献方向.md`；七章论文结构、评价和参考文献方向原样保留，留给 B0 读取。
+- 移动 `doc/BATCH_STATUS.md` → `doc/archive/history/BATCH_STATUS.md`；Batch 1-32 的提交哈希、测试数字、失败过程、任务号、截图路径和交接全部保留；当前状态职责迁入 `doc/PROJECT_STATUS.md`。
+- 移动 `doc/DEVELOPMENT_BATCH_PLAN.md` → `doc/archive/plans/DEVELOPMENT_BATCH_PLAN.md`；Batch 1-12 历史计划原样保留。
+- 移动 `doc/IMPLEMENTATION_PLAN.md` → `doc/archive/plans/IMPLEMENTATION_PLAN.md`；初始任务拆解和旧 Streamlit 路径作为历史保留。
+- 移动 `doc/OPTIMIZATION_BATCH_PLAN_V2.md` → `doc/archive/plans/OPTIMIZATION_BATCH_PLAN_V2.md`；Batch 19-29 计划原样保留。
+- 移动 `doc/PLAN.md` → `doc/archive/plans/PLAN.md`；总体项目计划和论文输入线索原样保留。
+- 移动 `doc/WEB_REDESIGN_BATCH_PLAN.md` → `doc/archive/plans/WEB_REDESIGN_BATCH_PLAN.md`；Batch 13-18 Web 重构计划原样保留。
+- 移动 `doc/REVIEW_FINDINGS_2026-12-11.md` → `doc/archive/reviews/REVIEW_FINDINGS_2026-12-11.md`；复审基线、P0/P1 问题和修复归属原样保留。
+- 移动 `doc/DATA_MODEL_AND_INTERFACE_SPEC.md` → `doc/archive/design/DATA_MODEL_AND_INTERFACE_SPEC.md`。当前五类实体、接口、归一化、去重、引用、公开窗口和数据流约束已按源码核验后并入 `code/README.md`；旧规范作为设计历史保留。
+- 移动 `doc/CODE_AUDIT.md` → `doc/archive/audit/CODE_AUDIT.md`。生产、legacy、仅测试/验收分类、运行入口边界和长文件保留原因已并入 `code/README.md`；历史审计数字保留在归档。
+- 拆分并压缩 `doc/FINAL_ACCEPTANCE.md`：活动文件只保留当前 Batch 32 产品验收、固定入口、任务号、六视口矩阵、A1 基线和证据边界；Batch 18-31 详细正文移入 `doc/archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md`，不再与活动文件双写。
+- 删除 `doc/RESUME_CHECKPOINT.md`，不归档。恢复顺序迁入 `doc/PROJECT_STATUS.md`，正式入口、命令和证据边界迁入 `code/README.md`，其余入口由 `doc/DOC_INDEX.md` 承担。
+- 重写 `doc/DOC_INDEX.md` 为活动文档与归档目录索引；删除 224 行盘点、相似度和一次性扫描细节，不再复制当前状态数字。
+- 更新 `README.md`、`AGENT.md`、`doc/PROJECT_STATUS.md`、`doc/FINAL_ACCEPTANCE.md`、`doc/DEVELOPMENT_WORKFLOW.md` 和 `code/README.md` 的受影响链接与状态源职责。
+- 原因：把阶段 A 活动文档收敛为 7 份执行文档，把历史计划、执行记录和论文输入稳定归档，消除重复状态与过期路径，同时保留可追溯事实。

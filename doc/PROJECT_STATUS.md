@@ -2,91 +2,123 @@
 
 **更新时间：** 2026-12-14
 
-**当前阶段：** 阶段 A — 项目收尾
+**当前阶段：** 阶段 A - 项目收尾
 
-**当前批次：** A00 治理修订
+**当前批次：** A1 文档整合、归档、链接修复和状态收口
 
-**基线提交：** `dde8c2d`
+**基线提交：** `2e2e475 docs: create A0 document index`
 
-## 当前交付状态
+**当前产品基线：** Batch 32，代码提交 `dde8c2d fix: close Batch 32 final review findings`
 
-- Batch 32 已完成独立验收并提交，提交为 `dde8c2d fix: close Batch 32 final review findings`。
-- 产品为 React + FastAPI 单端口工作台，正式入口为 `http://127.0.0.1:8000`。
-- 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留历史结果兼容。
-- Batch 32 的活动版本、验收任务号、浏览器矩阵和真实三源结果保存在 `doc/FINAL_ACCEPTANCE.md`。
-- A00 已完成根宪法、子级 Agent 迁移、文档引用和状态源治理；提交完成后工作树必须干净。
+## 1. A1 基线
 
-## A00 基线
+在干净工作树 `2e2e475` 上执行。分支为 `main...origin/main [ahead 9]`。
 
-以下结果在干净基线 `dde8c2d` 上取得：
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 29.09 s |
+| `npm test` | 69 passed，0 failed | 1.83 s |
+| `npm run typecheck` | exit 0 | 0.80 s |
+| `npm run build` | exit 0，2907 modules；构建后无额外跟踪改动 | 1.39 s |
+| `python -m compileall src web app.py` | exit 0 | 0.11 s |
+| `git diff --check` | exit 0 | 0.09 s |
 
-| 命令 | 结果 | 耗时或说明 |
+基线构建后 `git status --short --branch` 仅有 `## main...origin/main [ahead 9]`。
+
+## 2. A1 改后验证
+
+| 检查项 | 改后结果 | 结论 |
 |---|---|---|
-| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告 | 27.46 s |
-| `npm test` | 69 passed | 1.77 s |
-| `npm run typecheck` | exit 0 | 1.09 s |
-| `npm run build` | exit 0 | 1.86 s |
-| `python -m compileall src web app.py` | exit 0 | 全部模块可编译 |
-| `git diff --check` | exit 0 | 仅有既有 LF/CRLF 提示 |
+| `python -m pytest` | 577 passed，1 个既有 Starlette/httpx 警告，28.55 s | 与基线一致，未下降 |
+| `npm test` | 69 passed，0 failed，1.65 s | 与基线一致，未下降 |
+| `npm run typecheck` | exit 0，0.58 s | 通过 |
+| `npm run build` | exit 0，2907 modules，0.98 s | 通过 |
+| 构建前后状态 | 状态条目均为 24，差异 0 | 无额外跟踪文件变化 |
+| `python -m compileall src web app.py` | exit 0，0.11 s | 通过 |
+| `git diff --cached --check` | exit 0，0.09 s | 通过 |
+| Markdown 相对链接扫描 | 24 份文档，56 条相对链接，失效 0 | 通过 |
+| 普通路径引用扫描 | 697 条候选，当前失效 0 | 通过 |
+| 非当前路径分类 | 未来 `thesis/` 11 条，历史迁移 29 条，外部证据 1 条 | 已区分 |
+| 活动 Markdown 白名单 | 7 份全部存在，无额外活动执行文档 | 通过 |
+| 历史文档归档 | 必需 12 份 + 验收历史拆分 1 份 | 全部位于 `doc/archive/` |
+| `RESUME_CHECKPOINT.md` | 已删除 | 事实映射完整 |
+| 内容级事实校验 | 7 份逐字未变，5 份仅路径替换；13 个任务号、66 个提交 token、7 个论文章节全部存活 | 失败 0 |
 
-A00 最终复验结果（2026-12-14）：
+## 3. 当前交付状态
 
-| 检查项 | 改前 | A00 最终结果 | 结论 |
-|---|---|---|---|
-| `python -m pytest` | 577 passed | 577 passed，1 个既有 Starlette/httpx 警告，26.02 s | 未下降 |
-| `npm test` | 69 passed | 69 passed，0 failed | 未下降 |
-| `npm run typecheck` | exit 0 | exit 0 | 通过 |
-| `npm run build` | exit 0 | exit 0，2907 modules，构建后无额外跟踪改动 | 通过 |
-| `python -m compileall src web app.py` | exit 0 | exit 0 | 通过 |
-| Markdown 相对链接扫描 | 未执行 | 100 个 Markdown 文件，11 个相对文件链接，失效 0 | 通过 |
-| 根宪法静态扫描 | 未执行 | 未发现固定版本、Batch 号或硬编码技能名 | 通过 |
-| Agent 文件扫描 | 3 | 仅根 `AGENT.md`，其余 0 | 通过 |
-| 活跃文档旧路径扫描 | 未执行 | 迁移记录外引用 `code/AGENT.md`、`doc/AGENT.md` 为 0 | 通过 |
-| `git diff --check` | exit 0 | exit 0，仅有既有 LF/CRLF 提示 | 通过 |
+- React + FastAPI 单端口工作台是正式交付入口：`http://127.0.0.1:8000`。
+- 活动检索来源固定为 Crossref、OpenAlex、arXiv；Semantic Scholar 只保留旧结果只读兼容。
+- A1 没有重跑外部 API 或浏览器矩阵，产品证据仍来自 Batch 32 既有记录。
+- 当前验收任务号、真实三源结果、六视口矩阵、截图证据和边界只写在 [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md)。
+- 正式入口、代码模块、实体/API/数据流契约和测试命令见 [code/README.md](../code/README.md)。
 
-完整测试数量与干净基线一致，没有下降。构建前后的已跟踪文件状态一致，没有新增构建产物改动。
+## 4. A1 事实迁移映射
 
-## A00 迁移映射
-
-| 已删除文件 | 仍有效事实的新位置 | 未迁移内容及原因 |
+| 原文件 | 新位置或处理 | 独有事实的幸存落点 |
 |---|---|---|
-| `code/AGENT.md` | 根 `AGENT.md` 第 1、5、9、10 节；`doc/DEVELOPMENT_WORKFLOW.md` 第 3–8 节 | 代码目标、模块接口、数据质量、测试覆盖、前端状态、逻辑自检和提交要求已迁移；Streamlit 主界面、Plotly 主可视化、旧推荐目录结构和过期技术栈描述未迁移 |
-| `doc/AGENT.md` | 根 `AGENT.md` 第 1、6、7 节；`doc/DEVELOPMENT_WORKFLOW.md` 第 5、7 节 | 文档证据、三源检索记录、保守去重、作者对齐、分析文档、论文证据和文档验收要求已迁移；旧目录建议由 A1 的 `doc/DOC_INDEX.md` 重新建立 |
-| `doc/SKILL_EXECUTION_GUIDE.md` 旧内容 | 新 `doc/SKILL_EXECUTION_GUIDE.md` | 硬编码技能名和 Streamlit 前端指引不再作为契约 |
+| `doc/01_开题方案_简版.md` | [archive/thesis-input/01_开题方案_简版.md](archive/thesis-input/01_开题方案_简版.md) | 题名、研究背景、研究内容、系统功能、技术路线和预期成果原样保留，B0 从归档读取 |
+| `doc/02_执行计划与实施流程.md` | [archive/plans/02_执行计划与实施流程.md](archive/plans/02_执行计划与实施流程.md) | 初始流程、成功标准、风险应对和交付物原样保留；当前流程以 `DEVELOPMENT_WORKFLOW.md` 为准 |
+| `doc/03_论文框架与参考文献方向.md` | [archive/thesis-input/03_论文框架与参考文献方向.md](archive/thesis-input/03_论文框架与参考文献方向.md) | 七章结构、实验设计、评价指标、不足与参考文献方向原样保留，B0 从归档读取 |
+| `doc/BATCH_STATUS.md` | [archive/history/BATCH_STATUS.md](archive/history/BATCH_STATUS.md) | Batch 1-32 标题、提交哈希、测试数字、失败过程、任务号、截图路径和交接原样保留；当前状态改由本文件承担 |
+| `doc/CODE_AUDIT.md` | [archive/audit/CODE_AUDIT.md](archive/audit/CODE_AUDIT.md)；长期有效事实并入 `code/README.md` | 生产、legacy、仅测试/验收分类、长文件保留原因和运行入口边界已写入代码说明；历史审计正文保留 |
+| `doc/DATA_MODEL_AND_INTERFACE_SPEC.md` | [archive/design/DATA_MODEL_AND_INTERFACE_SPEC.md](archive/design/DATA_MODEL_AND_INTERFACE_SPEC.md)；当前契约并入 `code/README.md` | 五类实体、归一化、去重、分析、引用、API、公开窗口和数据流已按源码修订；旧规范正文保留 |
+| `doc/DEVELOPMENT_BATCH_PLAN.md` | [archive/plans/DEVELOPMENT_BATCH_PLAN.md](archive/plans/DEVELOPMENT_BATCH_PLAN.md) | Batch 1-12 目标、执行顺序、Reviewer 和验收规则原样保留，不再承担当前调度 |
+| `doc/IMPLEMENTATION_PLAN.md` | [archive/plans/IMPLEMENTATION_PLAN.md](archive/plans/IMPLEMENTATION_PLAN.md) | 初始任务 1-10、最低可交付版本和旧 Streamlit 路径原样保留，作为历史设计依据 |
+| `doc/OPTIMIZATION_BATCH_PLAN_V2.md` | [archive/plans/OPTIMIZATION_BATCH_PLAN_V2.md](archive/plans/OPTIMIZATION_BATCH_PLAN_V2.md) | Batch 19-29 目标、约束和验收口径原样保留 |
+| `doc/PLAN.md` | [archive/plans/PLAN.md](archive/plans/PLAN.md) | 总体定位、架构、评估方案、计划产出和假设原样保留，由 B0 按需读取 |
+| `doc/REVIEW_FINDINGS_2026-12-11.md` | [archive/reviews/REVIEW_FINDINGS_2026-12-11.md](archive/reviews/REVIEW_FINDINGS_2026-12-11.md) | 复审基线 `45e0cb3`、P0/P1 问题、优点和修复归属原样保留 |
+| `doc/WEB_REDESIGN_BATCH_PLAN.md` | [archive/plans/WEB_REDESIGN_BATCH_PLAN.md](archive/plans/WEB_REDESIGN_BATCH_PLAN.md) | Batch 13-18 Web 重构、视觉方向、技术约束和验收矩阵原样保留 |
+| `doc/FINAL_ACCEPTANCE.md` | 活动文件压缩；Batch 18-31 正文移入 [archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md](archive/history/FINAL_ACCEPTANCE_BATCH_HISTORY.md) | Batch 32 当前事实留在活动文件；早期任务号、失败过程、命令、截图和限制保留在历史文件 |
+| `doc/RESUME_CHECKPOINT.md` | 删除，不归档 | 恢复顺序迁入本文件第 7 节；正式入口和验证命令迁入 `code/README.md`；证据入口由本文件和 `DOC_INDEX.md` 承担 |
 
-详见 `doc/CHANGELOG.md`。
+归档正文保持原内容。除移动产生的路径修正和 `FINAL_ACCEPTANCE` 拆分说明外，不改写历史结论。
 
-## 事实冲突与处理
+## 5. 事实冲突与处理
 
-| 冲突 | 权威来源 | 处理 |
+| 冲突或漂移 | 权威来源 | A1 处理 |
 |---|---|---|
-| 旧 `PROJECT_STATUS.md` 停留在 Batch 30 | `doc/FINAL_ACCEPTANCE.md`、测试输出 | 本文件更新为 Batch 32 已验收、A00 当前 |
-| `code/README.md` 曾写 Batch 1-31 | `doc/FINAL_ACCEPTANCE.md`、Git 提交 | 改为引用本状态文件，不再复制批次数字 |
-| A0 要求“不改任何文件”又要求生成 DOC_INDEX | 用户确认 | A0 只允许新增 `doc/DOC_INDEX.md`，不改、移动或删除既有文件 |
-| 多层 `code/AGENT.md`、`doc/AGENT.md` 与根宪法漂移 | 根 `AGENT.md` | 迁出有效约束后删除子级 Agent |
-| A7“自动进入 B”与 B0“暂停汇报” | 用户确认 | A7 通过并 push 后自动启动 B0；B0 完成骨架和冒烟后暂停 |
+| `PROJECT_STATUS.md` 仍写 A00，现场 HEAD 已为 A0 `2e2e475` | Git 提交历史和现场扫描 | 当前批次改为 A1，记录 A0 已完成且未 push |
+| `RESUME_CHECKPOINT.md` 仍提示启动 A0 | Git 历史、A0 提交 | 迁移恢复顺序后删除文件 |
+| `code/README.md` 写 `pytest 575`、`npm test 64` 和 Batch 31 验收 | A1 现场测试 | 改写为 A1 现场 `577 passed`、`69 passed`，不再复制逐 Batch 能力史 |
+| Batch 32 部分正文只列五档视口，但验收脚本和报告为六档 | `batch32-single-port-report.json` 的 36 条矩阵 | 活动验收统一记录六档：1440、1280、1160、1024、768、390 |
+| 旧数据规范缺少 `suspected_author_ids`、`source_records`、公开窗口和退役来源约束 | `src/models/`、`web/schemas.py`、`web/serializers.py` | `code/README.md` 按当前源码合并，旧规范归档 |
+| `CODE_AUDIT.md` 含多个历史测试数字和旧四源表述 | 当前源码和 A1 测试 | 只迁移长期有效的模块边界；历史数字随归档保留 |
+| 2026-12-11 复审写四源和 457 tests | 历史基线 | 明确归档为历史，不作为当前三源运行事实 |
 
-## 状态源职责
+## 6. 文档状态源职责
 
 - 项目规则：根 `AGENT.md`
-- 阶段 A 当前状态：`doc/PROJECT_STATUS.md`
-- 阶段 B 论文状态：`thesis/plan/STATE.md`（B0 创建）
-- 历史批次：`doc/BATCH_STATUS.md`，A1 合并前不再作为当前状态源
-- 文档职责索引：`doc/DOC_INDEX.md`（A0 创建初稿，A1 完成终版）
+- 阶段 A 当前状态：本文件
+- 当前产品最终验收：`doc/FINAL_ACCEPTANCE.md`
+- 代码稳定契约：`code/README.md`
+- 当前开发流程：`doc/DEVELOPMENT_WORKFLOW.md`
+- 文档职责索引：`doc/DOC_INDEX.md`
 - 文档结构变更：`doc/CHANGELOG.md`
+- 历史批次和早期验收：`doc/archive/history/`
+- 阶段 B 论文状态：`thesis/plan/STATE.md`，由 B0 创建
 
-## 下一批
+## 7. 恢复顺序
 
-**A0 基线冻结与盘点**
+1. 运行 `git status --short --branch` 和 `git log -5 --oneline --decorate`，确认 A1 本地提交存在且工作树干净。
+2. 读取根 `AGENT.md`、本文件、`doc/DOC_INDEX.md` 和调度员下发的当前任务卡。
+3. 修改代码前读取 `code/README.md` 和 `doc/DEVELOPMENT_WORKFLOW.md`。
+4. 每批开始先跑完整基线，并把实测结果写回本文件。
+5. 需要历史决策时只从 `doc/archive/` 读取，不恢复为活动状态源。
 
-只允许新增 `doc/DOC_INDEX.md` 初稿。需要盘点全部 Markdown、文本和 CSV 的路径、行数、修改时间、引用关系，并标出重叠文档、失效引用、过期计划和同名文件；不得删除或移动既有文件。
+正式入口、环境变量、代码模块、API、数据契约、测试和验收命令统一见 [code/README.md](../code/README.md)。
 
-## 交接块
+## 8. 下一批
 
-**完成项：** Batch 32 已独立验收并提交；根 `AGENT.md` 已成为唯一总控文件；两个子级 Agent 的有效约束已迁入根宪法和 `doc/DEVELOPMENT_WORKFLOW.md` 并删除原文；CHANGELOG、状态源、阶段门禁和活跃路径已收口；完整验证与静态验收通过。
+**A2**
 
-**未完成项：** 本批无；A0 文档盘点和 `doc/DOC_INDEX.md` 初稿未启动，留给下一独立对话。
+A2 尚未启动。任务范围、允许目录和验收判据以调度员下发的 A2 任务卡为准；A1 不提前实施 A2，不创建 `thesis/`，不写论文正文。
 
-**风险：** 现有计划类文档仍有状态和目录重叠，A1 前容易误把历史计划当作当前事实；必须在 A0/A1 用索引和失效链接扫描收口。
+## 9. A1 交接块
 
-**下一批前提：** A00 以 `docs: establish A00 project constitution` 完成单次本地提交且工作树干净；新开独立对话执行 A0，只允许新增 `doc/DOC_INDEX.md` 初稿。
+**完成项：** 12 份历史文档已归档；`FINAL_ACCEPTANCE.md` 已拆分并收敛；`CODE_AUDIT.md` 与数据规范中的长期有效事实已并入 `code/README.md`；`RESUME_CHECKPOINT.md` 事实已迁移并删除；`DOC_INDEX.md`、`CHANGELOG.md`、根 README、AGENT 和开发工作流的受影响路径与职责已收口；完整测试、构建、编译和链接/路径扫描通过；本批以 `docs: consolidate A1 documentation set` 完成单次本地提交，不 push。
+
+**未完成项：** 本批无。
+
+**风险：** 归档文档的路径引用、未来 `thesis/` 路径和当前活动链接必须在同一个扫描器中区分；不能为了零断链创建 `thesis/` 或恢复已删除的断点文件。
+
+**下一批前提：** A1 本地提交和提交后干净状态确认完成，且未 push；再由调度员启动 A2。

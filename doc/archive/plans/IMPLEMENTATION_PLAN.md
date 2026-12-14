@@ -6,7 +6,7 @@
 
 1. 根目录 `AGENT.md`；
 2. `doc/PROJECT_STATUS.md`；
-3. `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`；
+3. `doc/archive/design/DATA_MODEL_AND_INTERFACE_SPEC.md`；
 4. `doc/SKILL_EXECUTION_GUIDE.md`；
 5. `doc/DEVELOPMENT_WORKFLOW.md`。
 

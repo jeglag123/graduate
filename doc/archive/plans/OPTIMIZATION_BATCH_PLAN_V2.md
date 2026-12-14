@@ -202,7 +202,7 @@
 
 1. 前一批提交并完成基础测试后，才能创建下一批。
 2. 分支智能体不得合并、推送或创建 Reviewer。
-3. 分支智能体必须更新 `doc/BATCH_STATUS.md`。
+3. 分支智能体必须更新 `doc/archive/history/BATCH_STATUS.md`。
 4. 最终审查前，所有改动只存在本地 Git 提交。
 5. 若真实 API 受网络限制，必须保留结构化错误与离线 demo 证据。
 

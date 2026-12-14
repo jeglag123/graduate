@@ -58,7 +58,7 @@ PowerShell 中的仓库路径必须加引号。所有脚本读写中文文本时
 
 1. 一个事实只存一处。合并前必须证明源文档没有独有事实；删除前把独有数字、决策理由和验收结论迁入幸存文档。
 2. 删除含有效事实的文档前，在 `doc/CHANGELOG.md` 记录删除了什么、迁到哪里、为什么。
-3. `doc/PROJECT_STATUS.md` 是阶段 A 当前状态的唯一事实源。A1 合并完成前，`doc/BATCH_STATUS.md` 只承担历史执行记录。
+3. `doc/PROJECT_STATUS.md` 是阶段 A 当前状态的唯一事实源。`doc/archive/history/BATCH_STATUS.md` 只承担 Batch 1-32 历史执行记录，不再作为活动状态源。
 4. `doc/DOC_INDEX.md` 是文档职责、读者和更新时机索引；`doc/CHANGELOG.md` 记录文档结构变更。
 5. 已执行计划优先移入 `doc/archive/`，不直接删除。归档保留历史结论，只允许修正失效路径。
 

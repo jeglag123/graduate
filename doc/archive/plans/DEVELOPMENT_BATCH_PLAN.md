@@ -11,9 +11,9 @@
 **权威规格：**
 - `AGENT.md`
 - `doc/PROJECT_STATUS.md`
-- `doc/PLAN.md`
-- `doc/DATA_MODEL_AND_INTERFACE_SPEC.md`
-- `doc/IMPLEMENTATION_PLAN.md`
+- `doc/archive/plans/PLAN.md`
+- `doc/archive/design/DATA_MODEL_AND_INTERFACE_SPEC.md`
+- `doc/archive/plans/IMPLEMENTATION_PLAN.md`
 - `doc/DEVELOPMENT_WORKFLOW.md`
 - `doc/SKILL_EXECUTION_GUIDE.md`
 
@@ -25,7 +25,7 @@
 4. 每个 Batch 先写或更新测试，再实现最小可用版本。
 5. 每个 Batch 只在最后开启一次双子代理 Reviewer；Reviewer 发现的问题必须在同一 Batch 内修复。
 6. 每个 Batch 必须运行本 Batch 相关测试，并运行完整 `pytest`。
-7. 每个 Batch 必须更新 `doc/BATCH_STATUS.md`，记录完成内容、验证命令、提交哈希和遗留项。
+7. 每个 Batch 必须更新 `doc/archive/history/BATCH_STATUS.md`，记录完成内容、验证命令、提交哈希和遗留项。
 8. 每个 Batch 完成后必须提交，工作树必须干净。
 9. 不接入用户系统、评论、收藏、消息通知等无关功能。
 10. 不把缺失年份当作 0；不把 API 失败当作空结果；不缓存错误响应。
@@ -117,7 +117,7 @@
 - 创建：`code/tests/test_cache.py`
 - 创建：`code/tests/test_crossref.py`
 - 修改：`code/src/models/__init__.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `fetch_crossref_papers(topic: str, start_year: int, end_year: int, limit: int) -> list[Paper]`
@@ -142,7 +142,7 @@
 - 创建：`code/tests/test_openalex.py`
 - 修改：`code/src/apis/__init__.py`
 - 修改：`code/src/utils/cache.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `fetch_openalex_papers(topic: str, start_year: int, end_year: int, limit: int) -> list[Paper]`
@@ -167,7 +167,7 @@
 - 创建：`code/tests/test_normalize.py`
 - 创建：`code/tests/test_author_align.py`
 - 修改：`code/src/models/author.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `normalize_paper(raw: dict, source: str) -> Paper`
@@ -193,7 +193,7 @@
 - 创建：`code/tests/test_deduplicate.py`
 - 修改：`code/src/models/paper.py`
 - 修改：`code/src/processing/__init__.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `deduplicate_papers(papers: list[Paper]) -> DeduplicateResult`
@@ -217,7 +217,7 @@
 - 创建：`code/src/apis/semantic_scholar.py`
 - 创建：`code/tests/test_semantic_scholar.py`
 - 修改：`code/src/apis/__init__.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `fetch_semantic_scholar_papers(topic, start_year, end_year, limit, api_key=None) -> list[Paper]`
@@ -240,7 +240,7 @@
 - 创建：`code/tests/test_arxiv.py`
 - 创建：`code/tests/fixtures/arxiv_sample.xml`
 - 修改：`code/src/apis/__init__.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `fetch_arxiv_papers(topic, start_year, end_year, limit) -> list[Paper]`
@@ -267,7 +267,7 @@
 - 创建：`code/tests/test_keywords.py`
 - 创建：`code/tests/test_trends.py`
 - 修改：`code/src/models/keyword.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `extract_keywords(papers: list[Paper], top_n: int = 50) -> list[Keyword]`
@@ -293,7 +293,7 @@
 - 创建：`code/src/analysis/graph_metrics.py`
 - 创建：`code/tests/test_graph.py`
 - 修改：`code/src/models/citation.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `build_keyword_graph(papers: list[Paper]) -> nx.Graph`
@@ -318,7 +318,7 @@
 - 创建：`code/src/analysis/topic_suggestion.py`
 - 创建：`code/tests/test_topic_suggestion.py`
 - 修改：`code/src/analysis/__init__.py`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `recommend_topics(trend_report, keyword_graph, citation_graph, papers, top_n=5) -> list[TopicSuggestion]`
@@ -347,7 +347,7 @@
 - 创建：`code/tests/test_app_helpers.py`
 - 修改：`code/src/*/__init__.py`
 - 修改：`code/README.md`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 
 **接口：**
 - `fetch_papers(topic, start_year, end_year, sources, limit_per_source) -> MultiSourceFetchResult`
@@ -380,7 +380,7 @@
 - 修改：`code/requirements.txt`
 - 修改：`code/README.md`
 - 修改：`README.md`
-- 修改：`doc/BATCH_STATUS.md`
+- 修改：`doc/archive/history/BATCH_STATUS.md`
 - 修改：`doc/PROJECT_STATUS.md`
 
 **接口：**

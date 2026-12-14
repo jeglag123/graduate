@@ -276,7 +276,7 @@
 
 1. `lib/analysisViewIds.ts` 成为六类视图 ID 顺序、类型和 URL 守卫的唯一来源；`viewRegistry.tsx` 使用 `Record` 保证六类视图元数据完整。
 2. `lib/jobState.ts` 统一活跃、结果、终态失败和失败来源判断；`lib/workspaceErrors.ts` 统一 API 异常、网络受限、取消和超时恢复文案。
-3. 原 `lib/paper.ts` 拆为 `paperMetadata.ts`（作者/DOI/来源/完整度）和 `paperCollection.ts`（搜索/筛选/排序/排行），无重复兼容聚合层。
+3. 已删除的原 `lib/paper.ts` 拆为 `paperMetadata.ts`（作者/DOI/来源/完整度）和 `paperCollection.ts`（搜索/筛选/排序/排行），无重复兼容聚合层。
 4. 网络布局拆为 `networkGeometry.ts`、`networkLabelLayout.ts` 和 `networkLayout.ts`；固定 tick、稳定布局和标签避让契约不变。
 5. `SourceFetchResult`、重试快照、结果 JSON 和前端 `ResultSource` 统一包含 `error_code`。
 6. 浏览器验收使用注入假 fetcher 的 FastAPI 服务，覆盖部分失败、手工重试、成功合并、409、分享恢复、CSV 和低质量开关。
