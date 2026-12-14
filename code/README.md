@@ -26,6 +26,8 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 - 检查已占用端口的 `/api/health`，只复用严格匹配当前版本的 `runtime=production` 服务；
 - 必要时在隐藏进程中启动 Uvicorn，并把运行日志放入 `code/.runtime/`；
 - 拒绝把 `runtime=acceptance`、缺少 `runtime` 或版本不一致的服务当作正式后端。
+- 默认由 Uvicorn 监听 `127.0.0.1:8000`；只有显式 `-Lan` 才监听 `0.0.0.0:8000`。
+- `-Lan` 从带默认网关的物理网卡选择实际 RFC1918 IPv4，打印手机 URL，并尝试在 `code/.tmp/wenmai-mobile-qr.png` 重新生成二维码；依赖缺失只提示回退，不阻断服务。
 
 只启动后端：
 
@@ -233,7 +235,7 @@ Crossref / OpenAlex / arXiv
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/api/health` | 服务、版本和 `production/acceptance` 身份 |
-| `GET` | `/api/capabilities` | OpenAlex mailto 布尔状态和实际注册来源 |
+| `GET` | `/api/capabilities` | OpenAlex mailto 布尔状态、实际注册来源和三源能力布尔 |
 | `POST` | `/api/search` | 创建后台检索，返回 202 |
 | `POST` | `/api/demo` | 创建本地 fixture 任务 |
 | `GET` | `/api/jobs/{job_id}` | 任务、逐源进度、耗时和错误 |
@@ -327,6 +329,16 @@ direction_recommendations / diagnostics / quality_report / generated_at
 - `WorkspaceController.refreshResult` 不进入 blocking skeleton，也不先清空 result；响应必须匹配当前 job 且包含 papers，否则抛给本地失败提示并保留旧数据。
 - 刷新只读取 `GET /api/jobs/{job_id}/result`，不触发上游学术 API 重检。
 
+### A6 手机入口与 `/mobile`
+
+- `start.ps1 -Lan` 是显式局域网模式；默认不带 `-Lan` 时仍只绑定 `127.0.0.1`。`-Lan` 与 `-Dev` 不能同时使用。
+- 内网 IP 选择优先使用带默认网关的物理网卡私有地址，避免 VMware/VirtualBox Host-Only 适配器抢先成为手机 URL。
+- 二维码输出固定在 `code/.tmp/wenmai-mobile-qr.png`，每次 `-Lan` 启动重新生成；依赖缺失或生成失败只打印 `python -m pip install "qrcode[pil]"` 与手动打开回退。
+- `/mobile` 是 React 真实页面。健康请求使用 `/api/health`，三源布尔来自 `/api/capabilities.source_capabilities`；不展示邮箱、Key、完整环境或 OpenAlex mailto 值。
+- `/api/health` 没有独立服务端时间字段，因此页面使用 HTTP `Date` header 与请求往返中点计算时间差，并明确标注秒级精度；缺少可解析 header 时显示不可用，不伪造时间。
+- 触控目标检查读取带 `data-mobile-touch-target` 的真实 DOM 尺寸，要求宽高均不少于 40px；viewport、触屏和 DPR 来自当前浏览器。
+- 健康或能力请求失败时仍显示设备环境，身份/能力卡片分别提供重试；`390x844` 无页面横向溢出，并处理底部安全区。
+
 ## 10. 测试与验收
 
 完整命令：
@@ -345,16 +357,16 @@ cd ../..
 git diff --check
 ```
 
-A4 在 2026-12-14 的现场结果：
+A6 在 2026-12-14 的现场结果：
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 |
-| `npm test` | 90 passed |
+| `python -m pytest` | 587 passed，1 个既有 Starlette/httpx 警告 |
+| `npm test` | 96 passed |
 | `npm run typecheck` | exit 0 |
-| `npm run build` | exit 0，2925 modules，构建后无额外跟踪改动 |
-| `python -m compileall src web app.py scripts\batch23_acceptance_server.py` | exit 0 |
-| `git diff --check` | exit 0 |
+| `npm run build` | exit 0，2930 modules，构建后无额外跟踪改动 |
+| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 |
+| `git diff --check` | exit 0，仅文本 LF/CRLF 提示 |
 
 测试分层：
 
@@ -416,6 +428,12 @@ npm run acceptance:a4
 ```powershell
 cd code/frontend
 $env:WENMAI_HEADLESS='true'
+npm run acceptance:a6
+```
+
+```powershell
+cd code/frontend
+$env:WENMAI_HEADLESS='true'
 npm run acceptance:live-search
 ```
 
@@ -435,4 +453,6 @@ npm run acceptance:live-search
 - 下拉刷新只读取当前任务已保存的公开结果，不重新请求活动学术来源；需要更新上游数据时应新建检索或重试失败来源。
 - 统一 Paper 当前没有卷、期、页码和出版社字段，GB/T 7714 不生成这些缺失项；会议类型根据 venue 文本和 arXiv 标识降级判断。
 - 剪贴板回退依赖浏览器 `execCommand("copy")`；现代浏览器和权限失败路径已覆盖，但完全禁用复制能力的嵌入环境仍会显示失败状态。
+- `-Lan` 没有账号、权限或公网加固系统，只应短时用于可信局域网；Windows 网络配置文件为 Public、防火墙、代理/VPN、访客网络隔离和端口占用都可能阻断手机访问。
+- `/mobile` 的时钟差依赖秒级 HTTP Date header，只用于诊断；需要高精度授时或多设备一致性时应使用专门 NTP/时间服务。
 - 历史计划和长批次过程只用于追溯，不能作为当前任务或状态源。对应归档入口见 [文档索引](../doc/DOC_INDEX.md)。

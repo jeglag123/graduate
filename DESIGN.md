@@ -225,6 +225,16 @@
 - 刷新失败必须保留当前论文、筛选和滚动内容；刷新请求进行中锁住第二次触发。刷新只读取当前 job 已保存结果，不伪装成重新检索。
 - 390px 下选择控件、导出按钮和加载控件不小于 40px；详情抽屉、方向待办与页面级横向滚动不得互相冲突。
 
+### 移动端自检
+
+- 工作台顶部提供固定 `/mobile` 图标入口，自检页顶部只保留返回工作台与当前服务状态，不重复六视图导航。
+- 自检页使用单层双列面板：桌面分四区，移动端单列；服务值、viewport 和 DPR 使用稳定右列，长值可换行，不允许拆成不可读的单字列。
+- 服务身份显示 `service`、`runtime`、`version`；三源以 `true/false + 可用/不可用 + 图标` 同时表达，不使用颜色作为唯一含义。
+- 时间差标注 `HTTP Date header（秒级）`；header 缺失时显示不可用，不展示邮箱、API Key、完整环境或推测时间。
+- 触控目标结果必须来自当前 DOM 的实测尺寸，显示目标数、最小宽高与失败项；`data-mobile-touch-target` 至少覆盖返回、重试和重新测量入口。
+- 健康或能力失败时对应区域使用 `role="alert"` 和重试按钮，设备环境继续可见；页面底部使用 `env(safe-area-inset-bottom)`。
+- 390×844 页面 `scrollWidth` 必须等于 viewport；可见按钮和链接宽高均不小于 40px。
+
 ## 状态设计
 
 | 状态 | 主要反馈 | 恢复路径 |
@@ -420,6 +430,14 @@
 7. A4 专项在 1440×900 与 390×844 通过，移动 20→29 篇、无 observer 手动 20→29、失败刷新保留 29 篇、重复请求被阻止；console error 0。
 8. 既有 60 项六档视口矩阵重跑通过，59 张截图，页面横向溢出、小于 40px 控件和控制台错误均为 0。
 
+## A6 手机入口与移动端自检实现状态
+
+1. `start.ps1` 新增显式 `-Lan`：默认仍监听 `127.0.0.1`，`-Lan` 才监听 `0.0.0.0`；`-Dev` 与 `-Lan` 的组合被拒绝。
+2. 内网 IP 优先从带默认网关的物理网卡选择 RFC1918 地址，本机实测为 `192.168.1.49`，未被 VMware Host-Only 地址抢占。
+3. `-Lan` 输出手机工作台与 `/mobile` URL，并在 `code/.tmp/wenmai-mobile-qr.png` 重新生成二维码；依赖缺失只显示安装/手动回退。
+4. `/mobile` 使用既有 React 设计令牌，展示服务身份、三源布尔、viewport、触屏、DPR、HTTP Date 时钟差和真实触控目标测量。
+5. 健康与能力请求独立失败/重试；`390x844` 与 `1440x900` 浏览器通过，页面横向溢出 0，关键目标最小高度 40px。
+
 ## 实现文件
 
 - `code/frontend/src/styles/index.css`：设计令牌、基础样式和共享交互类。
@@ -442,6 +460,8 @@
 - `code/frontend/src/features/todos/DirectionTodoItem.tsx`、`DirectionTodoAvailabilityNotice.tsx`：待办项、状态切换、关键词复制、失效/离线反馈和键盘激活。
 - `code/frontend/src/features/todos/DirectionTodoToolbar.tsx`、`DirectionTodoClearAction.tsx`、`DirectionTodoUndoBar.tsx`、`DirectionTodoEmptyState.tsx`：搜索排序、清空确认、五秒撤销和空态入口。
 - `code/frontend/src/features/search/`：检索表单、验证、来源选择和最近查询。
+- `code/frontend/src/features/mobile/`：`/mobile` 页面控制器、四区诊断面板、健康/能力/设备/触控详情和失败重试。
+- `code/frontend/src/hooks/useMobileDiagnostics.ts`、`lib/mobileDiagnostics.ts`：健康快照、HTTP Date 时钟差、viewport、三源布尔和 40px 触控目标汇总。
 - `code/frontend/src/lib/analysis.ts`：趋势序列、关键词指标、图过滤和选题强度派生。
 - `code/frontend/src/lib/diagnostics.ts`：引用诊断中文解释与恢复建议。
 - `code/frontend/src/lib/paperMetadata.ts`：可空作者、DOI、来源、展示标题和元数据完整度。

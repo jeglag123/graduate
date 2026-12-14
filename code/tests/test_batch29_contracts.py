@@ -124,6 +124,11 @@ def test_batch29_capabilities_and_health_expose_three_source_contract(
         assert capabilities.json() == {
             "openalex_mailto_configured": False,
             "sources": list(ACTIVE_SOURCES),
+            "source_capabilities": {
+                "crossref": True,
+                "openalex": True,
+                "arxiv": True,
+            },
         }
         assert "semantic_scholar" not in capabilities.text
     finally:

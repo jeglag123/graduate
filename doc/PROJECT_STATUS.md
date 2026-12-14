@@ -4,11 +4,41 @@
 
 **当前阶段：** 阶段 A - 项目收尾
 
-**当前批次：** A5 介绍与使用说明（完成）
+**当前批次：** A6 移动端测试入口（完成）
 
-**基线提交：** `9576732 feat: add A4 citation and mobile workflows`
+**基线提交：** `dfb848e docs: add A5 user guide and demo script`
 
-**当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流；API/前端版本仍为 `batch-32` / `0.32.0`，活动来源不变。
+**当前产品基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检；API/前端版本仍为 `batch-32` / `0.32.0`，活动来源不变。
+
+## A6. 当前任务与改前基线
+
+A6 只完成可信局域网手机访问入口、React 移动端自检页、权限与临时隧道说明和对应测试；不扩大为远程部署系统，不启动 A7，不创建统一 Reviewer，不 push。
+
+| 功能 | 输入 | 输出与失败边界 |
+|---|---|---|
+| `start.ps1 -Lan` | 显式 `-Lan`、当前 Windows 网络接口、Uvicorn 与 Python 环境 | 默认仍监听 `127.0.0.1`；`-Lan` 监听 `0.0.0.0`，选择带默认网关的实际 RFC1918 地址，输出手机工作台 URL，并尝试在 `code/.tmp/wenmai-mobile-qr.png` 重新生成二维码 |
+| 二维码 | 手机工作台 URL、可选 `qrcode[pil]` 依赖 | 依赖可用时生成稳定文件名 PNG；依赖缺失或生成失败时只显示安装与手动打开回退，不阻断 Uvicorn |
+| `/mobile` | `/api/health`、`/api/capabilities`、浏览器环境 | 展示服务身份、三源布尔能力、viewport、触屏、DPR、HTTP Date 时间差和关键触控目标实测；健康失败仍有设备检查和重试入口 |
+| 访问文档 | 本机 IPv4、二维码、防火墙、网络配置文件、代理、端口和 cloudflared | 明确可信局域网边界、管理员防火墙命令、公用网络限制、临时公网隧道关闭要求和敏感环境变量禁带规则 |
+
+验收标准：
+
+1. 默认启动只监听 `127.0.0.1`；只有显式 `-Lan` 才监听 `0.0.0.0`，健康身份、版本、端口冲突和 `-Dev` 现有行为不回退。
+2. `-Lan` 不把回环地址当局域网地址；二维码依赖缺失不阻断服务；`.tmp/` 产物保持忽略。
+3. `/mobile` 在 `390x844` 无横向溢出，显示真实触控目标测量结果和客户端/服务端时间差，不显示邮箱、API Key、`OPENALEX_MAILTO` 值或完整环境。
+4. 健康或能力接口失败时不白屏，提供可重试错误态；键盘、焦点、ARIA 和移动安全区符合现有设计系统。
+5. 改后 `pytest >= 580`、`npm test >= 90`，typecheck、build、compileall、diff check 通过，正式 8000 的 `/mobile` 完成 `390x844` 与 `1440x900` 真实浏览器验收。
+
+2026-12-14 在干净工作树 `dfb848e` 上执行，分支为 `main...origin/main [ahead 14]`：
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest` | 580 passed，1 个既有 Starlette/httpx 警告 | 28.81 s |
+| `npm test` | 90 passed，0 failed | 2.27 s |
+| `npm run typecheck` | exit 0 | 0.66 s |
+| `npm run build` | exit 0，2925 modules；构建后无额外跟踪改动 | 1.47 s |
+| `python -m compileall src web app.py` | exit 0 | 0.12 s |
+| `git diff --check` | exit 0 | 0.05 s |
 
 ## 0. A5 当前任务与改前基线
 
@@ -422,3 +452,61 @@ A5 没有启动 A6、创建论文、修改产品功能或新增 UI。
 **风险：** 用户手册截图对应 2026-12-14 A3/A4 正式 8000 证据，若后续 UI 或操作词汇变化，必须同步截图和来源映射，不能继续沿用旧图冒充新功能。真实任务号受本地保留策略影响，答辩前需准备当前可读取的 completed/partial 任务，并保留离线 demo 兜底。内网访问说明要求人工监听 `0.0.0.0` 且没有账号系统，只能用于可信局域网短时演示。
 
 **下一批前提：** A5 本地提交 `docs: add A5 user guide and demo script` 存在，提交后工作树干净且未 push；调度员再启动 A6。A6 不得把本批截图或文档描述当成新的产品功能，也不得恢复 Semantic Scholar。
+
+## 20. A6 执行状态
+
+**状态：** 完成；本批创建单次本地提交，不 push。
+
+A6 已完成：
+
+- `start.ps1` 新增显式 `-Lan`。默认和实测仅监听 `127.0.0.1:8000`；`-Lan` 才监听 `0.0.0.0:8000`。`-Dev -Lan` 组合被拒绝，健康身份、版本和端口冲突逻辑保持。
+- 内网地址优先从带默认网关的物理网卡选择 RFC1918 IPv4。本机实测 `192.168.1.49`，没有选到 VMware/VirtualBox Host-Only 地址或回环地址。
+- `-Lan` 输出手机工作台、`/mobile` 自检页、管理员防火墙命令和 Public 网络提醒；短时实测 `0.0.0.0`、LAN IP health 和 `/mobile` 均为 200 后立即停止。
+- 二维码固定输出到 `code/.tmp/wenmai-mobile-qr.png`，实测 773 bytes 有效 PNG；项目依赖增加 `qrcode[pil]`，缺失依赖契约验证只显示安装/手动回退，不阻断服务。
+- React 新增真实 `/mobile` 路径，显示 `/api/health` 的 `service/runtime/version`、三源布尔、viewport、触屏、DPR、HTTP Date 时钟差和真实触控目标尺寸。健康或能力失败时设备环境保留，两块错误区域均可重试。
+- `/api/capabilities` 新增 `source_capabilities: {crossref, openalex, arxiv}` 安全布尔；健康数组保持不变，邮箱、Key、邮箱配置值和完整环境不进入 `/mobile`。
+- 工作台桌面侧栏和顶部操作区新增 `/mobile` 入口；自检页支持 skip link、语义标题、`role=alert`、`aria-live`、键盘和底部安全区。
+- 新增 `doc/MOBILE_ACCESS.md`，覆盖同网段步骤、二维码、防火墙、Private 网络、系统代理、Uvicorn host、端口占用树、安全边界和 `cloudflared` 临时备用通道。
+
+A6 最终验证：
+
+| 命令或检查 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest -q` | 587 passed，1 个既有 Starlette/httpx 警告 | 31.81 s |
+| `npm test` | 96 passed，0 failed | 2.05 s |
+| `npm run typecheck` | exit 0 | 0.64 s |
+| `npm run build` | exit 0，2930 modules；构建后无额外跟踪文件 | 1.28 s |
+| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 | 0.17 s |
+| `git diff --check` | exit 0，仅既有 LF/CRLF 提示 | 0.11 s |
+| 活动 Markdown 本地链接 | 91 条，失效 0 | — |
+
+正式 `http://127.0.0.1:8000/mobile` 浏览器验收：
+
+- `1440x900`：`scrollWidth=1440`、viewport=1440，关键目标最小 `82×40px`，时间差可见，触控结果通过。
+- `390x844`：`scrollWidth=390`、viewport=390，顶部 `/mobile` 入口 `40×40px`，关键目标最小 `68×40px`，触控结果通过。
+- 健康与能力首次 503 时为明确错误态，设备环境仍可见；点击重试后两条请求均恢复，三源布尔全部为 true。
+- 4 张 PNG；未预期 console error 0。两条 503 资源错误是故意注入失败路径的预期日志。
+- 页面键盘验收通过 skip link 进入 `#mobile-main`；可见按钮/链接均有名称，页面仅一个 H1。
+- 为回归新增导航入口，既有六档视口 × 六视图矩阵以新 demo 任务 `51770d4c9ebe412bae33dad1b672dfd3` 重跑：59 张截图、console error 0，所有页面横向溢出、小于 40px 控件、重叠和裁切检查均为 0。
+
+A6 证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27384-e38d-75f0-9354-6a714fcd4100\a6\
+```
+
+包含 `a6-mobile-report.json`、`a6-1440-mobile-diagnostics.png`、`a6-390-mobile-diagnostics.png`、`a6-390-health-error.png` 和 `a6-390-recovered.png`。
+
+工作台既有矩阵证据位于同一 A6 目录下的 `workbench-regression\batch32-single-port-report.json` 与 59 张截图。
+
+本机当前网络配置文件为 `Public`；执行用户不具备管理员权限，`cloudflared` 命令也不可用，因此防火墙规则和公网临时隧道没有实际执行。可执行命令、前置条件和回退已写入 `doc/MOBILE_ACCESS.md`，不能把未执行项表述为已验收。
+
+## 21. A6 交接块
+
+**完成项：** `start.ps1 -Lan`、实际内网 IPv4、手机 URL、稳定二维码与缺依赖回退；默认回环/显式全网卡监听；`0.0.0.0` 短时启动后关闭；React `/mobile`、服务身份、三源布尔、HTTP Date 时间差、真实触控目标、viewport/触屏/DPR、健康失败和重试；桌面/移动入口；局域网与隧道安全文档。改后 `pytest 587 passed`、`npm test 96 passed`，typecheck/build/compileall/diff check 和 91 条本地 Markdown 链接扫描通过；正式 8000 的 `1440x900` 与 `390x844` `/mobile` 验收完成，既有六档视口 × 六视图矩阵以 59 张截图重跑且 console error 为 0。
+
+**未完成项：** 本批无产品代码、测试或文档未完成项。因当前无管理员权限、网络配置文件为 Public 且未安装 `cloudflared`，防火墙规则、网络配置文件修改和公网隧道只提供命令与排错说明，未执行。A7 和统一最终 Reviewer 均未启动。
+
+**风险：** `-Lan` 没有账号、权限或公网加固系统，只能短时用于可信局域网；二维码依赖 `qrcode[pil]`，缺失时只生成文字 URL；`/mobile` 时钟差依赖秒级 HTTP Date header，不是精确授时。二维码位于被忽略的 `code/.tmp/`，不会进入提交。真实手机仍需在最终答辩网络上复核同网段、Private 配置和防火墙，不能仅凭本机 LAN IP health 代替手机实机。
+
+**下一批前提：** A6 本地提交 `feat: add A6 mobile access diagnostics` 存在，提交后工作树干净且未 push；调度员再启动 A7。A7 可复核本批 `start.ps1`、`scripts/mobile-access.ps1`、`/mobile`、`tests/test_a6_contracts.py`、`tests/test_start_scripts.py`、`frontend/tests/a6-contracts.test.mjs` 和 `doc/MOBILE_ACCESS.md`。A7 不得恢复 Semantic Scholar，不得修改 `doc/archive/`，不得把临时 cloudflared 通道或 `0.0.0.0` 监听写成长期部署。

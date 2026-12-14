@@ -198,8 +198,17 @@ class HealthResponse(BaseModel):
     runtime: Literal["production", "acceptance"]
 
 
+class SourceCapabilities(BaseModel):
+    """Safe booleans for the three active source adapters."""
+
+    crossref: bool
+    openalex: bool
+    arxiv: bool
+
+
 class CapabilitiesResponse(BaseModel):
     """Public runtime capabilities without credentials."""
 
     openalex_mailto_configured: bool
     sources: list[str]
+    source_capabilities: SourceCapabilities

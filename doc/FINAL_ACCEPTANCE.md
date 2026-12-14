@@ -1,8 +1,8 @@
 # 最终验收记录
 
-**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流
+**当前产品验收基线：** Batch 32 + A2 方向待办升级 + A3 质量修复 + A4 引用导出与移动端工作流 + A6 手机入口与 `/mobile` 自检
 
-**当前文档批次：** A5 介绍与使用说明
+**当前文档批次：** A6 移动端测试入口
 
 **更新日期：** 2026-12-14
 
@@ -159,6 +159,70 @@ A5 改后自动化：
 | `git diff --check` | exit 0，仅文本 LF/CRLF 提示 | 0.12 s |
 
 A5 没有修改 `code/`、`doc/archive/` 或 `thesis/`，没有启动 A6。
+
+## 6A. A6 手机入口与 `/mobile`
+
+A6 新增可信局域网短时访问入口和 React 设备自检页，不扩大为远程部署系统。正式入口仍为单端口 `http://127.0.0.1:8000`，版本保持 `batch-32` / `0.32.0`，活动来源仍为 Crossref、OpenAlex、arXiv。
+
+### 启动与二维码
+
+| 检查 | 实测结果 |
+|---|---|
+| 默认 host | `127.0.0.1`；正式 8000 只有 `127.0.0.1` 监听 |
+| `-Lan` host | `0.0.0.0`；短时启动后 LAN IP 与回环 health 均成功 |
+| 实际内网 IPv4 | `192.168.1.49`，来自带默认网关的 WLAN，不是 VMware Host-Only 或回环地址 |
+| 手机 URL | `http://192.168.1.49:8000/`；自检页为 `http://192.168.1.49:8000/mobile` |
+| 二维码 | `code/.tmp/wenmai-mobile-qr.png`，773 bytes 有效 PNG；每次 `-Lan` 重新生成，Git 忽略 |
+| 缺依赖回退 | 单测返回 `dependency_missing`，提示 `python -m pip install "qrcode[pil]"`，不阻断服务 |
+| 现有回环服务 + `-Lan` | 明确拒绝复用，提示先停止该服务再用 `-Lan`，不伪造可访问 URL |
+| `-Dev -Lan` | 明确拒绝；既有 `-Dev` 生产单端口行为不变 |
+| 健康 / 端口冲突 | 仍要求 `service=wenmai-api`、`runtime=production`、精确版本；非 Wenmai 端口占用仍拒绝 |
+
+`-Lan` 短时实测完成后已停止进程，没有保留 `0.0.0.0` 监听。当前网络配置文件为 `Public`，执行用户不是管理员，且 `cloudflared` 不可用；因此防火墙规则、Private 网络修改和公网隧道只交付命令与边界，未实际执行。
+
+### `/mobile`
+
+| 检查 | `390x844` | `1440x900` |
+|---|---|---|
+| 页面横向溢出 | `scrollWidth=390`，溢出 0 | `scrollWidth=1440`，溢出 0 |
+| 关键触控目标 | 最小 `68×40px` | 最小 `82×40px` |
+| `/mobile` 导航入口 | `40×40px` 可见 | 侧栏和顶部入口可见 |
+| 服务身份 | `wenmai-api` / `production` / `batch-32` | 同左 |
+| 三源布尔 | Crossref、OpenAlex、arXiv 均 true | 同左 |
+| 设备信息 | `390×844`、触屏是、DPR 2 | `1440×900`、触屏否、DPR 1 |
+| 时间差 | HTTP Date header 秒级结果可见 | 同左 |
+| 触控实测 | 通过 | 通过 |
+
+失败注入首次返回 503 时，健康和三源区分别显示“健康接口不可用 / 三源能力暂不可用”，设备环境仍可见；点击“重新检查”后两次请求恢复，三源均为 true。正常、错误和恢复路径均无白屏。浏览器通过 skip link 进入 `#mobile-main`，页面一个 H1，可见按钮/链接都有名称。
+
+浏览器未预期 console error 为 0；两条 `503 Service Unavailable` 资源日志是故意失败注入产生的预期记录。
+
+为回归新增 `/mobile` 导航入口，既有六档视口 × 六视图矩阵使用新 demo 任务 `51770d4c9ebe412bae33dad1b672dfd3` 重跑：59 张截图、console error 0，页面横向溢出、小于 40px 控件、重叠和裁切检查均为 0。
+
+### A6 自动化
+
+| 命令 | 结果 | 耗时 |
+|---|---|---:|
+| `python -m pytest -q` | 587 passed，1 个既有 Starlette/httpx 警告 | 31.81 s |
+| `npm test` | 96 passed，0 failed | 2.05 s |
+| `npm run typecheck` | exit 0 | 0.64 s |
+| `npm run build` | exit 0，2930 modules；构建后无额外跟踪文件 | 1.28 s |
+| `python -m compileall src web app.py scripts\generate_qr.py` | exit 0 | 0.17 s |
+| `git diff --check` | exit 0，仅文本 LF/CRLF 提示 | 0.11 s |
+| 活动 Markdown 本地链接 | 91 条，失效 0 | — |
+| `npm run acceptance:a6` | 4 张截图；正常、failure/recovery 和导航通过 | — |
+
+A6 证据：
+
+```text
+C:\Users\JJ\.codex\visualizations\2026\12\14\01a27384-e38d-75f0-9354-6a714fcd4100\a6\
+```
+
+包含 `a6-mobile-report.json`、`a6-1440-mobile-diagnostics.png`、`a6-390-mobile-diagnostics.png`、`a6-390-health-error.png` 和 `a6-390-recovered.png`。
+
+工作台回归证据位于 `...\a6\workbench-regression\batch32-single-port-report.json` 和对应 59 张截图。
+
+A6 未修改 `doc/archive/`，未恢复 Semantic Scholar，未启动 A7，未创建统一 Reviewer，未 push。临时公网通道不是正式部署方案；真实手机仍需在最终演示网络复核同网段、Private 配置、防火墙和安全软件。
 
 ## 7. 六档视口 × 六视图与扩展面板
 

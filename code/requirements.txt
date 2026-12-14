@@ -4,6 +4,9 @@ httpx>=0.27.0,<1.0.0
 pydantic>=2.8.0,<3.0.0
 uvicorn[standard]>=0.30.0,<1.0.0
 
+# Optional LAN QR output; start.ps1 keeps serving when this is unavailable.
+qrcode[pil]>=8.0.0,<9.0.0
+
 # Analysis and legacy Streamlit workspace.
 networkx>=3.6.0
 numpy>=1.26.0

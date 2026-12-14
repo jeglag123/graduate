@@ -99,6 +99,19 @@ $env:WENMAI_A4_JOB_ID='<至少 21 篇公开论文的既有结果任务号>'
 npm run acceptance:a4
 ```
 
+A6 手机入口与自检命令：
+
+```powershell
+cd code
+.\start.ps1 -SkipInstall
+
+cd frontend
+$env:WENMAI_HEADLESS='true'
+npm run acceptance:a6
+```
+
+A6 验收必须同时证明：默认监听 `127.0.0.1`；显式 `-Lan` 才监听 `0.0.0.0`；内网 IP 不是回环地址；二维码缺失依赖不阻断服务；`/mobile` 的 `390x844` 与 `1440x900` 无横向溢出，健康失败不白屏，页面不出现邮箱或 Key。
+
 ## 7. 文档与状态
 
 每批结束更新 `doc/PROJECT_STATUS.md`，写入：

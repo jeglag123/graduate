@@ -21,6 +21,13 @@ export interface ReportDownload {
   filename: string;
 }
 
+export interface HealthSnapshot {
+  health: HealthResponse;
+  serverDate: string | null;
+  requestedAt: number;
+  receivedAt: number;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -49,6 +56,20 @@ export class ApiError extends Error {
 export const api = {
   health(signal?: AbortSignal): Promise<HealthResponse> {
     return requestJson<HealthResponse>("/api/health", { signal });
+  },
+
+  async healthSnapshot(signal?: AbortSignal): Promise<HealthSnapshot> {
+    const requestedAt = Date.now();
+    const result = await requestJsonResponse<HealthResponse>(
+      "/api/health",
+      { signal },
+    );
+    return {
+      health: result.data,
+      serverDate: result.response.headers.get("date"),
+      requestedAt,
+      receivedAt: Date.now(),
+    };
   },
 
   capabilities(signal?: AbortSignal): Promise<CapabilitiesResponse> {
@@ -151,6 +172,14 @@ async function requestJson<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const result = await requestJsonResponse<T>(path, init);
+  return result.data;
+}
+
+async function requestJsonResponse<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ data: T; response: Response }> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -182,7 +211,10 @@ async function requestJson<T>(
       },
     );
   }
-  return payload as T;
+  return {
+    data: payload as T,
+    response,
+  };
 }
 
 async function readJson(response: Response): Promise<unknown> {

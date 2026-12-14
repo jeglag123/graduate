@@ -6,6 +6,7 @@ import {
   ListTodo,
   LoaderCircle,
   Search,
+  Smartphone,
   Wifi,
 } from "lucide-react";
 
@@ -114,6 +115,15 @@ export function AppShell({
           </nav>
           <div className="mt-auto flex flex-col items-center gap-1.5">
             <a
+              href="/mobile"
+              className="side-nav-item"
+              aria-label="打开移动端自检"
+              title="移动端自检"
+            >
+              <Smartphone size={18} strokeWidth={1.8} aria-hidden="true" />
+              <span className="sr-only">移动端自检</span>
+            </a>
+            <a
               href="/docs"
               target="_blank"
               rel="noreferrer"
@@ -167,6 +177,18 @@ export function AppShell({
 
               <div className="flex shrink-0 items-center gap-2">
                 <ServiceHealthBadge health={health} />
+                <a
+                  href="/mobile"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+                  aria-label="打开移动端自检"
+                  title="移动端自检"
+                >
+                  <Smartphone
+                    size={15}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                </a>
                 <button
                   type="button"
                   onClick={onOpenTodos}
@@ -179,7 +201,7 @@ export function AppShell({
                     strokeWidth={1.9}
                     aria-hidden="true"
                   />
-                  <span>待办</span>
+                  <span className="hidden sm:inline">待办</span>
                   {todoCount > 0 ? (
                     <span className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-citation px-1 text-[9px] font-semibold leading-none text-white">
                       {todoCount > 99 ? "99+" : todoCount}

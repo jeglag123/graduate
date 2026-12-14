@@ -182,7 +182,16 @@
 
 *可见结果：Markdown、CSV、分享链接、重试后来源健康和合并结果边界。*
 
-## 11. 移动端触底加载和下拉刷新
+## 11. 移动端访问、触底加载和下拉刷新
+
+默认 `.\start.ps1 -SkipInstall` 只允许本机访问。需要同一可信局域网内的手机访问时：
+
+```powershell
+cd "F:\vscode code\毕业设计\云端api选题\code"
+.\start.ps1 -Lan -SkipInstall
+```
+
+脚本会打印实际内网 IPv4、手机工作台 URL 和 `/mobile` 自检页 URL，并尝试生成 `code/.tmp/wenmai-mobile-qr.png`。手机先打开 `/mobile`，确认服务身份、Crossref/OpenAlex/arXiv 布尔能力、viewport、触屏、DPR、时间差和关键触控目标检查；再打开工作台。防火墙、网络配置文件、代理和端口排查见 [手机与可信局域网访问](MOBILE_ACCESS.md)。
 
 在 768px 以下打开论文视图：
 

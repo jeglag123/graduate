@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from src.apis.openalex import openalex_capabilities
+from src.models import SUPPORTED_SOURCES
 from web.jobs import (
     JobManager,
     JobNotFoundError,
@@ -125,9 +126,18 @@ def create_app(
     async def capabilities() -> dict[str, Any]:
         runner = app.state.job_manager.runner
         sources = getattr(runner, "source_names", [])
+        registered_sources = (
+            [str(source) for source in sources]
+            if isinstance(sources, (list, tuple))
+            else []
+        )
         return {
             **openalex_capabilities(),
-            "sources": list(sources) if isinstance(sources, list) else [],
+            "sources": registered_sources,
+            "source_capabilities": {
+                source: source in registered_sources
+                for source in SUPPORTED_SOURCES
+            },
         }
 
     @app.post(

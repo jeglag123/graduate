@@ -85,18 +85,18 @@ $env:NO_PROXY = "api.openalex.org,api.crossref.org,export.arxiv.org"
 
 ## 手机与内网访问
 
-界面已按 `390×844` 等移动视口验收，手机可使用触底加载和下拉刷新。
+界面已按 `390×844` 等移动视口验收，手机可使用触底加载、下拉刷新和 `/mobile` 连接自检。
 
-正式 `start.ps1` 默认只监听 `127.0.0.1`，因此同一局域网内的手机不能直接访问。若必须在可信内网临时演示，可先构建前端，再由同一台电脑显式监听全部网卡：
+正式 `start.ps1` 默认只监听 `127.0.0.1`，因此同一局域网内的手机不能直接访问。可信内网临时演示时显式使用 `-Lan`：
 
 ```powershell
-cd "F:\vscode code\毕业设计\云端api选题\code\frontend"
-npm run build
-cd ..
-python -m uvicorn web.app:app --host 0.0.0.0 --port 8000
+cd "F:\vscode code\毕业设计\云端api选题\code"
+.\start.ps1 -Lan -SkipInstall
 ```
 
-随后用 `ipconfig` 查本机 IPv4，在手机打开 `http://<本机IPv4>:8000`，并按需允许 Windows 防火墙 TCP 8000 入站。项目没有账号和权限系统，只应在可信局域网短时使用。
+脚本会识别实际内网 IPv4，打印手机工作台与 `/mobile` 自检页 URL，并尝试在 `code/.tmp/wenmai-mobile-qr.png` 生成二维码。若 Windows 网络配置文件为“公用”，入站访问可能被防火墙拦截；需要改为“专用”并按文档临时放行 TCP 8000。
+
+项目没有账号和权限系统，只应在可信局域网短时使用。完整步骤、管理员防火墙命令、代理/端口排错树和 `cloudflared` 临时备用方案见 [手机与可信局域网访问](doc/MOBILE_ACCESS.md)。
 
 ## 常见问题
 
@@ -122,13 +122,14 @@ python -m uvicorn web.app:app --host 0.0.0.0 --port 8000
 
 ### 为什么手机打不开电脑上的页面？
 
-默认服务只绑定本机回环地址。请先确认电脑和手机在同一可信网络，再按“手机与内网访问”临时监听 `0.0.0.0`，并检查防火墙与端口占用。
+默认服务只绑定本机回环地址。请确认电脑和手机在同一可信网络，使用 `.\start.ps1 -Lan -SkipInstall` 启动，再按 [手机与可信局域网访问](doc/MOBILE_ACCESS.md) 检查二维码、防火墙、网络配置文件和端口占用。
 
 ## 文档导航
 
 | 文档 | 用途 |
 |---|---|
 | [用户手册](doc/USER_GUIDE.md) | 从启动到六视图、导出、待办、移动端与排错的逐步操作 |
+| [手机与内网访问](doc/MOBILE_ACCESS.md) | `-Lan`、二维码、防火墙、代理、端口和临时隧道说明 |
 | [5 分钟演示脚本](doc/DEMO_SCRIPT.md) | 答辩现场的时间、点击路径和可见结果 |
 | [项目当前状态](doc/PROJECT_STATUS.md) | 当前阶段、批次、测试和交接事实 |
 | [最终验收记录](doc/FINAL_ACCEPTANCE.md) | 任务号、证据目录、视口矩阵和验收边界 |

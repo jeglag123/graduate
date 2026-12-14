@@ -72,6 +72,7 @@ export interface HealthResponse {
 export interface CapabilitiesResponse {
   openalex_mailto_configured: boolean;
   sources: SourceId[];
+  source_capabilities: Record<SourceId, boolean>;
 }
 
 export interface SourceProgress {

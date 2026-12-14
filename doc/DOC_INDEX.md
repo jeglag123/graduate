@@ -21,6 +21,7 @@
 | 文档 | 职责 | 读者 | 更新时机 |
 |---|---|---|---|
 | [USER_GUIDE.md](USER_GUIDE.md) | 启动、检索、六视图、论文、BibTeX、GB/T、待办、导出、移动端和错误恢复操作手册 | 使用者、答辩者、验收者 | 界面操作或错误恢复路径变化 |
+| [MOBILE_ACCESS.md](MOBILE_ACCESS.md) | `-Lan`、二维码、同网段手机步骤、防火墙、专用网络、代理、端口排查和临时隧道边界 | 手机演示者、答辩者、维护者 | 手机入口或网络排错路径变化 |
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | 5 分钟答辩演示的时间、点击路径、可见结果和离线备用路径 | 答辩者、演示者 | 主演示流程或关键界面变化 |
 | [assets/user-guide/](assets/user-guide/) | 用户手册固定截图资产；只允许使用 A3/A4 正式 8000 验收截图并做裁剪或缩放 | 文档维护者 | 对应界面验收证据更新 |
 
@@ -51,7 +52,7 @@
 - 接手阶段 A：`AGENT.md` → `PROJECT_STATUS.md` → 当前任务卡 → `DEVELOPMENT_WORKFLOW.md`。
 - 修改代码：增加 `code/README.md`，核对实体、API、数据流、legacy 边界和测试命令。
 - 验收产品：`FINAL_ACCEPTANCE.md` → `code/README.md` → 最新证据目录。
-- 使用产品：`README.md` → `USER_GUIDE.md`；现场答辩再读 `DEMO_SCRIPT.md`。
+- 使用产品：`README.md` → `USER_GUIDE.md`；手机演示加读 `MOBILE_ACCESS.md`，现场答辩再读 `DEMO_SCRIPT.md`。
 - 启动 B0：`SKILL_EXECUTION_GUIDE.md` → `archive/thesis-input/01_开题方案_简版.md` → `archive/thesis-input/03_论文框架与参考文献方向.md`；B0 再建立 `thesis/`。
 - 追查历史：从 `archive/history/BATCH_STATUS.md` 的批次或提交哈希进入对应记录，再查同批计划和截图路径。
 

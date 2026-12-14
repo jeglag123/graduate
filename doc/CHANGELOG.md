@@ -1,5 +1,11 @@
 # 文档结构变更记录
 
+## 2026-12-14 — A6 手机入口与自检
+
+- 新增 `doc/MOBILE_ACCESS.md`，集中说明 `-Lan`、二维码、可信同网段连接、防火墙命令、Public/Private 网络配置文件、系统代理、Uvicorn host、端口排查树、安全边界和 `cloudflared` 临时备用通道。
+- 更新根 `README.md`、`doc/USER_GUIDE.md`、`code/README.md`、`DESIGN.md`、`doc/DEVELOPMENT_WORKFLOW.md`、`doc/DOC_INDEX.md`、`doc/FINAL_ACCEPTANCE.md` 和 `doc/PROJECT_STATUS.md` 的 A6 入口与验收记录。
+- 原因：把手机访问从手工 `0.0.0.0` 说明升级为可执行的正式启动入口和 React 自检路径，同时不把临时局域网或公网隧道误写成长期部署方案。
+
 ## 2026-12-14 — A5 介绍与使用说明
 
 - 重写根 `README.md` 为对外介绍与入口文档，保留一句话定位、核心能力、六视图、技术架构、三步启动、离线演示、手机/内网访问、常见问题和文档导航；移除当前批次、完整测试数字和历史过程。

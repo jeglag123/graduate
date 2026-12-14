@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AppShell } from "./components/layout/AppShell";
+import { MobileDiagnosticsPage } from "./features/mobile/MobileDiagnosticsPage";
 import { DirectionTodoPanel } from "./features/todos/DirectionTodoPanel";
 import { WorkspacePage } from "./features/workspace/WorkspacePage";
 import { useDirectionTodoAvailability } from "./hooks/useDirectionTodoAvailability";
@@ -13,9 +14,19 @@ import {
   shouldPreserveRestoredWorkspaceUrl,
   syncWorkspaceUrl,
 } from "./lib/urlState";
+import { isMobileDiagnosticsPath } from "./lib/mobileDiagnostics";
 import type { AnalysisViewId } from "./types/api";
 
 export default function App() {
+  const pathname =
+    typeof window === "undefined" ? "/" : window.location.pathname;
+  if (isMobileDiagnosticsPath(pathname)) {
+    return <MobileDiagnosticsPage />;
+  }
+  return <WorkspaceApp />;
+}
+
+function WorkspaceApp() {
   const health = useServiceHealth();
   const workspace = useWorkspace();
   const directionTodos = useDirectionTodos();

@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [switch]$Dev,
+    [switch]$Lan,
     [switch]$SkipInstall,
     [switch]$Build,
     [switch]$StopBackendOnExit,
@@ -17,9 +18,13 @@ $backendErrorLog = Join-Path $runtimeDir "backend.stderr.log"
 $backendPidFile = Join-Path $runtimeDir "backend.pid"
 $distIndex = Join-Path $codeRoot "web\static\dist\index.html"
 . (Join-Path $codeRoot "scripts\health.ps1")
+. (Join-Path $codeRoot "scripts\mobile-access.ps1")
 
 if ($Dev -and $ServeBuilt) {
     throw "-Dev 与兼容参数 -ServeBuilt 不能同时使用。默认已启用生产单端口模式。"
+}
+if ($Dev -and $Lan) {
+    throw "-Lan 仅用于生产单端口模式；-Dev 仍只监听 127.0.0.1。"
 }
 if (-not $Dev -and $StopBackendOnExit) {
     throw "-StopBackendOnExit 仅用于 -Dev；生产模式启动后由后台进程继续服务。"
@@ -173,7 +178,8 @@ function Start-WenmaiBackend {
         [string]$BackendLog,
         [string]$BackendErrorLog,
         [string]$BackendPidFile,
-        [string]$ApiVersion
+        [string]$ApiVersion,
+        [string]$ListenHost = "127.0.0.1"
     )
     $existingHealth = Get-WenmaiBackendHealth -Port 8000
     if (
@@ -181,6 +187,19 @@ function Start-WenmaiBackend {
             -Port 8000 `
             -ExpectedVersion $ApiVersion
     ) {
+        if (
+            $ListenHost -eq "0.0.0.0" -and
+            -not (
+                Test-WenmaiListenerHost `
+                    -Addresses (Get-WenmaiListenerAddresses -Port 8000) `
+                    -HostAddress $ListenHost
+            )
+        ) {
+            throw (
+                "端口 8000 的现有正式后端只监听本机回环地址，" +
+                "无法供手机访问。请先停止该服务，再用 -Lan 重新启动。"
+            )
+        }
         Write-Host "检测到 8000 端口已有健康的 $ApiVersion 后端，将复用该服务。"
         return $null
     }
@@ -216,7 +235,7 @@ function Start-WenmaiBackend {
             "uvicorn",
             "web.app:app",
             "--host",
-            "127.0.0.1",
+            $ListenHost,
             "--port",
             "8000"
         ) `
@@ -269,6 +288,7 @@ function Start-WenmaiBackend {
 $python = Assert-Command `
     -Name "python" `
     -InstallHint "请安装 Python 3.11+ 并加入 PATH。"
+$listenHost = Get-WenmaiBindHost -Lan:$Lan
 $needsDevServer = $Dev
 $needsNpm = $Dev -or $Build
 $needsBuild = $Build
@@ -306,11 +326,68 @@ $backendProcess = Start-WenmaiBackend `
     -BackendLog $backendLog `
     -BackendErrorLog $backendErrorLog `
     -BackendPidFile $backendPidFile `
-    -ApiVersion $apiVersion
+    -ApiVersion $apiVersion `
+    -ListenHost $listenHost
 
 if (-not $Dev) {
     Write-Host "文脉 Research Atlas"
     Write-Host "最终入口：http://127.0.0.1:8000"
+    if ($Lan) {
+        $lanIPv4 = Get-WenmaiLanIPv4
+        if ($null -eq $lanIPv4) {
+            Write-Host ""
+            Write-Host "局域网访问：" -ForegroundColor Yellow
+            Write-Host "  未识别到带默认网关的实际内网 IPv4；服务仍在运行。"
+            Write-Host "  请运行 ipconfig 检查当前 Wi-Fi/以太网地址后手动访问。"
+        }
+        else {
+            $lanWorkbenchUrl = Get-WenmaiLanUrl `
+                -IPv4 $lanIPv4 `
+                -Port 8000 `
+                -Path "/"
+            $lanMobileUrl = Get-WenmaiLanUrl `
+                -IPv4 $lanIPv4 `
+                -Port 8000 `
+                -Path "/mobile"
+            $qrPath = Get-WenmaiQrOutputPath -CodeRoot $codeRoot
+            $qrResult = New-WenmaiQrCode `
+                -Uri $lanMobileUrl `
+                -OutputPath $qrPath `
+                -PythonCommand $python.Source
+            Write-Host ""
+            Write-Host "局域网访问：" -ForegroundColor Yellow
+            Write-Host "  本机内网 IPv4：$lanIPv4"
+            Write-Host "  手机工作台：$lanWorkbenchUrl"
+            Write-Host "  手机自检页：$lanMobileUrl"
+            if ($qrResult.Status -eq "generated") {
+                Write-Host "  二维码：$($qrResult.Path)"
+            }
+            else {
+                Write-Host "  $($qrResult.Message)" -ForegroundColor Yellow
+                if ($qrResult.InstallHint) {
+                    Write-Host "  $($qrResult.InstallHint)" -ForegroundColor Yellow
+                }
+                Write-Host "  回退：在手机浏览器直接打开上方“手机自检页” URL。"
+            }
+            Write-Host (
+                '  防火墙（管理员 PowerShell）：New-NetFirewallRule ' +
+                '-DisplayName "Wenmai-8000" -Direction Inbound ' +
+                '-LocalPort 8000 -Protocol TCP -Action Allow'
+            )
+            $publicProfiles = @(
+                Get-NetConnectionProfile `
+                    -ErrorAction SilentlyContinue |
+                    Where-Object { $_.NetworkCategory -eq "Public" }
+            )
+            if ($publicProfiles.Count -gt 0) {
+                Write-Host (
+                    "  当前网络配置文件为 Public；需改为 Private，" +
+                    "否则 Windows 防火墙可能拦截手机入站访问。"
+                ) -ForegroundColor Yellow
+            }
+            Write-Host "  仅用于可信局域网短时演示，用后停止服务。"
+        }
+    }
     Show-NetworkGuidance
     if ($null -ne $backendProcess) {
         Write-Host "后台服务 PID：$($backendProcess.Id)"
